@@ -3,11 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/init-db.cjs && next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "node scripts/init-db.cjs && next start",
     "prisma:generate": "prisma generate",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "init-db": "node scripts/init-db.cjs"
   },
   "dependencies": {
     "@babel/runtime": "^7.28.3",

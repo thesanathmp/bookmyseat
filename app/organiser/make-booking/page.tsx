@@ -16,7 +16,9 @@ export default function MakeBooking() {
   const [selected, setSelected] = useState<string[]>([]);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [phoneError, setPhoneError] = useState('');
   const [paid, setPaid] = useState('');
+  const [paidError, setPaidError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showSuccess, setShowSuccess] = useState(false);
@@ -143,6 +145,62 @@ export default function MakeBooking() {
     prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
   );
 
+  // Phone number validation function
+  const validatePhone = (phoneNumber: string) => {
+    const cleanPhone = phoneNumber.replace(/\D/g, ''); // Remove all non-digits
+    if (cleanPhone.length === 0) {
+      return { isValid: false, error: 'Phone number is required' };
+    }
+    if (cleanPhone.length !== 10) {
+      return { isValid: false, error: 'Phone number must be exactly 10 digits' };
+    }
+    if (!/^[6-9]/.test(cleanPhone)) {
+      return { isValid: false, error: 'Phone number must start with 6, 7, 8, or 9' };
+    }
+    return { isValid: true, error: '', cleanPhone };
+  };
+
+  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target.value;
+    const validation = validatePhone(input);
+    
+    if (validation.isValid) {
+      setPhone(validation.cleanPhone);
+      setPhoneError('');
+    } else {
+      setPhone(input);
+      setPhoneError(validation.error);
+    }
+  };
+
+  // Amount paid validation function
+  const validateAmountPaid = (amount: string, totalAmount: number) => {
+    const paidAmount = Number(amount);
+    
+    if (isNaN(paidAmount) || paidAmount < 0) {
+      return { isValid: false, error: 'Amount must be a valid positive number' };
+    }
+    
+    if (paidAmount > totalAmount) {
+      return { isValid: false, error: `Amount paid (₹${paidAmount}) cannot exceed total amount (₹${totalAmount})` };
+    }
+    
+    return { isValid: true, error: '', cleanAmount: paidAmount };
+  };
+
+  const handlePaidChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target.value;
+    setPaid(input);
+    
+    // Only validate if there's a total amount and input is not empty
+    if (total > 0 && input.trim() !== '') {
+      const validation = validateAmountPaid(input, total);
+      setPaidError(validation.isValid ? '' : validation.error);
+    } else {
+      setPaidError('');
+    }
+  };
+
   const total = useMemo(() => {
     let sum = 0;
     console.log('Calculating total for seats:', selected);
@@ -177,6 +235,16 @@ export default function MakeBooking() {
     console.log('Total calculated:', sum);
     return sum;
   }, [selected, groups, auditorium]);
+
+  // Re-validate amount paid when total changes
+  useEffect(() => {
+    if (paid.trim() !== '' && total > 0) {
+      const validation = validateAmountPaid(paid, total);
+      setPaidError(validation.isValid ? '' : validation.error);
+    } else {
+      setPaidError('');
+    }
+  }, [total, paid]);
 
   // Per-category stats (booked, blocked, available, available+blocked)
   const categoryStats = useMemo(() => {
@@ -231,6 +299,22 @@ export default function MakeBooking() {
     setLoading(true);
     
     try {
+      // Validate phone number
+      const phoneValidation = validatePhone(phone);
+      if (!phoneValidation.isValid) {
+        setPhoneError(phoneValidation.error);
+        setLoading(false);
+        return;
+      }
+      
+      // Validate amount paid
+      const paidValidation = validateAmountPaid(paid, total);
+      if (!paidValidation.isValid) {
+        setPaidError(paidValidation.error);
+        setLoading(false);
+        return;
+      }
+      
       // Validate that seats are selected and total is greater than 0
       if (selected.length === 0) {
         alert('Please select at least one seat');
@@ -257,7 +341,7 @@ export default function MakeBooking() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ eventId, name, phone, seats: selected, total, paid: Number(paid) })
+        body: JSON.stringify({ eventId, name, phone: phoneValidation.cleanPhone, seats: selected, total, paid: paidValidation.cleanAmount })
       });
 
       if (response.ok) {
@@ -267,7 +351,9 @@ export default function MakeBooking() {
         // Reset form
         setName('');
         setPhone('');
+        setPhoneError('');
         setPaid('');
+        setPaidError('');
         setSelected([]);
         // Refresh booked seats so UI reflects new state immediately
         try {
@@ -533,11 +619,17 @@ export default function MakeBooking() {
                   <input
                     type="tel"
                     value={phone}
-                    onChange={e => setPhone(e.target.value)}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none"
-                    placeholder="Enter phone number"
+                    onChange={handlePhoneChange}
+                    className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none ${
+                      phoneError ? 'border-red-300 focus:ring-red-500' : 'border-gray-300'
+                    }`}
+                    placeholder="Enter 10-digit phone number"
+                    maxLength={10}
                     required
                   />
+                  {phoneError && (
+                    <p className="mt-1 text-sm text-red-600">{phoneError}</p>
+                  )}
                 </div>
 
                 <div>
@@ -545,12 +637,22 @@ export default function MakeBooking() {
                   <input
                     type="number"
                     value={paid}
-                    onChange={e => setPaid(e.target.value)}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none"
-                    placeholder="Enter amount paid"
+                    onChange={handlePaidChange}
+                    className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none ${
+                      paidError ? 'border-red-300 focus:ring-red-500' : 'border-gray-300'
+                    }`}
+                    placeholder={`Enter amount paid (max ₹${total})`}
                     min="0"
+                    max={total}
+                    step="0.01"
                     required
                   />
+                  {paidError && (
+                    <p className="mt-1 text-sm text-red-600">{paidError}</p>
+                  )}
+                  {total > 0 && !paidError && (
+                    <p className="mt-1 text-sm text-gray-500">Maximum: ₹{total}</p>
+                  )}
                 </div>
               </div>
 

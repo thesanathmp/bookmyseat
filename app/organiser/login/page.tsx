@@ -112,11 +112,7 @@ export default function OrganiserLogin() {
 
           {/* Footer */}
           <div className="mt-6 text-center">
-            <div className="flex justify-center space-x-4 text-sm">
-              <a href="/owner/login" className="text-green-600 hover:text-green-500 font-medium">
-                Owner Login
-              </a>
-              <span className="text-gray-400">•</span>
+            <div className="flex justify-center text-sm">
               <a href="/" className="text-green-600 hover:text-green-500 font-medium">
                 Home
               </a>

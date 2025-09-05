@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getEventById } from '@/lib/mongodb-direct';
+import { MongoClient, ObjectId } from 'mongodb';
+import { verifyToken } from '@/lib/auth';
+
+const client = new MongoClient(process.env.DATABASE_URL || 'mongodb://localhost:27017/bookmyseat');
 
 export async function GET(_req: Request, { params }: { params: { id: string }}) {
   try {
@@ -16,6 +20,35 @@ export async function GET(_req: Request, { params }: { params: { id: string }}) 
     return NextResponse.json(pe);
   } catch (error: any) {
     return NextResponse.json({ error: 'Failed to fetch event', message: error?.message || 'Unknown error' }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: Request, { params }: { params: { id: string }}) {
+  try {
+    const hdr = req.headers.get('authorization');
+    if (!hdr) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const token = hdr.startsWith('Bearer ') ? hdr.slice(7) : '';
+    const verified: any = verifyToken(token);
+    if (!verified || verified.role !== 'ORGANISER') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    await client.connect();
+    const db = client.db();
+    const Event = db.collection('Event');
+    const id = params.id;
+    const query = (() => {
+      try { return { _id: new ObjectId(id) }; } catch { return { _id: id as any }; }
+    })();
+    const res = await Event.deleteOne(query);
+    if (res.deletedCount === 0) {
+      return NextResponse.json({ error: 'Event not found' }, { status: 404 });
+    }
+    return NextResponse.json({ success: true });
+  } catch (e: any) {
+    return NextResponse.json({ error: 'Failed to delete event', message: e?.message }, { status: 500 });
+  } finally {
+    try { await client.close(); } catch {}
   }
 }
 

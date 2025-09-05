@@ -69,17 +69,13 @@ type SeatRow = {
 
 export default function Page() {
   const [rows, setRows] = useState<SeatRow[]>(() => [
-    { id: 'row-A', label: 'A', totalSeats: 10, category: 'Diamond Class', price: 1000, disabledSeats: [] },
-    { id: 'row-B', label: 'B', totalSeats: 12, category: 'Diamond Class', price: 1000, disabledSeats: [] },
-    { id: 'row-C', label: 'C', totalSeats: 14, category: 'Diamond Class', price: 1000, disabledSeats: [] }
+    { id: 'row-A', label: 'A', totalSeats: 10, category: '', price: undefined, disabledSeats: [] },
+    { id: 'row-B', label: 'B', totalSeats: 12, category: '', price: undefined, disabledSeats: [] },
+    { id: 'row-C', label: 'C', totalSeats: 14, category: '', price: undefined, disabledSeats: [] }
   ]);
 
-  // Price categories are user-managed rather than hard-coded
-  const [categories, setCategories] = useState<{name: string, price: number}[]>([
-    {name: 'Diamond Class', price: 1000},
-    {name: 'Book My Show', price: 700},
-    {name: 'Gold Class', price: 500}
-  ]);
+  // Price categories start empty; user adds as needed
+  const [categories, setCategories] = useState<{name: string, price: number}[]>([]);
   const [newCategory, setNewCategory] = useState<string>('');
   const [newPrice, setNewPrice] = useState<string>('');
   const [auditoriumName, setAuditoriumName] = useState<string>('');
@@ -146,7 +142,7 @@ export default function Page() {
   // Actions
   function addRow() {
     const label = nextLabel();
-    const newRow: SeatRow = { id: generateId(label), label, totalSeats: 10, category: 'Gold Class', price: 500, disabledSeats: [] };
+    const newRow: SeatRow = { id: generateId(label), label, totalSeats: 10, category: '', price: undefined, disabledSeats: [] };
     setRows(prev => [...prev, newRow]);
     setSelectedRowIndex(rows.length);
   }
@@ -447,7 +443,7 @@ export default function Page() {
           {/* Section Alignment Control */}
           <div className="mb-5 p-4 border rounded-xl bg-blue-50">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="font-semibold text-slate-700">Section Alignment</span>
+              <span className="font-semibold text-slate-700"> Main Section Alignment</span>
               <select
                 value={sectionAlignment}
                 onChange={(e) => setSectionAlignment(e.target.value as 'left' | 'center' | 'right')}
@@ -597,13 +593,14 @@ export default function Page() {
                       <div className="w-10 h-10 bg-slate-100 rounded-lg flex items-center justify-center font-bold">{row.label}</div>
                       <div>
                         <div className="font-semibold">Row {row.label}</div>
-                        <div className="text-sm text-slate-500">Category: {row.category}</div>
+                        <div className="text-sm text-slate-500">Category: {row.category || 'None selected'}</div>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2">
                       <input type="number" min={0} value={row.totalSeats} onChange={(e)=>setSeatCount(rowIndex, Number(e.target.value))} className="w-24 px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300" />
                       <select value={row.category} onChange={(e)=>{ const sel = e.target.value; const cat = categories.find(c=>c.name===sel); updateRow(rowIndex, { category: sel, price: cat?.price }); }} className="px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300">
+                        <option value="">Select category...</option>
                         {/* Ensure current row category is selectable even if not in the managed list */}
                         {row.category && !categories.some(c => c.name === row.category) && (
                           <option value={row.category}>{row.category}</option>

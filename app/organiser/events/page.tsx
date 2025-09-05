@@ -9,10 +9,10 @@ export default function EventsPage() {
   
   function handleSignOut() {
     try {
-      localStorage.removeItem('orgToken');
-      localStorage.removeItem('ownerToken');
+      // Clear all localStorage items
+      localStorage.clear();
     } catch {}
-    location.href = '/organiser/login';
+    location.href = 'http://localhost:3000/';
   }
 
   useEffect(() => {
@@ -304,20 +304,36 @@ export default function EventsPage() {
                         >
                           Book Seats
                         </a>
-                        <button className="bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm font-medium py-2 px-3 rounded-lg transition-colors duration-200">
-                          <svg
-                            className="w-4 h-4"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z"
-                            />
+                        <button
+                          onClick={async () => {
+                            if (!confirm('Delete this event? This cannot be undone.')) return;
+                            try {
+                              const t = localStorage.getItem('orgToken');
+                              if (!t) {
+                                alert('Not authenticated');
+                                return;
+                              }
+                              const res = await fetch(`/api/events/${event._id || event.id}`, {
+                                method: 'DELETE',
+                                headers: { 'Authorization': `Bearer ${t}` }
+                              });
+                              if (res.ok) {
+                                setItems(prev => prev.filter(it => (it._id || it.id) !== (event._id || event.id)));
+                              } else {
+                                const er = await res.json().catch(() => ({}));
+                                alert(er.error || 'Failed to delete event');
+                              }
+                            } catch (e) {
+                              console.error(e);
+                              alert('Failed to delete event');
+                            }
+                          }}
+                          className="bg-red-50 hover:bg-red-100 text-red-700 text-sm font-medium py-2 px-3 rounded-lg transition-colors duration-200 flex items-center gap-1"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 7h12M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2m-8 0l1 12a2 2 0 002 2h4a2 2 0 002-2l1-12" />
                           </svg>
+                          Delete
                         </button>
                       </div>
                     </div>

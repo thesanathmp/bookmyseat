@@ -67,25 +67,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Check if booking is paid
-    if (booking.status !== 'PAID') {
-      return NextResponse.json(
-        { 
-          error: 'Booking is not paid. Entry denied.',
-          booking: {
-            bookingId: booking.bookingId,
-            name: booking.name,
-            phone: booking.phone,
-            seats: booking.seats,
-            total: booking.total,
-            paid: booking.paid,
-            remaining: typeof (booking as any).remaining === 'number' ? (booking as any).remaining : Math.max(0, (booking.total || 0) - (booking.paid || 0)),
-            status: booking.status
-          }
-        },
-        { status: 400 }
-      );
-    }
+    // Note: Allow scanning and entry even if booking is not paid.
+    // We'll continue to return the booking status so the client can display warnings.
 
     // Get all existing scans for this booking
     const existingScans = await db.collection('Scan').find({
@@ -98,6 +81,14 @@ export async function POST(request: NextRequest) {
     const enteredCount = existingScans.length;
     const remainingCount = totalSeats - enteredCount;
 
+    // Normalize monetary fields to numbers and compute remaining
+    const totalAmount = Number((booking as any).total ?? 0);
+    const paidAmount = Number((booking as any).paid ?? 0);
+    const totalPaise = Math.round(totalAmount * 100);
+    const paidPaise = Math.round(paidAmount * 100);
+    const remainingPaise = Math.max(0, totalPaise - paidPaise);
+    const remainingAmount = remainingPaise / 100;
+
     // If this is a status check, return info without creating scans
     if (type === 'STATUS') {
       const statusValue = remainingCount === 0 ? 'FULLY_ENTERED' : (enteredCount > 0 ? 'PARTIALLY_ENTERED' : 'NOT_ENTERED');
@@ -109,7 +100,9 @@ export async function POST(request: NextRequest) {
           name: booking.name,
           phone: booking.phone,
           seats: booking.seats,
-          total: booking.total,
+          total: totalAmount,
+          paid: paidAmount,
+          remaining: remainingAmount,
           status: booking.status
         },
         entryStatus: {
@@ -167,9 +160,9 @@ export async function POST(request: NextRequest) {
         name: booking.name,
         phone: booking.phone,
         seats: booking.seats,
-        total: booking.total,
-        paid: booking.paid,
-        remaining: typeof (booking as any).remaining === 'number' ? (booking as any).remaining : Math.max(0, (booking.total || 0) - (booking.paid || 0)),
+        total: totalAmount,
+        paid: paidAmount,
+        remaining: remainingAmount,
         status: booking.status
       },
       scan: {
