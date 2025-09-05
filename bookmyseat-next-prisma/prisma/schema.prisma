@@ -1,0 +1,83 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  email     String   @unique
+  name      String?
+  password  String
+  role      String // OWNER | ORGANISER | STAFF
+  status    String   @default("PENDING") // PENDING | ACTIVE | DISABLED | REJECTED
+  orgId     String?
+  createdAt DateTime @default(now())
+}
+
+model Auditorium {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  name       String
+  orgId      String?
+  layoutType String   // "simple" | "sectioned"
+  curved     Boolean  @default(false)
+  rows       Json     // Array of SeatRow objects: [{id, label, totalSeats, category?, price?, disabledSeats?, sections?}]
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model Event {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  name         String
+  date         DateTime
+  auditoriumId String   @db.ObjectId
+  orgId        String?
+  createdAt    DateTime @default(now())
+}
+
+// Removed legacy PriceCategory model (pricing handled via SeatGroup or row price)
+
+model SeatGroup {
+  id      String   @id @default(auto()) @map("_id") @db.ObjectId
+  name    String
+  price   Float
+  eventId String   @db.ObjectId
+  seats   String[] // e.g. ["A1","A2","B5"]
+}
+
+model Booking {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  eventId   String   @db.ObjectId
+  bookingId String   @unique
+  name      String
+  phone     String
+  seats     String[]
+  total     Float
+  paid      Float
+  remaining Float
+  status    String // PAID | PENDING
+  createdAt DateTime @default(now())
+}
+
+model Scan {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  bookingId String
+  eventId   String   @db.ObjectId
+  type      String // IN | OUT
+  createdAt DateTime @default(now())
+}
+
+model GateKeeper {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  username  String   @unique
+  password  String
+  eventId   String   @db.ObjectId
+  orgId     String
+  createdBy String   // organiser who created this gate keeper
+  status    String   @default("ACTIVE") // ACTIVE | DISABLED
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

@@ -1,0 +1,157 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { MongoClient, ObjectId } from 'mongodb';
+import jwt from 'jsonwebtoken';
+
+const client = new MongoClient(process.env.DATABASE_URL || 'mongodb://localhost:27017/bookmyseat');
+
+export async function POST(request: NextRequest) {
+  try {
+    const { bookingId, eventId, type, entryCount } = await request.json();
+    const authHeader = request.headers.get('authorization');
+    
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return NextResponse.json(
+        { error: 'Authorization token required' },
+        { status: 401 }
+      );
+    }
+
+    const token = authHeader.substring(7);
+    let decoded: any;
+    
+    try {
+      decoded = jwt.verify(token, process.env.JWT_SECRET || 'fallback-secret');
+    } catch (error) {
+      return NextResponse.json(
+        { error: 'Invalid token' },
+        { status: 401 }
+      );
+    }
+
+    // Verify gate keeper has access to this event
+    if (decoded.role === 'GATEKEEPER' && decoded.eventId !== eventId) {
+      return NextResponse.json(
+        { error: 'Access denied to this event' },
+        { status: 403 }
+      );
+    }
+
+    if (!bookingId || !eventId || !type) {
+      return NextResponse.json(
+        { error: 'Booking ID, event ID, and scan type are required' },
+        { status: 400 }
+      );
+    }
+
+    await client.connect();
+    const db = client.db('bookmyseat');
+
+    // Find the booking by bookingId only to avoid mismatches due to ObjectId vs string
+    const booking = await db.collection('Booking').findOne({
+      bookingId
+    });
+
+    if (!booking) {
+      return NextResponse.json(
+        { error: 'Invalid booking ID or booking not found for this event' },
+        { status: 404 }
+      );
+    }
+
+    // Validate the event association using string comparison to handle ObjectId vs string
+    const bookingEventId = String((booking as any).eventId || '');
+    if (bookingEventId && bookingEventId !== String(eventId)) {
+      return NextResponse.json(
+        { error: 'Ticket belongs to a different event' },
+        { status: 403 }
+      );
+    }
+
+    // Check if booking is paid
+    if (booking.status !== 'PAID') {
+      return NextResponse.json(
+        { error: 'Booking is not paid. Entry denied.' },
+        { status: 400 }
+      );
+    }
+
+    // Get all existing scans for this booking
+    const existingScans = await db.collection('Scan').find({
+      bookingId,
+      eventId,
+      type: 'IN'
+    }).toArray();
+
+    const totalSeats = booking.seats.length;
+    const enteredCount = existingScans.length;
+    const remainingCount = totalSeats - enteredCount;
+
+    // Check if all people have already entered
+    if (type === 'IN' && enteredCount >= totalSeats) {
+      return NextResponse.json(
+        { 
+          error: 'All guests have already entered',
+          status: 'FULLY_ENTERED',
+          totalSeats,
+          enteredCount,
+          remainingCount: 0,
+          scanTime: existingScans[existingScans.length - 1]?.createdAt
+        },
+        { status: 409 }
+      );
+    }
+
+    // Create scan record(s)
+    const entryCountToProcess = entryCount || 1;
+    const scanResults = [];
+    
+    for (let i = 0; i < entryCountToProcess; i++) {
+      const scanResult = await db.collection('Scan').insertOne({
+        bookingId,
+        eventId,
+        type,
+        createdAt: new Date()
+      });
+      scanResults.push(scanResult);
+    }
+
+    // Calculate new entry status after this scan
+    const newEnteredCount = enteredCount + entryCountToProcess;
+    const newRemainingCount = totalSeats - newEnteredCount;
+    const entryStatus = newRemainingCount === 0 ? 'FULLY_ENTERED' : 'PARTIALLY_ENTERED';
+
+    return NextResponse.json({
+      success: true,
+      message: `${type === 'IN' ? 'Entry' : 'Exit'} recorded successfully`,
+      booking: {
+        bookingId: booking.bookingId,
+        name: booking.name,
+        phone: booking.phone,
+        seats: booking.seats,
+        total: booking.total,
+        status: booking.status
+      },
+      scan: {
+        id: scanResults[0].insertedId.toString(),
+        type: type,
+        createdAt: new Date(),
+        entryCount: entryCountToProcess
+      },
+      entryStatus: {
+        status: entryStatus,
+        totalSeats,
+        enteredCount: newEnteredCount,
+        remainingCount: newRemainingCount
+      }
+    });
+
+  } catch (error) {
+    console.error('Scan ticket error:', error);
+    return NextResponse.json(
+      { error: 'Internal server error' },
+      { status: 500 }
+    );
+  } finally {
+    await client.close();
+  }
+}

@@ -1,0 +1,38 @@
+# Git ignore for Next.js/Node project
+
+# Dependencies
+node_modules/
+
+# Next.js build output
+.next/
+out/
+
+# Build artifacts
+build/
+dist/
+coverage/
+
+# Env files (secrets)
+.env
+.env.*
+
+# Tooling caches
+.turbo/
+.vercel/
+.pnp.*
+.pnpm-store/
+
+# Logs
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Editor/system files
+.DS_Store
+.idea/
+.vscode/
+Thumbs.db
+
+# Prisma local dbs (if any)
+prisma/*.db
+prisma/*.sqlite

@@ -1,0 +1,82 @@
+
+import { NextResponse } from 'next/server';
+import { verifyToken } from '@/lib/auth';
+import { deleteBookingByBookingId, getBookingByBookingId, getEventById } from '@/lib/mongodb-direct';
+
+export async function GET(_req: Request, { params }: { params: { id: string }}) {
+  try {
+    const booking = await getBookingByBookingId(params.id);
+    if (!booking) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
+
+    // Enrich booking with eventName if possible
+    if (!booking.eventName && booking.eventId) {
+      try {
+        const ev = await getEventById(booking.eventId);
+        if (ev && (ev.name || ev.title)) {
+          (booking as any).eventName = ev.name || ev.title;
+        }
+      } catch {}
+    }
+    
+    return NextResponse.json(booking);
+  } catch (error: any) {
+    return NextResponse.json({ error: 'Failed to fetch booking', message: error?.message || 'Unknown error' }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: Request, { params }: { params: { id: string }}) {
+  try {
+    const body = await req.json();
+    const { status } = body;
+    
+    if (!status || !['PAID', 'PENDING'].includes(status)) {
+      return NextResponse.json({ error: 'Invalid status. Must be PAID or PENDING' }, { status: 400 });
+    }
+
+    // Update in MongoDB
+    const { MongoClient } = await import('mongodb');
+    const uri = process.env.DATABASE_URL || "mongodb://localhost:27017/bookmyseat";
+    const client = new MongoClient(uri);
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection('Booking');
+    
+    const result = await collection.updateOne(
+      { bookingId: params.id },
+      { $set: { status, updatedAt: new Date() } }
+    );
+    
+    if (result.matchedCount === 0) {
+      return NextResponse.json({ error: 'Booking not found' }, { status: 404 });
+    }
+    
+    return NextResponse.json({ success: true, status, updated: true });
+  } catch (error: any) {
+    console.error('PATCH booking error:', error);
+    return NextResponse.json({ 
+      error: 'Failed to update booking', 
+      message: error?.message || 'Unknown error' 
+    }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: Request, { params }: { params: { id: string }}) {
+  try {
+    const hdr = req.headers.get('authorization') || '';
+    const token = hdr.startsWith('Bearer ') ? hdr.slice(7) : '';
+    const verified: any = verifyToken(token);
+    if (!verified || verified.role !== 'ORGANISER') {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const result = await deleteBookingByBookingId(params.id);
+    if (result.deletedCount === 0) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true, deleted: result.deletedCount });
+  } catch (error: any) {
+    return NextResponse.json({ error: 'Failed to delete booking', message: error?.message || 'Unknown error' }, { status: 500 });
+  }
+}

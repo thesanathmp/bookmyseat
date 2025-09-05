@@ -1,0 +1,733 @@
+
+"use client";
+import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import SeatMap from '@/components/SeatMap';
+
+export default function MakeBooking() {
+  const [events, setEvents] = useState<any[]>([]);
+  const [eventId, setEventId] = useState('');
+  const [eventName, setEventName] = useState('');
+  const [auditorium, setAuditorium] = useState<any[]>([]);
+  const [auditoriumMeta, setAuditoriumMeta] = useState<any>(null);
+  const [groups, setGroups] = useState<any[]>([]);
+  const [booked, setBooked] = useState<string[]>([]);
+  const [allBookings, setAllBookings] = useState<any[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [paid, setPaid] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [showSuccess, setShowSuccess] = useState(false);
+  const [lastBooking, setLastBooking] = useState<any>(null);
+  const [showStats, setShowStats] = useState(false);
+  const [showBookings, setShowBookings] = useState(false);
+  const searchParams = useSearchParams();
+
+  useEffect(() => {
+    async function loadEvents() {
+      try {
+        const token = localStorage.getItem('orgToken');
+        if (!token) {
+          setError('No authentication token found');
+          setLoading(false);
+          return;
+        }
+
+        const response = await fetch('/api/events', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          setEvents(Array.isArray(data) ? data : []);
+        } else {
+          setError('Failed to load events');
+        }
+      } catch (error) {
+        console.error('Error loading events:', error);
+        setError('Failed to load events');
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadEvents();
+  }, []);
+
+  // Auto-select event if provided via query param ?event=...
+  useEffect(() => {
+    try {
+      const preSelected = searchParams?.get('event') || '';
+      if (preSelected && !eventId) {
+        setEventId(preSelected);
+      }
+    } catch {}
+  }, [searchParams]);
+
+  useEffect(() => {
+    async function loadEventData() {
+      if (!eventId) {
+        setAuditorium([]);
+        setAuditoriumMeta(null);
+        setGroups([]);
+        setBooked([]);
+        return;
+      }
+
+      try {
+        const token = localStorage.getItem('orgToken');
+        if (!token) return;
+
+        console.log('Loading event data for eventId:', eventId);
+
+        // Load auditorium data
+        const audResponse = await fetch(`/api/events/${eventId}/auditorium`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        
+        if (audResponse.ok) {
+          const audData = await audResponse.json();
+          console.log('Auditorium data:', audData);
+          setAuditorium(audData.rows || []);
+          setAuditoriumMeta({
+            layoutType: audData.layoutType,
+            curved: audData.curved
+          });
+        } else {
+          console.error('Failed to load auditorium:', audResponse.status, audResponse.statusText);
+        }
+
+        // Load groups data
+        const groupsResponse = await fetch(`/api/events/${eventId}/groups`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        
+        if (groupsResponse.ok) {
+          const groupsData = await groupsResponse.json();
+          console.log('Groups data:', groupsData);
+          setGroups(Array.isArray(groupsData) ? groupsData : []);
+        } else {
+          console.error('Failed to load groups:', groupsResponse.status, groupsResponse.statusText);
+        }
+
+        // Load bookings data
+        const bookingsResponse = await fetch(`/api/events/${eventId}/bookings`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        
+        if (bookingsResponse.ok) {
+          const bookingsData = await bookingsResponse.json();
+          console.log('Bookings data:', bookingsData);
+          setAllBookings(Array.isArray(bookingsData) ? bookingsData : []);
+          const bookedSeats = bookingsData.flatMap((booking: any) => booking.seats || []);
+          console.log('Booked seats loaded:', bookedSeats);
+          setBooked(bookedSeats);
+        } else {
+          console.error('Failed to load bookings:', bookingsResponse.status, bookingsResponse.statusText);
+        }
+      } catch (error) {
+        console.error('Error loading event data:', error);
+      }
+    }
+    loadEventData();
+  }, [eventId]);
+
+  useEffect(() => {
+    if (!eventId) { setEventName(''); return; }
+    const ev = events.find((e:any)=> (e._id||e.id) === eventId);
+    setEventName(ev?.name || '');
+  }, [eventId, events]);
+
+  const toggle = (id: string) => setSelected(prev => 
+    prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+  );
+
+  const total = useMemo(() => {
+    let sum = 0;
+    console.log('Calculating total for seats:', selected);
+    console.log('Available groups:', groups);
+    console.log('Auditorium rows:', auditorium);
+    
+    selected.forEach(seat => {
+      // First try to find in seat groups (new system)
+      let group = groups.find((g: any) => g.seats.includes(seat));
+      let price = 0;
+      
+      if (group) {
+        price = Number(group.price || 0);
+        console.log(`Seat ${seat} found in seat group:`, group, 'Price:', price);
+      } else {
+        // Fallback to auditorium price categories (visual editor system)
+        const seatRow = seat.charAt(0); // Get row letter (A, B, C, etc.)
+        const seatNumber = parseInt(seat.slice(1)); // Get seat number
+        
+        const rowData = auditorium.find((row: any) => row.label === seatRow);
+        if (rowData && rowData.price) {
+          price = Number(rowData.price);
+          console.log(`Seat ${seat} found in auditorium row ${seatRow}:`, rowData, 'Price:', price);
+        } else {
+          console.log(`No price found for seat ${seat} in row ${seatRow}`);
+        }
+      }
+      
+      sum += price;
+    });
+    
+    console.log('Total calculated:', sum);
+    return sum;
+  }, [selected, groups, auditorium]);
+
+  // Per-category stats (booked, blocked, available, available+blocked)
+  const categoryStats = useMemo(() => {
+    const map = new Map<string, { price?: number; total: number; blocked: number; booked: number }>();
+    const keyOf = (r: any) => `${r.category || 'Uncategorized'}|${r.price ?? ''}`;
+
+    auditorium.forEach((r: any) => {
+      const key = keyOf(r);
+      if (!map.has(key)) map.set(key, { price: r.price, total: 0, blocked: 0, booked: 0 });
+      const agg = map.get(key)!;
+      agg.total += Number(r.totalSeats || 0);
+      agg.blocked += Number(r.disabledSeats?.length || 0);
+
+      const rowLabel = String(r.label || '');
+      const bookedInRow = booked.filter((s) => s.startsWith(rowLabel));
+      agg.booked += bookedInRow.length;
+    });
+
+    return Array.from(map.entries()).map(([key, v]) => {
+      const [category, priceStr] = key.split('|');
+      const available = Math.max(0, v.total - v.booked - v.blocked);
+      return { category, price: v.price ?? (priceStr ? Number(priceStr) : undefined), total: v.total, booked: v.booked, blocked: v.blocked, available };
+    });
+  }, [auditorium, booked]);
+
+  function exportBookingsCsv(list: any[]) {
+    const rows = [
+      ['Booking ID','Name','Phone','Seats','Total','Paid','Remaining','Created At'],
+      ...list.map((b: any) => [
+        b.bookingId || b.id || '',
+        b.name || '',
+        b.phone || '',
+        (b.seats || []).join(' '),
+        b.total ?? '',
+        b.paid ?? '',
+        (b.total ?? 0) - (b.paid ?? 0),
+        b.createdAt ? new Date(b.createdAt).toISOString() : ''
+      ])
+    ];
+    const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'bookings.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function createBooking(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    
+    try {
+      // Validate that seats are selected and total is greater than 0
+      if (selected.length === 0) {
+        alert('Please select at least one seat');
+        setLoading(false);
+        return;
+      }
+      
+      if (total === 0) {
+        alert('No price found for selected seats. Please check if seat groups are properly configured.');
+        setLoading(false);
+        return;
+      }
+      
+      const token = localStorage.getItem('orgToken');
+      if (!token) {
+        alert('No authentication token found');
+        setLoading(false);
+        return;
+      }
+
+      const response = await fetch('/api/bookings', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ eventId, name, phone, seats: selected, total, paid: Number(paid) })
+      });
+
+      if (response.ok) {
+        const booking = await response.json();
+        setLastBooking(booking);
+        setShowSuccess(true);
+        // Reset form
+        setName('');
+        setPhone('');
+        setPaid('');
+        setSelected([]);
+        // Refresh booked seats so UI reflects new state immediately
+        try {
+          if (eventId) {
+            const token2 = localStorage.getItem('orgToken');
+            if (token2) {
+              const bookingsResponse = await fetch(`/api/events/${eventId}/bookings`, {
+                headers: { Authorization: `Bearer ${token2}` }
+              });
+              if (bookingsResponse.ok) {
+                const bookingsData = await bookingsResponse.json();
+                const bookedSeats = bookingsData.flatMap((b: any) => b.seats || []);
+                console.log('Booked seats after refresh:', bookedSeats);
+                setBooked(bookedSeats);
+              }
+            }
+          }
+        } catch {}
+      } else {
+        const errorData = await response.json();
+        console.error('Booking API Error:', {
+          status: response.status,
+          statusText: response.statusText,
+          error: errorData
+        });
+        
+        // Show user-friendly error message
+        if (errorData.error === 'Database Configuration Error') {
+          alert(`Database Setup Required\n\n${errorData.message}\n\nPlease contact your system administrator to configure MongoDB properly.`);
+        } else {
+          alert(`Error ${response.status}: ${errorData.message || errorData.error || 'Failed to create booking'}`);
+        }
+      }
+    } catch (error) {
+      console.error('Error creating booking:', error);
+      alert('Failed to create booking');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+        <span className="ml-3 text-gray-600">Loading events...</span>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="text-red-600 mb-4">{error}</div>
+          <a href="/organiser/login" className="text-blue-600 hover:underline">Please log in again</a>
+        </div>
+      </div>
+    );
+  }
+
+  // WhatsApp share function
+  function shareViaWhatsApp() {
+    if (!lastBooking) return;
+    
+    const phoneNumber = lastBooking.phone || '';
+    const ticketUrl = `${window.location.origin}/ticket/${lastBooking.bookingId}`;
+    const message = `🎫 Your Ticket Details\n\nBooking ID: ${lastBooking.bookingId}\nName: ${lastBooking.name}\nSeats: ${lastBooking.seats.join(', ')}\nTotal: ₹${lastBooking.total}\nPaid: ₹${lastBooking.paid}\nRemaining: ₹${lastBooking.remaining}\n\nView your ticket: ${ticketUrl}`;
+    
+    const whatsappUrl = phoneNumber ? 
+      `https://wa.me/${phoneNumber.replace(/[^0-9+]/g, '')}?text=${encodeURIComponent(message)}` : 
+      `https://wa.me/?text=${encodeURIComponent(message)}`;
+    
+    window.open(whatsappUrl, '_blank');
+  }
+
+  function viewTicket() {
+    if (lastBooking) {
+      window.open(`/ticket/${lastBooking.bookingId}`, '_blank');
+    }
+  }
+
+  function createNewBooking() {
+    setShowSuccess(false);
+    setLastBooking(null);
+  }
+
+  async function cancelLastBooking() {
+    if (!lastBooking) return;
+    const confirmCancel = confirm(`Cancel booking ${lastBooking.bookingId}? This will free the seats.`);
+    if (!confirmCancel) return;
+    try {
+      const token = localStorage.getItem('orgToken');
+      if (!token) {
+        alert('No authentication token found');
+        return;
+      }
+      const res = await fetch(`/api/bookings/${lastBooking.bookingId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        alert('Booking cancelled');
+        setShowSuccess(false);
+        setLastBooking(null);
+        // Refresh booked seats
+        if (eventId) {
+          const token2 = localStorage.getItem('orgToken');
+          if (token2) {
+            const bookingsResponse = await fetch(`/api/events/${eventId}/bookings`, {
+              headers: { Authorization: `Bearer ${token2}` }
+            });
+            if (bookingsResponse.ok) {
+              const bookingsData = await bookingsResponse.json();
+              const bookedSeats = bookingsData.flatMap((booking: any) => booking.seats || []);
+              setBooked(bookedSeats);
+            }
+          }
+        }
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err?.error || 'Failed to cancel booking');
+      }
+    } catch (e) {
+      alert('Failed to cancel booking');
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 p-8">
+      <div className="max-w-6xl mx-auto">
+        {/* Header */}
+        <div className="bg-white/90 backdrop-blur rounded-3xl p-6 shadow-xl ring-1 ring-slate-200 mb-6">
+          <div className="flex items-start justify-between mb-5">
+            <div>
+              <div className="flex items-center gap-3 mb-2">
+                <a
+                  href="/organiser/events"
+                  className="inline-flex items-center px-3 py-2 font-medium text-red-500 text-2xl hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors duration-200"
+                  title="Back to Events"
+                >
+                  <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                  </svg>
+                  Back to Events
+                </a>
+              </div>
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900">Make Booking</h1>
+              <p className="text-sm text-slate-500">Select seats and create bookings for your customers</p>
+              {eventName && (
+                <p className="mt-1 text-sm text-slate-700"><span className="font-semibold">Event:</span> {eventName}</p>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <button className="px-3 py-2 rounded-lg border text-slate-700 hover:bg-slate-50" onClick={()=>setShowStats(true)}>View Category Stats</button>
+              <button className="px-3 py-2 rounded-lg border text-slate-700 hover:bg-slate-50" onClick={()=>setShowBookings(true)}>View All Bookings</button>
+            </div>
+          </div>
+          
+          <div className="max-w-md">
+            <label className="block text-sm font-medium text-gray-700 mb-2">Select Event</label>
+            <select 
+              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none"
+              value={eventId} 
+              onChange={e => setEventId(e.target.value)}
+            >
+              <option value="">Choose an event...</option>
+              {events.map((event: any) => (
+                <option key={event._id || event.id} value={event._id || event.id}>
+                  {event.name} - {new Date(event.date).toLocaleDateString()}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Main Content */}
+        <div className="space-y-6">
+          {/* Seat Map */}
+          <div className="bg-white/90 backdrop-blur rounded-3xl p-6 shadow-xl ring-1 ring-slate-200">
+            {eventId && auditorium.length > 0 ? (
+              <div>
+                <SeatMap 
+                  rows={auditorium} 
+                  booked={booked} 
+                  groups={groups} 
+                  selected={selected} 
+                  onToggle={toggle}
+                  curved={auditoriumMeta?.curved || false}
+                  sectioned={auditoriumMeta?.layoutType === 'sectioned'}
+                />
+              </div>
+            ) : (
+              <div className="text-center py-16 text-gray-500">
+                <svg className="mx-auto h-16 w-16 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                </svg>
+                <p className="text-lg font-medium">Select an event to view seats</p>
+                <p className="text-sm">Choose an event from the dropdown above to start booking</p>
+                {eventId && auditorium.length === 0 && (
+                  <p className="text-sm text-red-600 mt-2">
+                    No auditorium data found for this event
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Booking Details Section */}
+          <div className="bg-white/90 backdrop-blur rounded-3xl p-6 shadow-xl ring-1 ring-slate-200">
+            <h2 className="text-xl font-bold text-slate-900 mb-4">Booking Details</h2>
+            
+                          {selected.length > 0 && (
+                <div className="mb-6 p-4 bg-blue-50 rounded-xl">
+                  <h3 className="font-semibold text-blue-900 mb-2">Selected Seats</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {selected.map(seat => (
+                      <span key={seat} className="px-2 py-1 bg-blue-100 text-blue-800 rounded-md text-sm font-medium">
+                        {seat}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="mt-3 pt-3 border-t border-blue-200">
+                    <div className="flex justify-between items-center">
+                      <span className="font-semibold text-blue-900">Total Amount:</span>
+                      <span className="text-lg font-bold text-blue-900">₹{total}</span>
+                    </div>
+                    {total === 0 && groups.length === 0 && auditorium.length > 0 && (
+                      <div className="mt-2 p-2 bg-yellow-100 border border-yellow-300 rounded text-yellow-800 text-sm">
+                        ⚠️ No pricing found for selected seats. Check if price categories are set in the auditorium.
+                      </div>
+                    )}
+                    {total === 0 && groups.length === 0 && auditorium.length === 0 && (
+                      <div className="mt-2 p-2 bg-yellow-100 border border-yellow-300 rounded text-yellow-800 text-sm">
+                        ⚠️ No auditorium data found for this event.
+                      </div>
+                    )}
+                    {total === 0 && groups.length > 0 && (
+                      <div className="mt-2 p-2 bg-yellow-100 border border-yellow-300 rounded text-yellow-800 text-sm">
+                        ⚠️ Selected seats are not assigned to any price group.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+            <form onSubmit={createBooking} className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Customer Name</label>
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={e => setName(e.target.value)}
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none"
+                    placeholder="Enter customer name"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Phone Number</label>
+                  <input
+                    type="tel"
+                    value={phone}
+                    onChange={e => setPhone(e.target.value)}
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none"
+                    placeholder="Enter phone number"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Amount Paid</label>
+                  <input
+                    type="number"
+                    value={paid}
+                    onChange={e => setPaid(e.target.value)}
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none"
+                    placeholder="Enter amount paid"
+                    min="0"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={selected.length === 0 || loading}
+                  className="px-8 py-3 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors duration-200 font-semibold"
+                >
+                  {loading ? 'Creating Booking...' : 'Create Booking'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        {/* Success Modal */}
+        {showSuccess && lastBooking && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 relative">
+              <button
+                onClick={() => setShowSuccess(false)}
+                aria-label="Close"
+                className="absolute top-3 right-3 p-2 rounded-full hover:bg-gray-100 text-gray-500 hover:text-gray-700"
+                title="Close"
+              >
+                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+              <div className="text-center mb-6">
+                <div className="mx-auto h-16 w-16 bg-green-100 rounded-full flex items-center justify-center mb-4">
+                  <svg className="h-8 w-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                  </svg>
+                </div>
+                <h3 className="text-xl font-bold text-gray-900 mb-2">Booking Created!</h3>
+                <p className="text-gray-600">Share the ticket with your customer</p>
+              </div>
+              
+              <div className="space-y-3 mb-6">
+                <div className="bg-gray-50 rounded-lg p-3">
+                  <p className="text-sm text-gray-600">Customer: <span className="font-medium text-gray-900">{lastBooking.name}</span></p>
+                  { (lastBooking.eventName || eventName) && (
+                    <p className="text-sm text-gray-600">Event: <span className="font-medium text-gray-900">{lastBooking.eventName || eventName}</span></p>
+                  )}
+                  <p className="text-sm text-gray-600">Phone: <span className="font-medium text-gray-900">{lastBooking.phone}</span></p>
+                  <p className="text-sm text-gray-600">Seats: <span className="font-medium text-gray-900">{lastBooking.seats.join(', ')}</span></p>
+                  <p className="text-sm text-gray-600">Total: <span className="font-medium text-gray-900">₹{lastBooking.total}</span></p>
+                </div>
+              </div>
+              
+              <div className="flex flex-col space-y-3">
+                <button
+                  onClick={shareViaWhatsApp}
+                  className="w-full bg-green-500 hover:bg-green-600 text-white font-medium py-3 px-4 rounded-lg transition-colors duration-200 flex items-center justify-center"
+                >
+                  <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.885 3.488"/>
+                  </svg>
+                  Share via WhatsApp
+                </button>
+                
+                <button
+                  onClick={viewTicket}
+                  className="w-full bg-blue-500 hover:bg-blue-600 text-white font-medium py-3 px-4 rounded-lg transition-colors duration-200 flex items-center justify-center"
+                >
+                  <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                  </svg>
+                  View Ticket
+                </button>
+                
+                <button
+                  onClick={createNewBooking}
+                  className="w-full bg-gray-500 hover:bg-gray-600 text-white font-medium py-3 px-4 rounded-lg transition-colors duration-200"
+                >
+                  Create Another Booking
+                </button>
+
+                <button
+                  onClick={cancelLastBooking}
+                  className="w-full bg-red-500 hover:bg-red-600 text-white font-medium py-3 px-4 rounded-lg transition-colors duration-200"
+                >
+                  Cancel This Booking
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+      {/* Stats Modal */}
+      {showStats && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={()=>setShowStats(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl p-6" onClick={(e)=>e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold">Category Stats</h3>
+              <button className="px-3 py-1 border rounded" onClick={()=>setShowStats(false)}>Close</button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-sm">
+                <thead className="text-left text-slate-600">
+                  <tr>
+                    <th className="py-2 pr-4">Category</th>
+                    <th className="py-2 pr-4">Price</th>
+                    <th className="py-2 pr-4">Total</th>
+                    <th className="py-2 pr-4">Booked</th>
+                    <th className="py-2 pr-4">Blocked</th>
+                    <th className="py-2 pr-4">Available</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {categoryStats.map((c) => (
+                    <tr key={`${c.category}-${c.price ?? ''}`} className="border-t">
+                      <td className="py-2 pr-4">{c.category}</td>
+                      <td className="py-2 pr-4">{c.price ?? '-'}</td>
+                      <td className="py-2 pr-4">{c.total}</td>
+                      <td className="py-2 pr-4">{c.booked}</td>
+                      <td className="py-2 pr-4">{c.blocked}</td>
+                      <td className="py-2 pr-4">{c.available}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bookings Modal */}
+      {showBookings && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={()=>setShowBookings(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl p-6" onClick={(e)=>e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold">Bookings</h3>
+              <div className="flex gap-2">
+                <button className="px-3 py-1 border rounded" onClick={()=>exportBookingsCsv(allBookings)}>Download CSV</button>
+                <button className="px-3 py-1 border rounded" onClick={()=>setShowBookings(false)}>Close</button>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-sm">
+                <thead className="text-left text-slate-600">
+                  <tr>
+                    <th className="py-2 pr-4">Booking ID</th>
+                    <th className="py-2 pr-4">Event</th>
+                    <th className="py-2 pr-4">Name</th>
+                    <th className="py-2 pr-4">Phone</th>
+                    <th className="py-2 pr-4">Seats</th>
+                    <th className="py-2 pr-4">Total</th>
+                    <th className="py-2 pr-4">Paid</th>
+                    <th className="py-2 pr-4">Remaining</th>
+                    <th className="py-2 pr-4">Created</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {allBookings.map((b: any) => (
+                    <tr key={b.bookingId || b.id} className="border-t">
+                      <td className="py-2 pr-4">{b.bookingId || b.id}</td>
+                      <td className="py-2 pr-4">{b.eventName || eventName || '-'}</td>
+                      <td className="py-2 pr-4">{b.name ?? '-'}</td>
+                      <td className="py-2 pr-4">{b.phone ?? '-'}</td>
+                      <td className="py-2 pr-4">{(b.seats || []).join(', ')}</td>
+                      <td className="py-2 pr-4">{b.total ?? '-'}</td>
+                      <td className="py-2 pr-4">{b.paid ?? '-'}</td>
+                      <td className="py-2 pr-4">{b.remaining ?? ((b.total ?? 0) - (b.paid ?? 0))}</td>
+                      <td className="py-2 pr-4">{b.createdAt ? new Date(b.createdAt).toLocaleString() : '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,357 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import QRScanner from '../../../components/QRScanner';
+
+export default function GateKeeperScan() {
+  const [scanResult, setScanResult] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [entryStatus, setEntryStatus] = useState<any>(null);
+  const [selectedCount, setSelectedCount] = useState(1);
+  const [scannerKey, setScannerKey] = useState(0);
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const eventId = searchParams.get('eventId');
+
+  useEffect(() => {
+    // Check if user is logged in
+    const token = localStorage.getItem('gatekeeper_token');
+    if (!token) {
+      router.push('/gatekeeper/login');
+      return;
+    }
+  }, [router]);
+
+  const normalizeScannedValue = (raw: string): { bookingId: string } => {
+    const trimmed = (raw || '').trim();
+    // Case 1: JSON blob containing bookingId
+    if (trimmed.startsWith('{')) {
+      try {
+        const obj = JSON.parse(trimmed);
+        if (obj && typeof obj.bookingId === 'string') {
+          return { bookingId: obj.bookingId };
+        }
+      } catch {}
+    }
+    // Case 2: URL like /ticket/BKXXXX or https://.../ticket/BKXXXX
+    const ticketMatch = trimmed.match(/\/?ticket\/([A-Z0-9]+)/i);
+    if (ticketMatch && ticketMatch[1]) {
+      return { bookingId: ticketMatch[1] };
+    }
+    // Case 3: plain id
+    return { bookingId: trimmed.replace(/^"|"$/g, '') };
+  };
+
+  const processBookingId = async (id: string) => {
+    if (!id.trim()) return;
+
+    setLoading(true);
+    setError('');
+    setScanResult(null);
+    setEntryStatus(null);
+
+    try {
+      const { bookingId } = normalizeScannedValue(id);
+      const response = await fetch('/api/gatekeeper/scan', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('gatekeeper_token')}`
+        },
+        body: JSON.stringify({
+          bookingId,
+          eventId,
+          type: 'IN' // For entry scanning
+        }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        setScanResult(data);
+        if (data.entryStatus) {
+          setEntryStatus(data.entryStatus);
+        }
+      } else {
+        // Handle specific error cases
+        if (response.status === 404) {
+          setError('QR Code Mismatch: This ticket does not belong to this event');
+        } else if (response.status === 400) {
+          setError('Invalid QR Code: Please scan a valid ticket QR code');
+        } else if (response.status === 409) {
+          // Handle fully entered case
+          if (data.status === 'FULLY_ENTERED') {
+            setError('All guests have already entered');
+            setEntryStatus({
+              status: 'FULLY_ENTERED',
+              totalSeats: data.totalSeats,
+              enteredCount: data.enteredCount,
+              remainingCount: 0
+            });
+          } else {
+            setError('Ticket Already Scanned: This ticket has already been used for entry');
+          }
+        } else {
+          setError(data.error || 'Scan failed. Please try again.');
+        }
+      }
+    } catch (error) {
+      setError('Network error. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+
+  const handleQRScan = (value: string) => {
+    processBookingId(value);
+  };
+
+  const handleEntryAction = async (action: 'entered' | 'partial') => {
+    if (!scanResult) return;
+
+    setLoading(true);
+    setError('');
+
+    try {
+      const response = await fetch('/api/gatekeeper/scan', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('gatekeeper_token')}`
+        },
+        body: JSON.stringify({
+          bookingId: scanResult.booking.bookingId,
+          eventId,
+          type: 'IN',
+          entryCount: action === 'partial' ? selectedCount : undefined
+        }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        setScanResult(data);
+        if (data.entryStatus) {
+          setEntryStatus(data.entryStatus);
+        }
+      } else {
+        if (response.status === 409 && data.status === 'FULLY_ENTERED') {
+          setError('All guests have already entered');
+          setEntryStatus({
+            status: 'FULLY_ENTERED',
+            totalSeats: data.totalSeats,
+            enteredCount: data.enteredCount,
+            remainingCount: 0
+          });
+        } else {
+          setError(data.error || 'Entry failed. Please try again.');
+        }
+      }
+    } catch (error) {
+      setError('Network error. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <nav className="bg-white shadow">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex justify-between h-16">
+            <div className="flex items-center">
+              <button
+                onClick={() => router.push('/gatekeeper/dashboard')}
+                className="text-indigo-600 hover:text-indigo-900 mr-4"
+              >
+                ← Back to Dashboard
+              </button>
+              <h1 className="text-xl font-semibold text-gray-900">
+                Gate Scanner
+              </h1>
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      <div className="max-w-2xl mx-auto py-6 sm:px-6 lg:px-8">
+        <div className="px-4 py-6 sm:px-0">
+          {/* Header */}
+          <div className="text-center mb-8">
+            <div className="mx-auto h-16 w-16 bg-green-600 rounded-lg flex items-center justify-center mb-4">
+              <svg className="h-8 w-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+              </svg>
+            </div>
+            <h1 className="text-3xl font-bold text-gray-900 mb-2">Gate Scanner</h1>
+            <p className="text-gray-600">Scan QR codes to check in/out guests</p>
+          </div>
+
+
+          {/* Scanner Card */}
+          <div className="bg-white shadow-lg rounded-lg p-6 mb-6">
+            <h2 className="text-lg font-medium text-gray-900 mb-4 text-center">Camera Scanner</h2>
+            
+            {/* key forces remount to start fresh when clicking Scan Next */}
+            <QRScanner key={scannerKey} onScan={handleQRScan} />
+          </div>
+
+          {/* Error Display */}
+          {error && (
+            <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6">
+              <div className="flex items-center">
+                <div className="flex-shrink-0">
+                  <div className="w-6 h-6 bg-red-100 rounded-full flex items-center justify-center mr-3">
+                    <span className="text-red-600 text-sm">!</span>
+                  </div>
+                </div>
+                <div>
+                  <strong className="block">
+                    {error.includes('QR Code Mismatch') ? 'QR Code Mismatch' : 
+                     error.includes('Invalid QR Code') ? 'Invalid QR Code' :
+                     error.includes('Already Scanned') ? 'Ticket Already Used' : 'Scan Failed'}
+                  </strong>
+                  <p className="text-sm">{error}</p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Booking Details Display */}
+          {scanResult && (
+            <div className="bg-white shadow-lg rounded-lg p-6 mb-6">
+              <div className="flex items-center mb-4">
+                <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center mr-3">
+                  <span className="text-green-600 text-sm">✓</span>
+                </div>
+                <h2 className="text-xl font-semibold text-gray-900">Valid Ticket</h2>
+              </div>
+              
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-500 mb-1">Booking ID</label>
+                    <p className="text-lg text-gray-900 font-mono">{scanResult.booking.bookingId}</p>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-500 mb-1">Customer Name</label>
+                    <p className="text-lg text-gray-900">{scanResult.booking.name}</p>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-500 mb-1">Phone Number</label>
+                    <p className="text-lg text-gray-900">{scanResult.booking.phone}</p>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-500 mb-1">Payment Status</label>
+                    <p className="text-lg text-gray-900">{scanResult.booking.status}</p>
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="block text-sm font-medium text-gray-500 mb-1">Seats</label>
+                    <p className="text-lg text-gray-900">{scanResult.booking.seats.join(', ')}</p>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-500 mb-1">Total Amount</label>
+                    <p className="text-lg text-gray-900">₹{scanResult.booking.total}</p>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-500 mb-1">Scan Time</label>
+                    <p className="text-lg text-gray-900">{new Date().toLocaleString()}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Entry Action Buttons */}
+          {scanResult && entryStatus && (
+            <div className="bg-white shadow-lg rounded-lg p-6 mb-6">
+              <div className="space-y-4">
+                {/* Entry Status Info */}
+                <div className="text-center">
+                  <p className="text-sm text-gray-600 mb-2">Entry Status</p>
+                  <p className="text-lg font-semibold text-gray-900">
+                    {entryStatus.status === 'FULLY_ENTERED' 
+                      ? `All ${entryStatus.totalSeats} guests entered`
+                      : `${entryStatus.enteredCount} of ${entryStatus.totalSeats} guests entered`
+                    }
+                  </p>
+                </div>
+
+                {/* Action Buttons */}
+                <div className="space-y-3">
+                  {/* Scan Next Button */}
+                  <button
+                    onClick={() => { setScanResult(null); setEntryStatus(null); setError(''); setSelectedCount(1); setScannerKey(k => k + 1); }}
+                    disabled={loading}
+                    className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white px-6 py-4 rounded-lg text-lg font-medium transition-colors"
+                  >
+                    Scan Next
+                  </button>
+
+                  {/* Fully Entered Button */}
+                  {entryStatus.status === 'FULLY_ENTERED' ? (
+                    <button
+                      disabled
+                      className="w-full bg-gray-400 text-white px-6 py-4 rounded-lg text-lg font-medium cursor-not-allowed"
+                    >
+                      ✓ All Guests Entered
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => handleEntryAction('entered')}
+                      disabled={loading}
+                      className="w-full bg-green-600 hover:bg-green-700 disabled:bg-gray-400 text-white px-6 py-4 rounded-lg text-lg font-medium transition-colors"
+                    >
+                      {loading ? 'Processing...' : '✓ Entered'}
+                    </button>
+                  )}
+
+                  {/* Partial Entry Button */}
+                  {entryStatus.status === 'PARTIALLY_ENTERED' && (
+                    <div className="space-y-3">
+                      <div className="flex items-center space-x-3">
+                        <label className="text-sm font-medium text-gray-700">People entering now:</label>
+                        <select
+                          value={selectedCount}
+                          onChange={(e) => setSelectedCount(parseInt(e.target.value))}
+                          className="border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                        >
+                          {Array.from({ length: entryStatus.remainingCount }, (_, i) => i + 1).map(num => (
+                            <option key={num} value={num}>{num}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <button
+                        onClick={() => handleEntryAction('partial')}
+                        disabled={loading}
+                        className="w-full bg-yellow-600 hover:bg-yellow-700 disabled:bg-gray-400 text-white px-6 py-4 rounded-lg text-lg font-medium transition-colors"
+                      >
+                        {loading ? 'Processing...' : `⏳ Partial Entered (${selectedCount} people)`}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Instructions */}
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+            <h3 className="text-sm font-medium text-blue-800 mb-2">Instructions</h3>
+            <ul className="text-sm text-blue-700 space-y-1">
+              <li>• Position QR code within the camera frame to scan</li>
+              <li>• Allow camera access when prompted</li>
+              <li>• Only tickets for this event will be accepted</li>
+              <li>• Use "Entered" button when all guests are present</li>
+              <li>• Use "Partial Entered" with number selector for partial groups</li>
+              <li>• Select how many people are entering now from the dropdown</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

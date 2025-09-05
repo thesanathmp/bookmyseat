@@ -1,0 +1,809 @@
+"use client";
+
+import React, { useState, useRef } from 'react';
+
+// Simple inline SVG icons (no external dependency)
+function IconPlus({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className={className} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 5v14M5 12h14"/>
+    </svg>
+  );
+}
+function IconTrash({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className={className} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <polyline points="3 6 5 6 21 6"/>
+      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+      <line x1="10" y1="11" x2="10" y2="17"/>
+      <line x1="14" y1="11" x2="14" y2="17"/>
+    </svg>
+  );
+}
+function IconX({ className = "w-3.5 h-3.5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className={className} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <line x1="18" y1="6" x2="6" y2="18"/>
+      <line x1="6" y1="6" x2="18" y2="18"/>
+    </svg>
+  );
+}
+function IconEye({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className={className} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+/**
+ * Next.js visual seat editor (single-file page)
+ * - Put this file in `app/editor/page.tsx` (Next.js 13+ / App Router)
+ * - Uses Tailwind CSS for styling (make sure Tailwind is configured)
+ * - No external drag-drop libraries used — uses simple HTML5 drag & drop
+ * - Features:
+ *   - Add / remove rows
+ *   - Set seat count per row
+ *   - Toggle seats as blocked/empty
+ *   - Reorder rows via drag & drop
+ *   - Export / Import JSON layout
+ *   - Live preview (simple) that mirrors the layout structure
+ */
+
+type SeatRow = {
+  id: string; // e.g. 'A'
+  label: string;
+  totalSeats: number;
+  category?: string;
+  price?: number;
+  disabledSeats?: number[]; // 1-indexed seat numbers
+  sections?: {
+    left?: number;
+    center?: number;
+    right?: number;
+    columns?: number[];
+    alignments?: ("left" | "center" | "right")[];
+  } | null;
+};
+
+export default function Page() {
+  const [rows, setRows] = useState<SeatRow[]>(() => [
+    { id: 'row-A', label: 'A', totalSeats: 10, category: 'Diamond Class', price: 1000, disabledSeats: [] },
+    { id: 'row-B', label: 'B', totalSeats: 12, category: 'Diamond Class', price: 1000, disabledSeats: [] },
+    { id: 'row-C', label: 'C', totalSeats: 14, category: 'Diamond Class', price: 1000, disabledSeats: [] }
+  ]);
+
+  // Price categories are user-managed rather than hard-coded
+  const [categories, setCategories] = useState<{name: string, price: number}[]>([
+    {name: 'Diamond Class', price: 1000},
+    {name: 'Book My Show', price: 700},
+    {name: 'Gold Class', price: 500}
+  ]);
+  const [newCategory, setNewCategory] = useState<string>('');
+  const [newPrice, setNewPrice] = useState<string>('');
+  const [auditoriumName, setAuditoriumName] = useState<string>('');
+
+  const [selectedRowIndex, setSelectedRowIndex] = useState<number | null>(null);
+  const dragIndexRef = useRef<number | null>(null);
+  const [showPreview, setShowPreview] = useState(false);
+  const [sectionAlignment, setSectionAlignment] = useState<'left' | 'center' | 'right'>('center');
+  const [preferredCategories, setPreferredCategories] = useState<string[]>([]);
+  const [showPreferenceDropdown, setShowPreferenceDropdown] = useState(false);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+  function getColumnsArray(r: SeatRow): number[] {
+    if (r.sections?.columns && r.sections.columns.length > 0) return r.sections.columns;
+    if (r.sections && (r.sections.left || r.sections.center || r.sections.right)) {
+      return [r.sections.left || 0, r.sections.center || 0, r.sections.right || 0].filter((n)=>n && n>0);
+    }
+    return [r.totalSeats];
+  }
+  function renderRowBlocks(r: SeatRow, sectionMaxSeatCounts?: number[]) {
+    const blocks: React.JSX.Element[] = [];
+    let seatCounter = 1;
+    const columns = getColumnsArray(r);
+    const SEAT = 28; // px
+    const GAP = 8;   // px
+    const categoryAllowed = preferredCategories.length === 0 || (r.category ? preferredCategories.includes(r.category) : true);
+    columns.forEach((count, blockIdx) => {
+      const seats = Array.from({ length: count }).map((_, i) => {
+        const no = seatCounter + i;
+        const disabled = r.disabledSeats?.includes(no) || false;
+        return (
+          <div key={`s_${blockIdx}_${no}`} className={`w-7 h-7 rounded flex items-center justify-center text-[11px] font-bold border-2 ${disabled || !categoryAllowed ? 'bg-gray-300 text-gray-700 border-gray-400' : 'bg-white text-gray-600 border-green-500'}`}>
+            {no}
+          </div>
+        );
+      });
+      seatCounter += count;
+      if (blockIdx > 0) {
+        blocks.push(<div key={`sep_${blockIdx}`} className="flex-shrink-0 w-8 md:w-10" />);
+      }
+      const maxCountAtIndex = sectionMaxSeatCounts && sectionMaxSeatCounts[blockIdx] ? sectionMaxSeatCounts[blockIdx] : count;
+      const widthPx = maxCountAtIndex * SEAT + Math.max(0, maxCountAtIndex - 1) * GAP;
+      // Per-column alignment (fallback to global sectionAlignment)
+      const colAlign = r.sections?.alignments?.[blockIdx] || sectionAlignment;
+      const alignClass = colAlign === 'left' ? 'justify-start' : colAlign === 'right' ? 'justify-end' : 'justify-center';
+      blocks.push(
+        <div key={`blk_${blockIdx}`} className={`flex gap-2 items-center ${alignClass} mr-10 md:mr-14 flex-shrink-0`} style={{ width: `${widthPx}px` }}>
+          {seats}
+        </div>
+      );
+    });
+    return (
+      <div className="w-full">
+        <div className={`flex flex-nowrap items-start ${sectionAlignment === 'left' ? 'justify-start' : sectionAlignment === 'right' ? 'justify-end' : 'justify-center'}`}>
+          {blocks}
+        </div>
+      </div>
+    );
+  }
+
+  // Helpers
+  const nextLabel = () => String.fromCharCode(65 + rows.length);
+  const generateId = (label: string) => `row-${label}`;
+
+  // Actions
+  function addRow() {
+    const label = nextLabel();
+    const newRow: SeatRow = { id: generateId(label), label, totalSeats: 10, category: 'Gold Class', price: 500, disabledSeats: [] };
+    setRows(prev => [...prev, newRow]);
+    setSelectedRowIndex(rows.length);
+  }
+
+  function removeRow(index: number) {
+    setRows(prev => prev.filter((_, i) => i !== index));
+    setSelectedRowIndex(null);
+  }
+
+  function updateRow(index: number, partial: Partial<SeatRow>) {
+    setRows(prev => prev.map((r, i) => i === index ? { ...r, ...partial } : r));
+  }
+
+  function setSeatCount(index: number, count: number) {
+    if (count < 0) count = 0;
+    setRows(prev => prev.map((r, i) => i === index ? { ...r, totalSeats: count, disabledSeats: r.disabledSeats?.filter(s => s <= count) || [] } : r));
+  }
+
+  function toggleSeatDisabled(rowIndex: number, seatNumber: number) {
+    setRows(prev => prev.map((r, i) => {
+      if (i !== rowIndex) return r;
+      // Respect preferred categories: if row category is not allowed, ignore toggles
+      const rowCategoryAllowed = preferredCategories.length === 0 || (r.category ? preferredCategories.includes(r.category) : true);
+      if (!rowCategoryAllowed) return r;
+      const ds = new Set(r.disabledSeats || []);
+      if (ds.has(seatNumber)) ds.delete(seatNumber); else ds.add(seatNumber);
+      return { ...r, disabledSeats: Array.from(ds).sort((a,b)=>a-b) };
+    }));
+  }
+
+  // Sections (dynamic multi-section per row)
+  function ensureColumnsTotal(rowIndex: number, columns: number[]) {
+    const safe = columns.map(n => Math.max(0, Number(n) || 0));
+    const total = safe.reduce((a,b)=>a+b, 0);
+    setRows(prev => prev.map((r,i)=> {
+      if (i !== rowIndex) return r;
+      const nextSections = { ...(r.sections||{}), columns: safe } as NonNullable<SeatRow['sections']>;
+      // Keep alignments array in sync (default center)
+      const currentAlign = r.sections?.alignments || [];
+      const needed = safe.length;
+      const aligned = Array.from({ length: needed }, (_, idx) => currentAlign[idx] || 'center');
+      nextSections.alignments = aligned;
+      return { ...r, totalSeats: total, sections: nextSections };
+    }));
+  }
+
+  // Drag & Drop rows (HTML5)
+  function onDragStart(e: React.DragEvent, index: number) {
+    dragIndexRef.current = index;
+    e.dataTransfer.effectAllowed = 'move';
+  }
+
+  function onDragOver(e: React.DragEvent, index: number) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+  }
+
+  function onDrop(e: React.DragEvent, index: number) {
+    e.preventDefault();
+    const from = dragIndexRef.current;
+    const to = index;
+    if (from === null || from === undefined) return;
+    if (from === to) { dragIndexRef.current = null; return; }
+    setRows(prev => {
+      const copy = [...prev];
+      const [moved] = copy.splice(from, 1);
+      copy.splice(to, 0, moved);
+      return copy;
+    });
+    dragIndexRef.current = null;
+  }
+
+  // Import JSON layout
+  function normalizeImportedRows(raw: any): SeatRow[] {
+    // Accept shapes:
+    // 1) { rows: [...] }
+    // 2) [ { rows: [...] , priceCategories?: [...], name?: string } ] (Mongo export)
+    // 3) [ row, row, ... ]
+    let source: any[] = [];
+    if (Array.isArray(raw)) {
+      // If it's an array of auditoriums, merge rows from all
+      if (raw.length > 0 && raw.every((x:any)=> typeof x === 'object' && Array.isArray(x?.rows))) {
+        source = raw.flatMap((x:any)=> x.rows || []);
+      } else {
+        source = raw;
+      }
+    } else if (Array.isArray(raw?.rows)) {
+      source = raw.rows;
+    }
+    const normalized: SeatRow[] = source.map((r: any, idx: number) => {
+      const label: string = String(r.label ?? String.fromCharCode(65 + idx));
+      const totalSeats: number = Number(
+        r.totalSeats ?? r.total ?? r.seatCount ?? (Array.isArray(r.seats) ? r.seats.length : 0) ?? 0
+      ) || 0;
+      const disabledSeats: number[] = Array.isArray(r.disabledSeats)
+        ? r.disabledSeats.map((n: any) => Number(n)).filter((n) => !isNaN(n))
+        : [];
+
+      // Handle sections from various shapes
+      let sections: SeatRow['sections'] = null;
+      if (r.sections && (Array.isArray(r.sections.columns) || r.sections.left || r.sections.center || r.sections.right)) {
+        const cols = Array.isArray(r.sections.columns)
+          ? r.sections.columns.map((n: any) => Number(n) || 0)
+          : [r.sections.left || 0, r.sections.center || 0, r.sections.right || 0].filter((n: any) => n && n > 0);
+        const alignments = Array.isArray(r.sections.alignments) ? r.sections.alignments : Array.from({ length: cols.length }, () => 'center');
+        sections = { columns: cols, alignments } as any;
+      } else if (Array.isArray(r.columns)) {
+        const cols = r.columns.map((n: any) => Number(n) || 0);
+        sections = { columns: cols, alignments: Array.from({ length: cols.length }, () => 'center') } as any;
+      }
+
+      // Derive id if missing
+      const id: string = String(r.id ?? `row-${label}`);
+
+      return {
+        id,
+        label,
+        totalSeats,
+        category: r.category ?? r.priceCategory ?? 'Regular',
+        price: typeof r.price === 'number' ? r.price : Number(r.price ?? 0) || undefined,
+        disabledSeats,
+        sections,
+      } as SeatRow;
+    });
+
+    return normalized;
+  }
+
+  function handleImportClick() {
+    importInputRef.current?.click();
+  }
+
+  function safeApplyImported(data: any) {
+    try {
+      const importedRows: SeatRow[] = normalizeImportedRows(data);
+      setRows(importedRows);
+      if (Array.isArray(data?.categories)) {
+        setCategories(data.categories as { name: string; price: number }[]);
+      } else if (Array.isArray(data?.priceCategories)) {
+        setCategories(data.priceCategories as { name: string; price: number }[]);
+      } else if (Array.isArray(data) && data[0]?.priceCategories) {
+        setCategories(data[0].priceCategories as { name: string; price: number }[]);
+      }
+      if (typeof data?.name === 'string') {
+        setAuditoriumName(data.name);
+      } else if (Array.isArray(data) && typeof data[0]?.name === 'string') {
+        setAuditoriumName(data[0].name);
+      }
+      setSelectedRowIndex(null);
+      setShowPreview(false);
+      alert('Layout imported successfully');
+    } catch (e) {
+      alert('Invalid layout format');
+    }
+  }
+
+  function onImportFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const text = String(reader.result || '');
+        const json = JSON.parse(text);
+        safeApplyImported(json);
+      } catch (err) {
+        alert('Failed to parse JSON');
+      } finally {
+        if (importInputRef.current) importInputRef.current.value = '';
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  // Create auditorium function
+  async function createAuditorium() {
+    if (!auditoriumName.trim()) {
+      alert('Please enter an auditorium name');
+      return;
+    }
+    if (rows.length === 0) {
+      alert('Please add at least one row');
+      return;
+    }
+
+    try {
+      // Apply preference-based disabled seats to rows before saving
+      const rowsWithPreferences = rows.map((row: any) => {
+        // Get manually disabled seats
+        const manualDisabled = row.disabledSeats || [];
+        
+        // Get preference-based disabled seats (if preferences are set)
+        let preferenceDisabled: number[] = [];
+        if (preferredCategories.length > 0 && row.category && !preferredCategories.includes(row.category)) {
+          // If this row's category is not in preferred categories, disable all seats
+          preferenceDisabled = Array.from({ length: row.totalSeats }, (_, i) => i + 1);
+        }
+        
+        // Combine both types of disabled seats
+        const allDisabled = Array.from(new Set([...manualDisabled, ...preferenceDisabled])).sort((a, b) => a - b);
+        
+        return {
+          ...row,
+          disabledSeats: allDisabled
+        };
+      });
+
+      // Direct API doesn't require authentication for development
+      const response = await fetch('/api/auditoriums/direct', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          name: auditoriumName.trim(),
+          layoutType: 'sectioned',
+          rows: rowsWithPreferences,
+          priceCategories: categories,
+          preferredCategories: preferredCategories // Also store preferences for reference
+        }),
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        alert(`Auditorium "${result.name}" created successfully!`);
+        setAuditoriumName('');
+        // Optionally reset the editor
+        // setRows([]);
+        // setCategories([]);
+      } else {
+        const errorData = await response.json();
+        alert('Failed to create auditorium: ' + (errorData.error || 'Unknown error'));
+      }
+    } catch (error) {
+      console.error('Error creating auditorium:', error);
+      alert('Error creating auditorium. Please try again.');
+    }
+  }
+
+  return (
+    <>
+    <style jsx>{`
+      .custom-scrollbar::-webkit-scrollbar {
+        height: 4px;
+      }
+      .custom-scrollbar::-webkit-scrollbar-track {
+        background: #f1f5f9;
+        border-radius: 4px;
+      }
+      .custom-scrollbar::-webkit-scrollbar-thumb {
+        background: #10b981;
+        border-radius: 4px;
+      }
+      .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+        background: #059669;
+      }
+    `}</style>
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 p-8">
+      <div className="max-w-6xl mx-auto grid grid-cols-12 gap-6">
+        {/* Editor Column */}
+        
+        <div className="col-span-12 lg:col-span-8 lg:col-start-3 bg-white/90 backdrop-blur rounded-3xl p-6 shadow-xl ring-1 ring-slate-200">
+          <div className="flex items-start justify-between mb-5">
+            <div>
+              <div className="flex items-center gap-3 mb-2">
+                <a
+                  href="/organiser/events"
+                  className="inline-flex items-center px-3 py-2 font-medium text-red-500 text-2xl hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors duration-200"
+                  title="Back to Events"
+                >
+                  <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                  </svg>
+                  Back to Events
+                </a>
+              </div>
+              <h2 className="text-2xl font-bold tracking-tight text-slate-900">Visual Seat Editor</h2>
+              <p className="text-sm text-slate-500">Add rows, set categories and preview your layout.</p>
+            </div>
+            <div className="flex gap-2">
+              <button className="px-3 py-2 rounded-lg bg-cyan-500 text-white hover:bg-cyan-400 transition-colors inline-flex items-center gap-2" onClick={addRow} title="Add Row" aria-label="Add Row">
+                <IconPlus className="w-4 h-4" />
+                <span className="hidden sm:inline">Add Row</span>
+              </button>
+              <button className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 transition-colors inline-flex items-center gap-2" onClick={handleImportClick} title="Import JSON" aria-label="Import JSON">
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M12 3v12" /><path d="M8 11l4 4 4-4" /><path d="M20 21H4" />
+                </svg>
+                <span className="hidden sm:inline">Import JSON</span>
+              </button>
+              <button className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-lime-300 transition-colors inline-flex items-center gap-2" onClick={()=>setShowPreview(true)} title="Preview" aria-label="Preview">
+                <IconEye className="w-4 h-4" />
+                <span className="hidden sm:inline">Preview</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Section Alignment Control */}
+          <div className="mb-5 p-4 border rounded-xl bg-blue-50">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-semibold text-slate-700">Section Alignment</span>
+              <select
+                value={sectionAlignment}
+                onChange={(e) => setSectionAlignment(e.target.value as 'left' | 'center' | 'right')}
+                className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none"
+              >
+                <option value="left">Left Align</option>
+                <option value="center">Center Align</option>
+                <option value="right">Right Align</option>
+              </select>
+              <span className="text-sm text-slate-600">Controls how sections are aligned in the layout</span>
+            </div>
+            {/* Preference multi-select (dropdown + checkboxes) */}
+            <div className="mt-4">
+              <div className="flex items-center gap-3 mb-2">
+                <span className="font-semibold text-slate-700">Preference</span>
+                <div className="relative">
+                  <button
+                    onClick={()=>setShowPreferenceDropdown(prev=>!prev)}
+                    className="px-3 py-2 border border-gray-300 rounded-lg bg-white hover:bg-gray-50 transition-colors inline-flex items-center gap-2"
+                  >
+                    <span>{preferredCategories.length === 0 ? 'All Categories' : `${preferredCategories.length} Selected`}</span>
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </button>
+                  {showPreferenceDropdown && (
+                    <div className="absolute top-full left-0 mt-1 w-64 bg-white border border-gray-300 rounded-lg shadow-lg z-10 p-3">
+                      <div className="mb-2">
+                        <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={preferredCategories.length === 0}
+                            onChange={(e)=>{
+                              if (e.target.checked) setPreferredCategories([]); // All
+                              else setPreferredCategories(categories.map(c=>c.name));
+                            }}
+                          />
+                          <span>All Categories</span>
+                        </label>
+                      </div>
+                      <div className="space-y-1">
+                        {Array.from(new Set([...(categories.map(c=>c.name)), ...rows.map(r=>r.category||'').filter(Boolean) as string[]]))
+                          .map((name)=> (
+                          <label key={name} className="flex items-center gap-2 text-sm cursor-pointer hover:bg-gray-50 p-1 rounded">
+                            <input
+                              type="checkbox"
+                              checked={preferredCategories.length===0 ? true : preferredCategories.includes(name)}
+                              onChange={(e)=>{
+                                if (preferredCategories.length === 0) {
+                                  // When switching from All to explicit, seed with all then toggle one
+                                  const all = Array.from(new Set([...(categories.map(c=>c.name)), ...rows.map(r=>r.category||'').filter(Boolean) as string[]]));
+                                  const next = e.target.checked ? all : all.filter(n=>n!==name);
+                                  setPreferredCategories(next);
+                                } else {
+                                  setPreferredCategories(prev => e.target.checked ? Array.from(new Set([...prev, name])) : prev.filter(n=>n!==name));
+                                }
+                              }}
+                            />
+                            <span>{name}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="text-xs text-slate-600">Click dropdown to select allowed categories. Others appear greyed out.</div>
+            </div>
+          </div>
+
+          
+
+          {/* Manage price categories */}
+          <div className="mb-5 p-4 border rounded-xl bg-slate-50">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-semibold text-slate-700">Price Categories</span>
+              <input
+                className="px-3 py-2 border rounded-lg w-44 focus:outline-none focus:ring-2 focus:ring-slate-300"
+                placeholder="Add category"
+                value={newCategory}
+                onChange={(e)=>setNewCategory(e.target.value)}
+              />
+              <input
+                className="px-3 py-2 border rounded-lg w-24 focus:outline-none focus:ring-2 focus:ring-slate-300"
+                placeholder="Price"
+                type="number"
+                value={newPrice}
+                onChange={(e)=>setNewPrice(e.target.value)}
+              />
+              <button
+                className="px-3 py-2 rounded-lg bg-cyan-500 text-white hover:bg-cyan-400 transition-colors inline-flex items-center gap-2"
+                onClick={()=>{
+                  const name = newCategory.trim();
+                  const price = Number(newPrice);
+                  if (!name || isNaN(price)) return;
+                  setCategories(prev => prev.some(c => c.name === name) ? prev : [...prev, {name, price}]);
+                  setNewCategory('');
+                  setNewPrice('');
+                }}
+                title="Add Category"
+                aria-label="Add Category"
+              >
+                <IconPlus className="w-4 h-4" />
+                <span className="hidden sm:inline">Add</span>
+              </button>
+            </div>
+            {categories.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {categories.map((cat) => (
+                  <span key={cat.name} className="inline-flex items-center gap-2 px-2.5 py-1 text-xs font-medium border rounded-full bg-white text-slate-700">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="inline-block px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">₹{cat.price}</span>
+                      {cat.name}
+                    </span>
+                    <button
+                      className="text-red-500 hover:text-red-600 inline-flex items-center"
+                      title={`Remove ${cat.name}`}
+                      onClick={()=>{
+                        setCategories(prev => prev.filter(c => c.name !== cat.name));
+                        // If any row uses a removed category, keep the value on the row; it will still show in the select as fallback option
+                      }}
+                    >
+                      <IconX />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-3">
+            {rows.length === 0 && (
+              <div className="p-4 bg-yellow-50 text-yellow-900 rounded">No rows yet. Click Add Row to start.</div>
+            )}
+
+            <div className="space-y-2">
+              {rows.map((row, rowIndex) => (
+                <div key={row.id}
+                  draggable
+                  onDragStart={(e)=>onDragStart(e, rowIndex)}
+                  onDragOver={(e)=>onDragOver(e, rowIndex)}
+                  onDrop={(e)=>onDrop(e, rowIndex)}
+                  className={`p-4 rounded-xl border border-slate-200 ${selectedRowIndex===rowIndex ? 'ring-2 ring-slate-300' : 'hover:shadow-md'} bg-white flex flex-col gap-3 transition-shadow`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 bg-slate-100 rounded-lg flex items-center justify-center font-bold">{row.label}</div>
+                      <div>
+                        <div className="font-semibold">Row {row.label}</div>
+                        <div className="text-sm text-slate-500">Category: {row.category}</div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <input type="number" min={0} value={row.totalSeats} onChange={(e)=>setSeatCount(rowIndex, Number(e.target.value))} className="w-24 px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300" />
+                      <select value={row.category} onChange={(e)=>{ const sel = e.target.value; const cat = categories.find(c=>c.name===sel); updateRow(rowIndex, { category: sel, price: cat?.price }); }} className="px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300">
+                        {/* Ensure current row category is selectable even if not in the managed list */}
+                        {row.category && !categories.some(c => c.name === row.category) && (
+                          <option value={row.category}>{row.category}</option>
+                        )}
+                        {categories.map((cat)=> (
+                          <option key={cat.name} value={cat.name}>{cat.name} - ₹{cat.price}</option>
+                        ))}
+                      </select>
+                      <button className="px-2.5 py-1.5 text-sm text-red-600 hover:bg-red-50 rounded-lg inline-flex items-center gap-2" onClick={()=>removeRow(rowIndex)} title="Delete Row" aria-label="Delete Row">
+                        <IconTrash className="w-4 h-4" />
+                        <span className="hidden sm:inline">Delete</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Seat quick toggle */}
+                  <div className="overflow-x-auto">
+                    <div className={`flex gap-1.5 items-center py-2 ${sectionAlignment === 'left' ? 'justify-start' : sectionAlignment === 'right' ? 'justify-end' : 'justify-center'}`}>
+                      {Array.from({ length: row.totalSeats }).map((_, seatIdx) => {
+                        const seatNo = seatIdx + 1;
+                        const rowCategoryAllowed = preferredCategories.length === 0 || (row.category ? preferredCategories.includes(row.category) : true);
+                        const disabled = (row.disabledSeats?.includes(seatNo) || false) || !rowCategoryAllowed;
+                        return (
+                          <button key={seatNo} onClick={()=>toggleSeatDisabled(rowIndex, seatNo)} disabled={!rowCategoryAllowed} className={`w-8 h-8 rounded-md border flex items-center justify-center text-[11px] font-bold transition-colors ${disabled ? 'bg-gray-200 text-gray-600 border-gray-300' : 'bg-emerald-500 text-white hover:bg-emerald-600 border-emerald-600'}`} title={`Seat ${seatNo}`}>
+                            {seatNo}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Sections editor (multi-section) */}
+                  <div className="flex flex-col gap-2 text-sm">
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium">Sections</span>
+                      <button
+                        className="px-2.5 py-1.5 border rounded-lg hover:bg-slate-50 inline-flex items-center gap-2"
+                        onClick={()=>{
+                          const current = row.sections?.columns || [];
+                          ensureColumnsTotal(rowIndex, [...current, 0]);
+                        }}
+                      >
+                        <IconPlus className="w-4 h-4" />
+                        <span className="hidden sm:inline">Add Section</span>
+                      </button>
+                    </div>
+
+                    {row.sections?.columns && row.sections.columns.length > 0 ? (
+                      <div className="flex flex-wrap gap-2 items-center">
+                        {row.sections.columns.map((val:number, ci:number) => (
+                          <div key={ci} className="flex items-center gap-1">
+                            <span className="text-xs text-slate-500">S{ci+1}</span>
+                            <input
+                              type="number"
+                              value={val}
+                              min={0}
+                              onChange={(e)=>{
+                                const next = [...(row.sections?.columns||[])];
+                                next[ci] = Number(e.target.value);
+                                ensureColumnsTotal(rowIndex, next);
+                              }}
+                              className="w-24 px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300"
+                            />
+                            <select
+                              value={row.sections?.alignments?.[ci] || 'center'}
+                              onChange={(e)=>{
+                                const nextAlign = [...(row.sections?.alignments||[])];
+                                nextAlign[ci] = e.target.value as 'left'|'center'|'right';
+                                setRows(prev => prev.map((r,i)=> i===rowIndex ? { ...r, sections: { ...(r.sections||{}), columns: row.sections?.columns, alignments: nextAlign } } : r));
+                              }}
+                              className="px-2 py-1 border rounded-lg text-xs"
+                            >
+                              <option value="left">Left</option>
+                              <option value="center">Center</option>
+                              <option value="right">Right</option>
+                            </select>
+                            <button
+                              className="px-2.5 py-1.5 text-red-600 hover:bg-red-50 rounded-lg inline-flex items-center"
+                              onClick={()=>{
+                                const next = (row.sections?.columns||[]).filter((_:any,idx:number)=>idx!==ci);
+                                // Also remove matching alignment index
+                                const nextAlign = (row.sections?.alignments||[]).filter((_:any,idx:number)=>idx!==ci);
+                                setRows(prev => prev.map((r,i)=> i===rowIndex ? { ...r, sections: { ...(r.sections||{}), columns: next, alignments: nextAlign } } : r));
+                                ensureColumnsTotal(rowIndex, next);
+                              }}
+                              title="Remove section"
+                            >
+                              <IconX className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-slate-500">No sections yet. Click "+ Add Section" to start.</div>
+                    )}
+                    <div className="text-xs text-slate-500">Row total seats auto-sum from section sizes.</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Create Venue Section (moved to bottom) */}
+          <div className="mt-5 p-4 border rounded-xl bg-slate-50">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-semibold text-slate-700">Create Venue</span>
+              <input
+                className="px-3 py-2 border rounded-lg w-64 focus:outline-none focus:ring-2 focus:ring-slate-300"
+                placeholder="Enter auditorium name"
+                value={auditoriumName}
+                onChange={(e)=>setAuditoriumName(e.target.value)}
+              />
+              <button
+                className="px-4 py-2 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 transition-colors inline-flex items-center gap-2"
+                onClick={createAuditorium}
+                title="Create Venue"
+                aria-label="Create Venue"
+              >
+                <IconPlus className="w-4 h-4" />
+                <span className="hidden sm:inline">Create Venue</span>
+              </button>
+            </div>
+            <div className="mt-2 text-xs text-slate-500">
+              Save your seat layout and price categories as a new auditorium venue.
+            </div>
+          </div>
+
+        </div>
+
+        {/* Right Column (hidden) */}
+        <div className="hidden"></div>
+      </div>
+    </div>
+    {showPreview && (
+      <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={()=>setShowPreview(false)}>
+        <div className="bg-white rounded-2xl shadow-2xl w-full h-full max-h-[95vh] overflow-y-auto" onClick={(e)=>e.stopPropagation()}>
+          <div className="flex items-center justify-between p-4 border-b">
+            <h3 className="text-lg font-semibold">Layout Preview</h3>
+            <button className="px-3 py-1 border rounded" onClick={()=>setShowPreview(false)}>Close</button>
+          </div>
+          <div className="p-4">
+            <div className="text-center mb-4">
+              <div className="mx-auto w-40 h-4 rounded-t-lg bg-amber-300 mb-2"></div>
+              <div className="text-sm font-semibold text-slate-700 uppercase">Stage</div>
+            </div>
+            <div className="overflow-x-auto custom-scrollbar">
+              <div className="space-y-6 w-full pr-4">
+                {(() => {
+                  // Build contiguous groups by category + price
+                  const groups: { key: string; category?: string; price?: number; rows: typeof rows }[] = [] as any;
+                  rows.forEach((r) => {
+                    const key = `${r.category || ''}-${r.price || 0}`;
+                    const last = groups[groups.length - 1];
+                    if (last && last.key === key) {
+                      (last.rows as any).push(r);
+                    } else {
+                      groups.push({ key, category: r.category, price: r.price, rows: [r] as any });
+                    }
+                  });
+
+                  // Precompute max seats per section index across all rows for consistent block widths
+                  const cols = rows.map(getColumnsArray);
+                  const maxPerIndex: number[] = [];
+                  cols.forEach(arr => { arr.forEach((n, i) => { maxPerIndex[i] = Math.max(maxPerIndex[i]||0, n||0); }); });
+
+                  return groups.map((g, gi) => (
+                    <div key={`grp_${gi}`} className="space-y-3">
+                      {/* Group header with price and category */}
+                      <div className="flex items-center gap-3">
+                        <div className="h-px flex-1 bg-slate-200" />
+                        <div className="text-xs md:text-sm font-semibold text-slate-700 whitespace-nowrap">
+                          ₹{g.price || 0} {String(g.category || '').toUpperCase()}
+                        </div>
+                        <div className="h-px flex-1 bg-slate-200" />
+                      </div>
+
+                      {/* Rows in this group */}
+                      <div className="space-y-3">
+                        {(g.rows as any).map((r: any) => (
+                          <div key={r.id} className="flex items-center gap-4 w-full">
+                            <div className="w-8 text-center font-bold flex-shrink-0">{r.label}</div>
+                            <div className="flex-1">
+                              {renderRowBlocks(r, maxPerIndex)}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ));
+                })()}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    )}
+    {/* Hidden file input for importing JSON */}
+    <input ref={importInputRef} type="file" accept="application/json,.json" className="hidden" onChange={onImportFileChange} />
+    </>
+  );
+}
+
+

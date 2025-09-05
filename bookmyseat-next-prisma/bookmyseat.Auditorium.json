@@ -1,0 +1,271 @@
+[{
+  "_id": {
+    "$oid": "68b8015c5ea9c7a4eec8ce5e"
+  },
+  "name": "Bangalore Hall",
+  "orgId": null,
+  "layoutType": "sectioned",
+  "curved": false,
+  "rows": [
+    {
+      "id": "row-A",
+      "label": "A",
+      "totalSeats": 17,
+      "category": "Diamond Class",
+      "price": 1000,
+      "disabledSeats": [],
+      "sections": {
+        "columns": [
+          6,
+          5,
+          6
+        ]
+      }
+    },
+    {
+      "id": "row-B",
+      "label": "B",
+      "totalSeats": 22,
+      "category": "Diamond Class",
+      "price": 1000,
+      "disabledSeats": [],
+      "sections": {
+        "columns": [
+          10,
+          5,
+          7
+        ]
+      }
+    },
+    {
+      "id": "row-C",
+      "label": "C",
+      "totalSeats": 30,
+      "category": "Diamond Class",
+      "price": 1000,
+      "disabledSeats": [],
+      "sections": {
+        "columns": [
+          12,
+          6,
+          12
+        ]
+      }
+    },
+    {
+      "id": "row-D",
+      "label": "D",
+      "totalSeats": 33,
+      "category": "Diamond Class",
+      "price": 1000,
+      "disabledSeats": [],
+      "sections": {
+        "columns": [
+          13,
+          7,
+          13
+        ]
+      }
+    },
+    {
+      "id": "row-E",
+      "label": "E",
+      "totalSeats": 34,
+      "category": "Diamond Class",
+      "price": 1000,
+      "disabledSeats": [],
+      "sections": {
+        "columns": [
+          14,
+          7,
+          13
+        ]
+      }
+    },
+    {
+      "id": "row-F",
+      "label": "F",
+      "totalSeats": 35,
+      "category": "Diamond Class",
+      "price": 1000,
+      "disabledSeats": [],
+      "sections": {
+        "columns": [
+          14,
+          8,
+          13
+        ]
+      }
+    },
+    {
+      "id": "row-G",
+      "label": "G",
+      "totalSeats": 33,
+      "category": "Diamond Class",
+      "price": 1000,
+      "disabledSeats": [],
+      "sections": {
+        "columns": [
+          13,
+          9,
+          11
+        ]
+      }
+    },
+    {
+      "id": "row-H",
+      "label": "H",
+      "totalSeats": 32,
+      "category": "Diamond Class",
+      "price": 1000,
+      "disabledSeats": [],
+      "sections": {
+        "columns": [
+          12,
+          9,
+          11
+        ]
+      }
+    },
+    {
+      "id": "row-I",
+      "label": "I",
+      "totalSeats": 34,
+      "category": "Book My Show",
+      "price": 700,
+      "disabledSeats": [],
+      "sections": {
+        "columns": [
+          12,
+          10,
+          12
+        ]
+      }
+    },
+    {
+      "id": "row-J",
+      "label": "J",
+      "totalSeats": 36,
+      "category": "Book My Show",
+      "price": 700,
+      "disabledSeats": [],
+      "sections": {
+        "columns": [
+          13,
+          10,
+          13
+        ]
+      }
+    },
+    {
+      "id": "row-K",
+      "label": "K",
+      "totalSeats": 38,
+      "category": "Gold Class",
+      "price": 500,
+      "disabledSeats": [],
+      "sections": {
+        "columns": [
+          14,
+          11,
+          13
+        ]
+      }
+    },
+    {
+      "id": "row-L",
+      "label": "L",
+      "totalSeats": 37,
+      "category": "Gold Class",
+      "price": 500,
+      "disabledSeats": [],
+      "sections": {
+        "columns": [
+          13,
+          12,
+          12
+        ]
+      }
+    },
+    {
+      "id": "row-M",
+      "label": "M",
+      "totalSeats": 34,
+      "category": "Gold Class",
+      "price": 500,
+      "disabledSeats": [],
+      "sections": {
+        "columns": [
+          11,
+          12,
+          11
+        ]
+      }
+    },
+    {
+      "id": "row-N",
+      "label": "N",
+      "totalSeats": 35,
+      "category": "Gold Class",
+      "price": 500,
+      "disabledSeats": [],
+      "sections": {
+        "columns": [
+          11,
+          13,
+          11
+        ]
+      }
+    },
+    {
+      "id": "row-O",
+      "label": "O",
+      "totalSeats": 35,
+      "category": "Gold Class",
+      "price": 500,
+      "disabledSeats": [],
+      "sections": {
+        "columns": [
+          12,
+          13,
+          10
+        ]
+      }
+    },
+    {
+      "id": "row-P",
+      "label": "P",
+      "totalSeats": 41,
+      "category": "Gold Class",
+      "price": 500,
+      "disabledSeats": [],
+      "sections": {
+        "columns": [
+          13,
+          14,
+          14
+        ]
+      }
+    }
+  ],
+  "priceCategories": [
+    {
+      "name": "Diamond Class",
+      "price": 1000
+    },
+    {
+      "name": "Book My Show",
+      "price": 700
+    },
+    {
+      "name": "Gold Class",
+      "price": 500
+    }
+  ],
+  "createdAt": {
+    "$date": "2025-09-03T08:50:36.070Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-03T08:50:36.070Z"
+  }
+}]

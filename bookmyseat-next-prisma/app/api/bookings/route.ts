@@ -1,0 +1,136 @@
+
+import { NextResponse } from 'next/server';
+// import { prisma } from '@/lib/prisma';
+import { verifyToken } from '@/lib/auth';
+import { createBooking as mongoCreateBooking, checkExistingBookings, listRecentBookings, getEventById } from '@/lib/mongodb-direct';
+
+function makeBookingId(){ return 'BK'+Math.random().toString(36).slice(2,8).toUpperCase(); }
+
+async function sendViaTwilio(params: {
+  to: string;
+  body: string;
+  channel: 'sms' | 'whatsapp';
+}) {
+  const { to, body, channel } = params;
+  const accountSid = process.env.TWILIO_ACCOUNT_SID;
+  const authToken = process.env.TWILIO_AUTH_TOKEN;
+  const fromSms = process.env.TWILIO_SMS_FROM; // e.g. +1XXXX
+  const fromWhatsapp = process.env.TWILIO_WHATSAPP_FROM; // e.g. whatsapp:+14155238886
+  if (!accountSid || !authToken) return { sent: false, reason: 'twilio_not_configured' };
+  const base = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`;
+  const from = channel === 'whatsapp' ? fromWhatsapp : fromSms;
+  if (!from) return { sent: false, reason: 'from_not_configured' };
+  const form = new URLSearchParams();
+  form.append('To', channel === 'whatsapp' ? (to.startsWith('whatsapp:') ? to : `whatsapp:${to}`) : to);
+  form.append('From', from);
+  form.append('Body', body);
+  const res = await fetch(base, {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Basic ' + Buffer.from(`${accountSid}:${authToken}`).toString('base64'),
+      'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    body: form
+  });
+  if (!res.ok) return { sent: false, status: res.status };
+  return { sent: true };
+}
+
+function toE164Guess(raw: string): string {
+  const digits = (raw || '').replace(/[^0-9+]/g, '');
+  if (digits.startsWith('+')) return digits;
+  if (digits.length === 10) return `+91${digits}`; // default to India if no country code
+  if (digits.length > 10 && !digits.startsWith('+')) return `+${digits}`;
+  return digits || '';
+}
+
+export async function POST(req: Request) {
+  try {
+    const hdr = req.headers.get('authorization')||'';
+    const token = hdr.startsWith('Bearer ') ? hdr.slice(7) : '';
+    const verified:any = verifyToken(token);
+    if (!verified || verified.role !== 'ORGANISER') {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    const body = await req.json();
+    // Validate required fields
+    if (!body.eventId || !body.name || !body.phone || !body.seats || body.seats.length === 0) {
+      return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+    }
+    // Duplicate check using direct MongoDB
+    try {
+      const existing = await checkExistingBookings(body.eventId, body.seats);
+      if (existing && existing.length > 0) {
+        return NextResponse.json({ error: 'Some seats already booked' }, { status: 409 });
+      }
+    } catch (error:any) {
+      // Ignore duplicate check errors and proceed
+    }
+    
+    const total = Number(body.total);
+    const paid = Number(body.paid || 0);
+    const remaining = Math.max(0, total - paid);
+    const status = remaining === 0 ? 'PAID' : 'PENDING';
+    
+    // Try to fetch event name for convenience
+    let eventName: string | undefined = undefined;
+    try {
+      const ev = await getEventById(body.eventId);
+      if (ev && (ev.name || ev.title)) eventName = ev.name || ev.title;
+    } catch {}
+
+    const bookingData = { 
+      eventId: body.eventId, 
+      eventName,
+      bookingId: makeBookingId(), 
+      name: body.name, 
+      phone: body.phone, 
+      seats: body.seats, 
+      total, 
+      paid, 
+      remaining, 
+      status 
+    };
+    
+    const insertResult = await mongoCreateBooking(bookingData);
+
+    const responseBooking = { ...bookingData, id: insertResult.insertedId };
+
+    // Attempt to send ticket link via WhatsApp and SMS (optional)
+    try {
+      const appBase = process.env.APP_BASE_URL || '';
+      const ticketUrl = appBase ? `${appBase}/ticket/${responseBooking.bookingId}` : `/ticket/${responseBooking.bookingId}`;
+      const message = [
+        `Booking ${responseBooking.bookingId}`,
+        `${responseBooking.name}`,
+        `Seats: ${responseBooking.seats.join(', ')}`,
+        `Remaining: ₹${responseBooking.remaining}`,
+        `Ticket: ${ticketUrl}`
+      ].join('\n');
+
+      const to = toE164Guess(responseBooking.phone);
+      if (to) {
+        // fire and forget; don't block response on external providers
+        sendViaTwilio({ to, body: message, channel: 'sms' }).catch(()=>{});
+        sendViaTwilio({ to, body: message, channel: 'whatsapp' }).catch(()=>{});
+      }
+    } catch {}
+
+    return NextResponse.json(responseBooking);
+    
+  } catch (error:any) {
+    return NextResponse.json({ 
+      error: 'Failed to create booking', 
+      message: error?.message || 'Unknown error occurred'
+    }, { status: 500 });
+  }
+}
+
+export async function GET() {
+  try {
+    const items = await listRecentBookings(50);
+    return NextResponse.json(items);
+  } catch (error: any) {
+    return NextResponse.json({ error: 'Failed to list bookings', message: error?.message || 'Unknown error' }, { status: 500 });
+  }
+}

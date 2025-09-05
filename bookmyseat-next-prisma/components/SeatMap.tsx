@@ -1,0 +1,414 @@
+
+'use client';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
+
+// Custom scrollbar styles
+const scrollbarStyles = `
+  .custom-scrollbar::-webkit-scrollbar {
+    height: 8px;
+  }
+  .custom-scrollbar::-webkit-scrollbar-track {
+    background: #f1f5f9;
+    border-radius: 4px;
+  }
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+  }
+  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+  }
+`;
+
+export default function SeatMap({ rows, booked, groups, selected, onToggle, curved = false, sectioned = false }: any) {
+  // Calculate optimal seat size based on total seats
+  const maxSeatsInRow = Math.max(...rows.map((r: any) => r.totalSeats));
+  // Track scroll container to compute full-width divider line independent of viewport
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [lineMetrics, setLineMetrics] = useState<{ width: number; left: number }>({ width: 0, left: 0 });
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const update = () => {
+      setLineMetrics({ width: el.scrollWidth, left: -el.scrollLeft });
+    };
+    update();
+    el.addEventListener('scroll', update, { passive: true } as any);
+    window.addEventListener('resize', update);
+    return () => {
+      el.removeEventListener('scroll', update as any);
+      window.removeEventListener('resize', update);
+    };
+  }, [rows]);
+  
+  // Use smaller, compact sizes with better spacing
+  const getSeatSize = () => {
+    if (maxSeatsInRow > 40) return { width: '18px', height: '18px', fontSize: '9px' };
+    if (maxSeatsInRow > 30) return { width: '22px', height: '22px', fontSize: '10px' };
+    if (maxSeatsInRow > 20) return { width: '26px', height: '26px', fontSize: '11px' };
+    return { width: '30px', height: '30px', fontSize: '12px' };
+  };
+  
+  const seatSize = getSeatSize();
+  const seatGap = maxSeatsInRow > 40 ? 'gap-0.5' : maxSeatsInRow > 30 ? 'gap-1' : 'gap-2';
+  
+  // Determine maximum number of columns across all rows for alignment
+  const maxColumns = Math.max(
+    0,
+    ...rows.map((r: any) => (r?.sections?.columns ? r.sections.columns.length : 0))
+  );
+  
+  // Compute dynamic column width and gap so buttons never overlap
+  const seatWidthPx = Number(String(seatSize.width).replace('px', '')) || 30;
+  const tailwindGapPx = seatGap === 'gap-0.5' ? 2 : seatGap === 'gap-1' ? 4 : 8; // approximations
+  // Determine max seats at each column index across all rows
+  const maxSeatsPerColumnIndex: number[] = Array.from({ length: maxColumns }, (_, idx) =>
+    Math.max(
+      0,
+      ...rows.map((r: any) => (r?.sections?.columns && r.sections.columns[idx] ? r.sections.columns[idx] : 0))
+    )
+  );
+  // Each column width fits the widest seat count for that column index across rows
+  const columnWidthsPx: number[] = maxSeatsPerColumnIndex.map((seatsAtIndex) =>
+    Math.max(
+      100,
+      seatsAtIndex > 0
+        ? seatsAtIndex * seatWidthPx + Math.max(0, seatsAtIndex - 1) * tailwindGapPx + 8
+        : 100
+    )
+  );
+  // Small consistent gap between columns
+  const columnGapPx = Math.max(8, Math.round(seatWidthPx));
+
+
+
+
+  // Compute total content width so container can expand dynamically
+  const gridTotalWidthPx = (sectioned || curved) && columnWidthsPx.length
+    ? columnWidthsPx.reduce((sum, w) => sum + w, 0) + Math.max(0, maxColumns - 1) * columnGapPx
+    : 0;
+  const simpleTotalWidthPx = !sectioned && !curved && maxSeatsInRow > 0
+    ? maxSeatsInRow * seatWidthPx + Math.max(0, maxSeatsInRow - 1) * tailwindGapPx
+    : 0;
+  // Add some padding to account for row labels and internal paddings
+  const contentMinWidthPx = Math.max(gridTotalWidthPx, simpleTotalWidthPx) + 160;
+
+  // Common row content width to align all rows (simple and sectioned)
+  const commonRowAreaWidthPx = gridTotalWidthPx > 0 ? gridTotalWidthPx + 32 : 0;
+  
+  const getSeatColor = (id: string, isBooked: boolean, isSelected: boolean, category?: string) => {
+    if (isBooked) return 'bg-gray-400 text-gray-700 cursor-not-allowed border-gray-500';
+    if (isSelected) return 'bg-blue-600 text-green-600 border-green-500 shadow-lg ring-2 ring-blue-300';
+    
+    // Check for seat groups first
+    const grp = groups?.find((g: any) => g.seats?.includes(id));
+    if (grp) {
+      switch (grp.name?.toLowerCase()) {
+        case 'platinum':
+        case 'diamond':
+          return 'bg-purple-500 hover:bg-purple-600 text-green-600 border-green-500';
+        case 'gold':
+          return 'bg-yellow-400 hover:bg-yellow-500 text-green-600 border-green-500';
+        case 'silver':
+          return 'bg-gray-400 hover:bg-gray-500 text-green-600 border-green-500';
+        default:
+          return 'bg-green-500 hover:bg-green-600 text-green-600 border-green-500';
+      }
+    }
+    
+    // Use category from curved layout if available
+    if (category) {
+      switch (category.toLowerCase()) {
+        case 'diamond':
+          return 'bg-purple-600 hover:bg-purple-700 text-green-600 border-green-500';
+        case 'bookmyshow':
+          return 'bg-pink-500 hover:bg-pink-600 text-green-600 border-green-500';
+        case 'platinum':
+          return 'bg-purple-500 hover:bg-purple-600 text-green-600 border-green-500';
+        case 'gold':
+          return 'bg-yellow-400 hover:bg-yellow-500 text-green-600 border-green-500';
+        case 'silver':
+          return 'bg-gray-400 hover:bg-gray-500 text-green-600 border-green-500';
+        case 'regular':
+          return 'bg-green-500 hover:bg-green-600 text-green-600 border-green-500';
+        default:
+          return 'bg-green-500 hover:bg-green-600 text-green-600 border-green-500';
+      }
+    }
+    
+    return 'bg-green-500 hover:bg-green-600 text-green-600 border-green-500';
+  };
+
+  const renderSeatSection = (row: any, section: 'left' | 'center' | 'right', startNumber: number) => {
+    const seatCount = row.sections?.[section] || 0;
+    if (seatCount === 0) return null;
+
+    return (
+      <div className={`flex ${seatGap}`}>
+        {Array.from({ length: seatCount }).map((_, i) => {
+          const seatNumber = startNumber + i;
+          const id = `${row.label}${seatNumber}`;
+          const isBooked = booked?.includes(id);
+          const isSelected = selected?.includes(id);
+          if (isBooked) console.log('Seat booked:', id, 'Booked array:', booked);
+          const grp = groups?.find((g: any) => g.seats?.includes(id));
+          
+          return (
+            <button
+              key={id}
+              title={grp ? `${grp.name} - ₹${grp.price}` : `${row.category || 'Regular'} - Seat ${id}`}
+              disabled={isBooked}
+              onClick={() => onToggle(id)}
+              style={{
+                width: seatSize.width,
+                height: seatSize.height,
+                fontSize: seatSize.fontSize,
+                minWidth: seatSize.width,
+                minHeight: seatSize.height
+              }}
+              className={`
+                rounded font-bold transition-all duration-300 border-2 shadow-md relative overflow-hidden flex items-center justify-center
+                ${getSeatColor(id, isBooked, isSelected, row.category)}
+                ${!isBooked ? 'hover:border-slate-400 hover:shadow-lg hover:-translate-y-1' : 'opacity-80'}
+                ${isSelected ? 'scale-110 z-10' : ''}
+                ${maxSeatsInRow > 30 ? '' : 'hover:scale-110'}
+              `}
+            >
+              <span className="relative z-10 leading-none">
+                {seatNumber}
+              </span>
+              {!isBooked && (
+                <div className="absolute inset-0 bg-gradient-to-br from-white/20 to-transparent opacity-0 hover:opacity-100 transition-opacity duration-300"></div>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const renderMultiColumnSection = (row: any) => {
+    if (!row.sections?.columns) return null;
+    
+    const columns = row.sections.columns;
+    // Center rows that have fewer columns by front-padding zeros
+    const offset = Math.max(0, Math.floor((maxColumns - columns.length) / 2));
+    const paddedColumns = Array.from({ length: maxColumns }, (_, idx) => {
+      const sourceIndex = idx - offset;
+      return sourceIndex >= 0 && sourceIndex < columns.length ? columns[sourceIndex] : 0;
+    });
+    let seatNumber = 1;
+    
+    return (
+      <div className="flex justify-start items-center w-full relative px-4">
+        <div
+          className="grid items-start justify-start min-w-max px-4"
+          style={{
+            gridTemplateColumns: columnWidthsPx.length
+              ? columnWidthsPx.map((w) => `${w}px`).join(' ')
+              : `repeat(${maxColumns}, 100px)`,
+            columnGap: `${columnGapPx}px`,
+            minWidth: 'fit-content',
+            paddingRight: '12px'
+          }}
+        >
+          {paddedColumns.map((columnSeats: number, columnIndex: number) => {
+            const columnStartNumber = seatNumber;
+            seatNumber += columnSeats;
+            
+            return (
+              <div key={columnIndex} className="flex flex-col items-center relative" style={{ minWidth: `${columnWidthsPx[columnIndex] || 100}px`, flexShrink: 0 }}>
+                {/* Column Seats */}
+                <div className={`flex ${seatGap} justify-center`}>
+                  {Array.from({ length: columnSeats }).map((_, i) => {
+                    const currentSeatNumber = columnStartNumber + i;
+                    const id = `${row.label}${currentSeatNumber}`;
+                    const isBooked = booked?.includes(id);
+                    const isSelected = selected?.includes(id);
+                    const grp = groups?.find((g: any) => g.seats?.includes(id));
+                    
+                    return (
+                      <button
+                        key={id}
+                        title={grp ? `${grp.name} - ₹${grp.price}` : `${row.category || 'Regular'} - Seat ${id}`}
+                        disabled={isBooked}
+                        onClick={() => onToggle(id)}
+                        style={{
+                          width: seatSize.width,
+                          height: seatSize.height,
+                          fontSize: seatSize.fontSize,
+                          minWidth: seatSize.width,
+                          minHeight: seatSize.height
+                        }}
+                        className={`
+                          rounded font-bold transition-all duration-300 border-2 shadow-md relative overflow-hidden flex items-center justify-center
+                          ${getSeatColor(id, isBooked, isSelected, row.category)}
+                          ${!isBooked ? 'hover:border-slate-400 hover:shadow-lg' : 'opacity-80'}
+                          ${isSelected ? 'z-10' : ''}
+                        `}
+                      >
+                        <span className="relative z-10 leading-none">
+                          {currentSeatNumber}
+                        </span>
+                        {!isBooked && (
+                          <div className="absolute inset-0 bg-gradient-to-br from-white/20 to-transparent opacity-0 hover:opacity-100 transition-opacity duration-300"></div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                
+                {/* Column Separator only between non-empty adjacent columns */}
+                {columnIndex < maxColumns - 1 && columnSeats > 0 && paddedColumns[columnIndex + 1] > 0 && (
+                  <div className="bg-gray-300 rounded opacity-40 mt-2" style={{ position: 'absolute', right: `-${Math.max(columnGapPx, 8) / 2}px`, top: 0, width: '2px', height: '32px' }}></div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  // Group rows by category and price (like in visual editor preview)
+  const groupedRows = useMemo(() => {
+    const groups: { key: string; category?: string; price?: number; rows: any[] }[] = [];
+    rows.forEach((r: any) => {
+      const key = `${r.category || ''}-${r.price || 0}`;
+      const last = groups[groups.length - 1];
+      if (last && last.key === key) {
+        last.rows.push(r);
+      } else {
+        groups.push({ key, category: r.category, price: r.price, rows: [r] });
+      }
+    });
+    return groups;
+  }, [rows]);
+
+  // Helper function to get columns array (like in visual editor)
+  const getColumnsArray = (r: any): number[] => {
+    if (r.sections?.columns && r.sections.columns.length > 0) return r.sections.columns;
+    if (r.sections && (r.sections.left || r.sections.center || r.sections.right)) {
+      return [r.sections.left || 0, r.sections.center || 0, r.sections.right || 0].filter((n) => n && n > 0);
+    }
+    return [r.totalSeats];
+  };
+
+  // Render row blocks (like in visual editor preview)
+  const renderRowBlocks = (r: any, sectionMaxSeatCounts?: number[]) => {
+    const blocks: React.JSX.Element[] = [];
+    let seatCounter = 1;
+    const columns = getColumnsArray(r);
+    const SEAT = 28; // px
+    const GAP = 8;   // px
+    
+    columns.forEach((count, blockIdx) => {
+      const seats = Array.from({ length: count }).map((_, i) => {
+        const no = seatCounter + i;
+        const id = `${r.label}${no}`;
+        const isBooked = booked?.includes(id);
+        const isSelected = selected?.includes(id);
+        const disabled = r.disabledSeats?.includes(no) || false;
+        
+        return (
+          <button
+            key={`s_${blockIdx}_${no}`}
+            disabled={isBooked || disabled}
+            onClick={() => onToggle(id)}
+            className={`
+              w-7 h-7 rounded flex items-center justify-center text-[11px] font-bold border-2 transition-all duration-200
+              ${disabled ? 'bg-gray-300 text-gray-700 border-gray-400 cursor-not-allowed' : 
+                isBooked ? 'bg-red-500 text-gray-700 border-gray-500 cursor-not-allowed' :
+                isSelected ? 'bg-blue-600 text-white border-blue-700 shadow-lg ring-2 ring-blue-300' :
+                'bg-white text-gray-600 border-green-500 hover:bg-green-50 hover:border-green-600 cursor-pointer'}
+            `}
+            title={disabled ? `Seat ${no} (Disabled)` : isBooked ? `Seat ${no} (Booked)` : `Seat ${no}`}
+          >
+            {no}
+          </button>
+        );
+      });
+      seatCounter += count;
+      
+      if (blockIdx > 0) {
+        blocks.push(<div key={`sep_${blockIdx}`} className="flex-shrink-0 w-8 md:w-10" />);
+      }
+      
+      const maxCountAtIndex = sectionMaxSeatCounts && sectionMaxSeatCounts[blockIdx] ? sectionMaxSeatCounts[blockIdx] : count;
+      const widthPx = maxCountAtIndex * SEAT + Math.max(0, maxCountAtIndex - 1) * GAP;
+      
+      // Get alignment for this section (default to center)
+      const alignment = r.sections?.alignments?.[blockIdx] || 'center';
+      const alignClass = alignment === 'left' ? 'justify-start' : alignment === 'right' ? 'justify-end' : 'justify-center';
+      
+      blocks.push(
+        <div key={`blk_${blockIdx}`} className={`flex gap-2 items-center ${alignClass} mr-10 md:mr-14 flex-shrink-0`} style={{ width: `${widthPx}px` }}>
+          {seats}
+        </div>
+      );
+    });
+    
+    return (
+      <div className="w-full">
+        <div className="flex flex-nowrap items-start justify-center">
+          {blocks}
+        </div>
+      </div>
+    );
+  };
+
+  // Precompute max seats per section index across all rows for consistent block widths
+  const cols = rows.map(getColumnsArray);
+  const maxPerIndex: number[] = [];
+  cols.forEach(arr => { 
+    arr.forEach((n, i) => { 
+      maxPerIndex[i] = Math.max(maxPerIndex[i] || 0, n || 0); 
+    }); 
+  });
+
+  return (
+    <>
+      <style dangerouslySetInnerHTML={{ __html: scrollbarStyles }} />
+      <div className="bg-white rounded-2xl shadow-2xl w-full overflow-y-auto">
+        <div className="p-4">
+          {/* Stage */}
+          <div className="text-center mb-4">
+            <div className="mx-auto w-40 h-4 rounded-t-lg bg-amber-300 mb-2"></div>
+            <div className="text-sm font-semibold text-slate-700 uppercase">Stage</div>
+          </div>
+          
+          {/* Seat Map */}
+          <div ref={scrollRef} className="overflow-x-auto custom-scrollbar w-full">
+            <div className="space-y-6 w-full pr-4">
+              {groupedRows.map((g, gi) => (
+                <div key={`grp_${gi}`} className="space-y-3">
+                  {/* Group header with price and category */}
+                  <div className="relative w-full">
+                    <div className="absolute top-1/2 h-px bg-slate-200 -translate-y-1/2" style={{ width: `${lineMetrics.width}px`, left: `${lineMetrics.left}px` }} />
+                    <div className="relative flex items-center justify-center">
+                      <div className="bg-white px-3 text-xs md:text-sm font-semibold text-slate-700 whitespace-nowrap text-center">
+                        ₹{g.price || 0} {String(g.category || '').toUpperCase()}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Rows in this group */}
+                  <div className="space-y-3">
+                    {g.rows.map((r: any) => (
+                      <div key={r.id} className="flex items-center gap-4 w-full">
+                        <div className="w-8 text-center font-bold flex-shrink-0">{r.label}</div>
+                        <div className="flex-1">
+                          {renderRowBlocks(r, maxPerIndex)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
