@@ -184,3 +184,41 @@ export async function getLastScan(bookingId: string) {
     throw error;
   }
 }
+
+export async function createDefaultOrganiser() {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection('Organiser');
+    
+    // Check if default organiser already exists
+    const existing = await collection.findOne({ email: 'organiser@example.com' });
+    if (existing) {
+      console.log('Default organiser already exists');
+      return existing;
+
+      
+    }
+    
+    // Create default organiser
+    const bcrypt = require('bcryptjs');
+    const hashedPassword = await bcrypt.hash('admin123', 10);
+    
+    const defaultOrganiser = {
+      name: 'Default Organiser',
+      email: 'organiser@example.com',
+      password: hashedPassword,
+      role: 'ORGANISER',
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    };
+    
+    const result = await collection.insertOne(defaultOrganiser);
+    console.log('Default organiser created successfully:', result.insertedId);
+    return { ...defaultOrganiser, _id: result.insertedId };
+  } catch (error) {
+    console.error('Error creating default organiser:', error);
+    throw error;
+  }
+}

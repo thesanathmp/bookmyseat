@@ -11,6 +11,9 @@ export default function GateKeeperScan() {
   const [entryStatus, setEntryStatus] = useState<any>(null);
   const [selectedCount, setSelectedCount] = useState(1);
   const [scannerKey, setScannerKey] = useState(0);
+  const [eventName, setEventName] = useState('');
+  const [venueName, setVenueName] = useState('');
+  const [timeString, setTimeString] = useState('');
   const router = useRouter();
   const searchParams = useSearchParams();
   const eventId = searchParams.get('eventId');
@@ -63,7 +66,7 @@ export default function GateKeeperScan() {
         body: JSON.stringify({
           bookingId,
           eventId,
-          type: 'IN' // For entry scanning
+          type: 'STATUS' // First fetch current status without recording entry
         }),
       });
 
@@ -74,12 +77,24 @@ export default function GateKeeperScan() {
         if (data.entryStatus) {
           setEntryStatus(data.entryStatus);
         }
+        // Fetch event meta for header display
+        if (eventId) {
+          fetchEventMeta(String(eventId));
+        }
       } else {
         // Handle specific error cases
         if (response.status === 404) {
           setError('QR Code Mismatch: This ticket does not belong to this event');
         } else if (response.status === 400) {
-          setError('Invalid QR Code: Please scan a valid ticket QR code');
+          // Show server-provided error and any booking details if included
+          setError(data.error || 'Invalid QR Code: Please scan a valid ticket QR code');
+          if (data.booking) {
+            setScanResult({ booking: data.booking });
+            setEntryStatus(null);
+            if (eventId) {
+              fetchEventMeta(String(eventId));
+            }
+          }
         } else if (response.status === 409) {
           // Handle fully entered case
           if (data.status === 'FULLY_ENTERED') {
@@ -101,6 +116,56 @@ export default function GateKeeperScan() {
       setError('Network error. Please try again.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchEventMeta = async (id: string) => {
+    try {
+      const base = process.env.NEXT_PUBLIC_BASE_URL || '';
+      const eventUrl = base ? `${base}/api/events/${id}` : `/api/events/${id}`;
+      const audUrl = base ? `${base}/api/events/${id}/auditorium` : `/api/events/${id}/auditorium`;
+      const [evRes, audRes] = await Promise.all([
+        fetch(eventUrl, { cache: 'no-store' }),
+        fetch(audUrl, { cache: 'no-store' })
+      ]);
+      if (evRes.ok) {
+        const ev = await evRes.json();
+        setEventName(ev?.name || ev?.title || '');
+        const dateStr = ev?.date;
+        if (dateStr) {
+          const d = new Date(dateStr);
+          if (!isNaN(d.getTime())) {
+            const month = d.toLocaleString('en-US', { month: 'long' });
+            const dayNum = d.getDate();
+            const ordinal = (n: number) => {
+              const s = ["th","st","nd","rd"], v = n % 100;
+              return n + (s[(v-20)%10] || s[v] || s[0]);
+            };
+            const day = ordinal(dayNum);
+            const year = d.getFullYear();
+            const weekday = d.toLocaleString('en-US', { weekday: 'long' });
+            const hour = d.toLocaleString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+            setTimeString(`${month} ${day}  ${year}, ${weekday} | From ${hour}`);
+          } else {
+            setTimeString('');
+          }
+        } else {
+          setTimeString('');
+        }
+      } else {
+        setEventName('');
+        setTimeString('');
+      }
+      if (audRes.ok) {
+        const aud = await audRes.json();
+        setVenueName(aud?.name || '');
+      } else {
+        setVenueName('');
+      }
+    } catch {
+      setEventName('');
+      setVenueName('');
+      setTimeString('');
     }
   };
 
@@ -126,7 +191,7 @@ export default function GateKeeperScan() {
           bookingId: scanResult.booking.bookingId,
           eventId,
           type: 'IN',
-          entryCount: action === 'partial' ? selectedCount : undefined
+          entryCount: action === 'partial' ? selectedCount : (entryStatus ? entryStatus.remainingCount : undefined)
         }),
       });
 
@@ -227,11 +292,26 @@ export default function GateKeeperScan() {
                 <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center mr-3">
                   <span className="text-green-600 text-sm">✓</span>
                 </div>
-                <h2 className="text-xl font-semibold text-gray-900">Valid Ticket</h2>
+                <h2 className="text-xl font-semibold text-gray-900">Ticket Details</h2>
               </div>
               
               <div className="space-y-4">
+                {/* Event / Venue / Time */}
+                {(eventName || venueName || timeString) && (
+                  <div className="mb-2">
+                    {eventName && (
+                      <p className="text-lg font-semibold text-slate-800">Event: <span className="font-semibold text-red-600">{eventName}</span></p>
+                    )}
+                    {venueName && (
+                      <p className="font-semibold text-base text-slate-800 mt-1">Venue: <span className="font-medium text-slate-700 ">{venueName}</span></p>
+                    )}
+                    {timeString && (
+                      <p className="text-slate-700 text-base font-semibold mt-1">Time: <span className="font-medium ">{timeString}</span></p>
+                    )}
+                  </div>
+                )}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Row 1 */}
                   <div>
                     <label className="block text-sm font-medium text-gray-500 mb-1">Booking ID</label>
                     <p className="text-lg text-gray-900 font-mono">{scanResult.booking.bookingId}</p>
@@ -240,6 +320,8 @@ export default function GateKeeperScan() {
                     <label className="block text-sm font-medium text-gray-500 mb-1">Customer Name</label>
                     <p className="text-lg text-gray-900">{scanResult.booking.name}</p>
                   </div>
+
+                  {/* Row 2 */}
                   <div>
                     <label className="block text-sm font-medium text-gray-500 mb-1">Phone Number</label>
                     <p className="text-lg text-gray-900">{scanResult.booking.phone}</p>
@@ -248,22 +330,38 @@ export default function GateKeeperScan() {
                     <label className="block text-sm font-medium text-gray-500 mb-1">Payment Status</label>
                     <p className="text-lg text-gray-900">{scanResult.booking.status}</p>
                   </div>
-                  <div className="md:col-span-2">
+
+                  {/* Row 3 */}
+                  <div className="md:col-span-1">
                     <label className="block text-sm font-medium text-gray-500 mb-1">Seats</label>
-                    <p className="text-lg text-gray-900">{scanResult.booking.seats.join(', ')}</p>
+                    <p className="text-lg text-gray-900 break-words">{scanResult.booking.seats.join(', ')}</p>
                   </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-500 mb-1">Number of Seats</label>
+                    <p className="text-lg text-gray-900">{scanResult.booking.seats?.length ?? 0}</p>
+                  </div>
+
+                  {/* Row 4 */}
                   <div>
                     <label className="block text-sm font-medium text-gray-500 mb-1">Total Amount</label>
-                    <p className="text-lg text-gray-900">₹{scanResult.booking.total}</p>
+                    <p className="text-lg text-gray-900">₹{Number(scanResult.booking.total || 0).toFixed(0)}</p>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-500 mb-1">Scan Time</label>
-                    <p className="text-lg text-gray-900">{new Date().toLocaleString()}</p>
+                    {scanResult.booking.status === 'PENDING' ? (
+                      <>
+                        <label className="block text-sm font-semibold text-red-600 mb-1">Remaining Amount</label>
+                        <p className="text-lg font-semibold text-red-700">₹{(() => { const total = Number(scanResult.booking.total || 0); const paid = Number(scanResult.booking.paid || 0); const remPaise = Math.max(0, Math.round(total*100) - Math.round(paid*100)); return (remPaise/100).toFixed(0); })()}</p>
+                      </>
+                    ) : (
+                      <div className="h-0 md:h-auto" />
+                    )}
                   </div>
                 </div>
               </div>
             </div>
           )}
+
+          {/* Removed Payment Status notice for pending bookings */}
 
           {/* Entry Action Buttons */}
           {scanResult && entryStatus && (
@@ -274,8 +372,8 @@ export default function GateKeeperScan() {
                   <p className="text-sm text-gray-600 mb-2">Entry Status</p>
                   <p className="text-lg font-semibold text-gray-900">
                     {entryStatus.status === 'FULLY_ENTERED' 
-                      ? `All ${entryStatus.totalSeats} guests entered`
-                      : `${entryStatus.enteredCount} of ${entryStatus.totalSeats} guests entered`
+                      ? `Fully checked-in (${entryStatus.totalSeats} of ${entryStatus.totalSeats})`
+                      : `Partially checked-in (${entryStatus.enteredCount} of ${entryStatus.totalSeats}) — ${entryStatus.remainingCount} remaining`
                     }
                   </p>
                 </div>
@@ -291,29 +389,29 @@ export default function GateKeeperScan() {
                     Scan Next
                   </button>
 
-                  {/* Fully Entered Button */}
+                  {/* All Entered Button */}
                   {entryStatus.status === 'FULLY_ENTERED' ? (
                     <button
                       disabled
                       className="w-full bg-gray-400 text-white px-6 py-4 rounded-lg text-lg font-medium cursor-not-allowed"
                     >
-                      ✓ All Guests Entered
+                      ✓ Fully Checked-in
                     </button>
                   ) : (
                     <button
                       onClick={() => handleEntryAction('entered')}
-                      disabled={loading}
+                      disabled={loading || (entryStatus?.remainingCount ?? 0) === 0}
                       className="w-full bg-green-600 hover:bg-green-700 disabled:bg-gray-400 text-white px-6 py-4 rounded-lg text-lg font-medium transition-colors"
                     >
-                      {loading ? 'Processing...' : '✓ Entered'}
+                      {loading ? 'Processing...' : '✓ Check-in All'}
                     </button>
                   )}
 
                   {/* Partial Entry Button */}
-                  {entryStatus.status === 'PARTIALLY_ENTERED' && (
+                  {entryStatus.status !== 'FULLY_ENTERED' && (
                     <div className="space-y-3">
                       <div className="flex items-center space-x-3">
-                        <label className="text-sm font-medium text-gray-700">People entering now:</label>
+                        <label className="text-sm font-medium text-gray-700">Number to check-in now:</label>
                         <select
                           value={selectedCount}
                           onChange={(e) => setSelectedCount(parseInt(e.target.value))}
@@ -329,7 +427,7 @@ export default function GateKeeperScan() {
                         disabled={loading}
                         className="w-full bg-yellow-600 hover:bg-yellow-700 disabled:bg-gray-400 text-white px-6 py-4 rounded-lg text-lg font-medium transition-colors"
                       >
-                        {loading ? 'Processing...' : `⏳ Partial Entered (${selectedCount} people)`}
+                        {loading ? 'Processing...' : `⏳ Check-in Selected (${selectedCount})`}
                       </button>
                     </div>
                   )}

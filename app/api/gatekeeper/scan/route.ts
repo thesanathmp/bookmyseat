@@ -67,13 +67,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Check if booking is paid
-    if (booking.status !== 'PAID') {
-      return NextResponse.json(
-        { error: 'Booking is not paid. Entry denied.' },
-        { status: 400 }
-      );
-    }
+    // Note: Allow scanning and entry even if booking is not paid.
+    // We'll continue to return the booking status so the client can display warnings.
 
     // Get all existing scans for this booking
     const existingScans = await db.collection('Scan').find({
@@ -85,6 +80,39 @@ export async function POST(request: NextRequest) {
     const totalSeats = booking.seats.length;
     const enteredCount = existingScans.length;
     const remainingCount = totalSeats - enteredCount;
+
+    // Normalize monetary fields to numbers and compute remaining
+    const totalAmount = Number((booking as any).total ?? 0);
+    const paidAmount = Number((booking as any).paid ?? 0);
+    const totalPaise = Math.round(totalAmount * 100);
+    const paidPaise = Math.round(paidAmount * 100);
+    const remainingPaise = Math.max(0, totalPaise - paidPaise);
+    const remainingAmount = remainingPaise / 100;
+
+    // If this is a status check, return info without creating scans
+    if (type === 'STATUS') {
+      const statusValue = remainingCount === 0 ? 'FULLY_ENTERED' : (enteredCount > 0 ? 'PARTIALLY_ENTERED' : 'NOT_ENTERED');
+      return NextResponse.json({
+        success: true,
+        message: 'Status fetched successfully',
+        booking: {
+          bookingId: booking.bookingId,
+          name: booking.name,
+          phone: booking.phone,
+          seats: booking.seats,
+          total: totalAmount,
+          paid: paidAmount,
+          remaining: remainingAmount,
+          status: booking.status
+        },
+        entryStatus: {
+          status: statusValue,
+          totalSeats,
+          enteredCount,
+          remainingCount
+        }
+      });
+    }
 
     // Check if all people have already entered
     if (type === 'IN' && enteredCount >= totalSeats) {
@@ -102,7 +130,11 @@ export async function POST(request: NextRequest) {
     }
 
     // Create scan record(s)
-    const entryCountToProcess = entryCount || 1;
+    let entryCountToProcess = entryCount || 1;
+    // Do not allow processing more than remaining
+    if (entryCountToProcess > remainingCount) {
+      entryCountToProcess = remainingCount;
+    }
     const scanResults = [];
     
     for (let i = 0; i < entryCountToProcess; i++) {
@@ -128,7 +160,9 @@ export async function POST(request: NextRequest) {
         name: booking.name,
         phone: booking.phone,
         seats: booking.seats,
-        total: booking.total,
+        total: totalAmount,
+        paid: paidAmount,
+        remaining: remainingAmount,
         status: booking.status
       },
       scan: {
