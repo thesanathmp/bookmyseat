@@ -40,13 +40,6 @@ model Event {
 
 // Removed legacy PriceCategory model (pricing handled via SeatGroup or row price)
 
-model SeatGroup {
-  id      String   @id @default(auto()) @map("_id") @db.ObjectId
-  name    String
-  price   Float
-  eventId String   @db.ObjectId
-  seats   String[] // e.g. ["A1","A2","B5"]
-}
 
 model Booking {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
