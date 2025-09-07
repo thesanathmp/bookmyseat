@@ -151,7 +151,7 @@ export default function CreateEvent() {
               </select>
               {auditoriums.length === 0 && (
                 <p className="text-sm text-gray-500 mt-2">
-                  No auditoriums available. <a href="/organiser/create-auditorium" className="text-blue-600 hover:underline">Create one first</a>
+                  No auditoriums available. <a href="/organiser/visual-editor" className="text-blue-600 hover:underline">Create one first</a>
                 </p>
               )}
             </div>
