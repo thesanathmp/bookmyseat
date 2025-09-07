@@ -1,5 +1,6 @@
 
 import { notFound } from 'next/navigation';
+import WhatsAppShareButton from '@/components/WhatsAppShareButton';
 
 export const dynamic = 'force-dynamic';
 
@@ -124,9 +125,7 @@ export default async function Ticket({ params }: any) {
             <div className="p-3 bg-white border rounded-xl shadow-sm">
               <img src={`${process.env.NEXT_PUBLIC_BASE_URL ? process.env.NEXT_PUBLIC_BASE_URL : ''}/api/bookings/${booking.bookingId}/qr`} alt="qr" className="w-64 h-64" />
             </div>
-            <a className="mt-4 inline-flex items-center gap-2 text-blue-600 hover:text-blue-700 font-medium" href={`https://wa.me/?text=${encodeURIComponent(`Your ticket ${booking.bookingId}: ${(process.env.NEXT_PUBLIC_BASE_URL || '')}/ticket/${booking.bookingId}`)}`} target="_blank">
-              Share via WhatsApp
-            </a>
+            <WhatsAppShareButton booking={booking} />
           </div>
         </div>
       </div>
