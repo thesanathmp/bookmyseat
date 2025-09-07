@@ -1,17 +1,17 @@
 [{
   "_id": {
-    "$oid": "68b8015c5ea9c7a4eec8ce5e"
+    "$oid": "68bd29af9a08c80054ef8e5f"
   },
   "name": "Bangalore Hall",
   "orgId": null,
   "layoutType": "sectioned",
-  "curved": false,
+  "curved": true,
   "rows": [
     {
       "id": "row-A",
       "label": "A",
       "totalSeats": 17,
-      "category": "Diamond Class",
+      "category": "ಗೌರವ ಪ್ರವೇಶ",
       "price": 1000,
       "disabledSeats": [],
       "sections": {
@@ -19,6 +19,11 @@
           6,
           5,
           6
+        ],
+        "alignments": [
+          "right",
+          "center",
+          "left"
         ]
       }
     },
@@ -26,7 +31,7 @@
       "id": "row-B",
       "label": "B",
       "totalSeats": 22,
-      "category": "Diamond Class",
+      "category": "ಗೌರವ ಪ್ರವೇಶ",
       "price": 1000,
       "disabledSeats": [],
       "sections": {
@@ -34,6 +39,11 @@
           10,
           5,
           7
+        ],
+        "alignments": [
+          "right",
+          "center",
+          "left"
         ]
       }
     },
@@ -41,7 +51,7 @@
       "id": "row-C",
       "label": "C",
       "totalSeats": 30,
-      "category": "Diamond Class",
+      "category": "ಗೌರವ ಪ್ರವೇಶ",
       "price": 1000,
       "disabledSeats": [],
       "sections": {
@@ -49,6 +59,11 @@
           12,
           6,
           12
+        ],
+        "alignments": [
+          "right",
+          "center",
+          "left"
         ]
       }
     },
@@ -56,7 +71,7 @@
       "id": "row-D",
       "label": "D",
       "totalSeats": 33,
-      "category": "Diamond Class",
+      "category": "ಗೌರವ ಪ್ರವೇಶ",
       "price": 1000,
       "disabledSeats": [],
       "sections": {
@@ -64,6 +79,11 @@
           13,
           7,
           13
+        ],
+        "alignments": [
+          "right",
+          "center",
+          "left"
         ]
       }
     },
@@ -71,7 +91,7 @@
       "id": "row-E",
       "label": "E",
       "totalSeats": 34,
-      "category": "Diamond Class",
+      "category": "ಗೌರವ ಪ್ರವೇಶ",
       "price": 1000,
       "disabledSeats": [],
       "sections": {
@@ -79,6 +99,11 @@
           14,
           7,
           13
+        ],
+        "alignments": [
+          "right",
+          "center",
+          "left"
         ]
       }
     },
@@ -86,7 +111,7 @@
       "id": "row-F",
       "label": "F",
       "totalSeats": 35,
-      "category": "Diamond Class",
+      "category": "ಗೌರವ ಪ್ರವೇಶ",
       "price": 1000,
       "disabledSeats": [],
       "sections": {
@@ -94,6 +119,11 @@
           14,
           8,
           13
+        ],
+        "alignments": [
+          "right",
+          "center",
+          "left"
         ]
       }
     },
@@ -101,7 +131,7 @@
       "id": "row-G",
       "label": "G",
       "totalSeats": 33,
-      "category": "Diamond Class",
+      "category": "ಗೌರವ ಪ್ರವೇಶ",
       "price": 1000,
       "disabledSeats": [],
       "sections": {
@@ -109,6 +139,11 @@
           13,
           9,
           11
+        ],
+        "alignments": [
+          "right",
+          "center",
+          "left"
         ]
       }
     },
@@ -116,7 +151,7 @@
       "id": "row-H",
       "label": "H",
       "totalSeats": 32,
-      "category": "Diamond Class",
+      "category": "ಗೌರವ ಪ್ರವೇಶ",
       "price": 1000,
       "disabledSeats": [],
       "sections": {
@@ -124,6 +159,11 @@
           12,
           9,
           11
+        ],
+        "alignments": [
+          "right",
+          "center",
+          "left"
         ]
       }
     },
@@ -139,6 +179,11 @@
           12,
           10,
           12
+        ],
+        "alignments": [
+          "right",
+          "center",
+          "left"
         ]
       }
     },
@@ -154,6 +199,11 @@
           13,
           10,
           13
+        ],
+        "alignments": [
+          "right",
+          "center",
+          "left"
         ]
       }
     },
@@ -169,6 +219,11 @@
           14,
           11,
           13
+        ],
+        "alignments": [
+          "right",
+          "center",
+          "left"
         ]
       }
     },
@@ -184,6 +239,11 @@
           13,
           12,
           12
+        ],
+        "alignments": [
+          "right",
+          "center",
+          "left"
         ]
       }
     },
@@ -199,6 +259,11 @@
           11,
           12,
           11
+        ],
+        "alignments": [
+          "right",
+          "center",
+          "left"
         ]
       }
     },
@@ -214,6 +279,11 @@
           11,
           13,
           11
+        ],
+        "alignments": [
+          "right",
+          "center",
+          "left"
         ]
       }
     },
@@ -229,6 +299,11 @@
           12,
           13,
           10
+        ],
+        "alignments": [
+          "right",
+          "center",
+          "left"
         ]
       }
     },
@@ -244,15 +319,16 @@
           13,
           14,
           14
+        ],
+        "alignments": [
+          "right",
+          "center",
+          "left"
         ]
       }
     }
   ],
   "priceCategories": [
-    {
-      "name": "Diamond Class",
-      "price": 1000
-    },
     {
       "name": "Book My Show",
       "price": 700
@@ -260,12 +336,16 @@
     {
       "name": "Gold Class",
       "price": 500
+    },
+    {
+      "name": "ಗೌರವ ಪ್ರವೇಶ",
+      "price": 1000
     }
   ],
   "createdAt": {
-    "$date": "2025-09-03T08:50:36.070Z"
+    "$date": "2025-09-07T06:43:59.105Z"
   },
   "updatedAt": {
-    "$date": "2025-09-03T08:50:36.070Z"
+    "$date": "2025-09-07T06:43:59.105Z"
   }
 }]
