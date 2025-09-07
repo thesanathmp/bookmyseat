@@ -30,7 +30,7 @@
     {
       "id": "row-B",
       "label": "B",
-      "totalSeats": 22,
+      "totalSeats": 26,
       "category": "ಗೌರವ ಪ್ರವೇಶ",
       "price": 1000,
       "disabledSeats": [],
@@ -38,7 +38,7 @@
         "columns": [
           10,
           5,
-          7
+          11
         ],
         "alignments": [
           "right",
@@ -110,7 +110,7 @@
     {
       "id": "row-F",
       "label": "F",
-      "totalSeats": 35,
+      "totalSeats": 36,
       "category": "ಗೌರವ ಪ್ರವೇಶ",
       "price": 1000,
       "disabledSeats": [],
@@ -118,7 +118,7 @@
         "columns": [
           14,
           8,
-          13
+          14
         ],
         "alignments": [
           "right",
@@ -211,7 +211,7 @@
       "id": "row-K",
       "label": "K",
       "totalSeats": 38,
-      "category": "Gold Class",
+      "category": "First Class",
       "price": 500,
       "disabledSeats": [],
       "sections": {
@@ -231,7 +231,7 @@
       "id": "row-L",
       "label": "L",
       "totalSeats": 37,
-      "category": "Gold Class",
+      "category": "First Class",
       "price": 500,
       "disabledSeats": [],
       "sections": {
@@ -251,7 +251,7 @@
       "id": "row-M",
       "label": "M",
       "totalSeats": 34,
-      "category": "Gold Class",
+      "category": "First Class",
       "price": 500,
       "disabledSeats": [],
       "sections": {
@@ -271,7 +271,7 @@
       "id": "row-N",
       "label": "N",
       "totalSeats": 35,
-      "category": "Gold Class",
+      "category": "First Class",
       "price": 500,
       "disabledSeats": [],
       "sections": {
@@ -290,15 +290,15 @@
     {
       "id": "row-O",
       "label": "O",
-      "totalSeats": 35,
-      "category": "Gold Class",
+      "totalSeats": 37,
+      "category": "First Class",
       "price": 500,
       "disabledSeats": [],
       "sections": {
         "columns": [
           12,
           13,
-          10
+          12
         ],
         "alignments": [
           "right",
@@ -310,15 +310,15 @@
     {
       "id": "row-P",
       "label": "P",
-      "totalSeats": 41,
-      "category": "Gold Class",
+      "totalSeats": 40,
+      "category": "First Class",
       "price": 500,
       "disabledSeats": [],
       "sections": {
         "columns": [
           13,
           14,
-          14
+          13
         ],
         "alignments": [
           "right",
@@ -334,7 +334,7 @@
       "price": 700
     },
     {
-      "name": "Gold Class",
+      "name": "First Class",
       "price": 500
     },
     {
