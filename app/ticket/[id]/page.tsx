@@ -1,20 +1,25 @@
 
 import { notFound } from 'next/navigation';
+import { headers } from 'next/headers';
 import WhatsAppShareButton from '@/components/WhatsAppShareButton';
 
 export const dynamic = 'force-dynamic';
 
+function buildAbsoluteUrl(path: string) {
+  const h = headers();
+  const host = h.get('x-forwarded-host') || h.get('host') || '';
+  const protocol = h.get('x-forwarded-proto') || 'http';
+  return `${protocol}://${host}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
 async function getBooking(id:string){
-  const base = process.env.NEXT_PUBLIC_BASE_URL || '';
-  const url = base ? `${base}/api/bookings/${id}` : `/api/bookings/${id}`;
-  const r = await fetch(url, { cache: 'no-store' });
+  const r = await fetch(buildAbsoluteUrl(`/api/bookings/${id}`), { cache: 'no-store' });
   if(!r.ok) return null;
   return r.json();
 }
 
 async function getEventName(eventId: string) {
-  const base = process.env.NEXT_PUBLIC_BASE_URL || '';
-  const url = base ? `${base}/api/events/${eventId}` : `/api/events/${eventId}`;
+  const url = buildAbsoluteUrl(`/api/events/${eventId}`);
   try {
     const r = await fetch(url, { cache: 'no-store' });
     if (!r.ok) return '';
@@ -25,8 +30,7 @@ async function getEventName(eventId: string) {
 
 async function getAuditoriumName(eventId: string) {
   if (!eventId) return '';
-  const base = process.env.NEXT_PUBLIC_BASE_URL || '';
-  const url = base ? `${base}/api/events/${eventId}/auditorium` : `/api/events/${eventId}/auditorium`;
+  const url = buildAbsoluteUrl(`/api/events/${eventId}/auditorium`);
   try {
     const r = await fetch(url, { cache: 'no-store' });
     if (!r.ok) return '';
@@ -42,8 +46,7 @@ function ordinal(n: number) {
 
 async function getEventTimeString(eventId: string) {
   if (!eventId) return '';
-  const base = process.env.NEXT_PUBLIC_BASE_URL || '';
-  const url = base ? `${base}/api/events/${eventId}` : `/api/events/${eventId}`;
+  const url = buildAbsoluteUrl(`/api/events/${eventId}`);
   try {
     const r = await fetch(url, { cache: 'no-store' });
     if (!r.ok) return '';
@@ -123,7 +126,7 @@ export default async function Ticket({ params }: any) {
           {/* QR */}
           <div className="flex flex-col items-center">
             <div className="p-3 bg-white border rounded-xl shadow-sm">
-              <img src={`${process.env.NEXT_PUBLIC_BASE_URL ? process.env.NEXT_PUBLIC_BASE_URL : ''}/api/bookings/${booking.bookingId}/qr`} alt="qr" className="w-64 h-64" />
+              <img src={`/api/bookings/${booking.bookingId}/qr`} alt="qr" className="w-64 h-64" />
             </div>
             <WhatsAppShareButton booking={booking} />
           </div>
