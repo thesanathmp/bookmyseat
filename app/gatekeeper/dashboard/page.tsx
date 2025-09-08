@@ -28,6 +28,8 @@ interface BookingStats {
 
 export default function GateKeeperDashboard() {
   const [gateKeeperData, setGateKeeperData] = useState<GateKeeperData | null>(null);
+  const [showScans, setShowScans] = useState(false);
+  const [scans, setScans] = useState<any[]>([]);
   const [bookingStats, setBookingStats] = useState<BookingStats | null>(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
@@ -45,10 +47,14 @@ export default function GateKeeperDashboard() {
     try {
       const parsedData = JSON.parse(data);
       setGateKeeperData(parsedData);
-      fetchBookingStats(parsedData.event.id);
+      // We are not showing stats anymore; stop loading here
+      setLoading(false);
+      // Optionally fetch stats if needed in future
+      // fetchBookingStats(parsedData.event.id);
     } catch (error) {
       console.error('Error parsing gate keeper data:', error);
       router.push('/gatekeeper/login');
+      setLoading(false);
     }
   }, [router]);
 
@@ -75,6 +81,21 @@ export default function GateKeeperDashboard() {
     localStorage.removeItem('gatekeeper_token');
     localStorage.removeItem('gatekeeper_data');
     router.push('/gatekeeper/login');
+  };
+
+  const fetchScans = async () => {
+    if (!gateKeeperData?.event?.id) return;
+    try {
+      const res = await fetch(`/api/events/${gateKeeperData.event.id}/scans`, {
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('gatekeeper_token')}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setScans(data.scans || []);
+      }
+    } catch (e) {
+      console.error('fetch scans failed', e);
+    }
   };
 
   if (loading) {
@@ -124,67 +145,20 @@ export default function GateKeeperDashboard() {
               <h2 className="text-lg font-medium text-gray-900 mb-4">Event Information</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <dt className="text-sm font-medium text-gray-500">Event Name</dt>
-                  <dd className="mt-1 text-sm text-gray-900">{gateKeeperData.event.name}</dd>
+                  <dt className="text-sm font-medium  text-gray-500">Event Name</dt>
+                  <dd className="mt-1 text-lg font-semibold text-gray-900">{gateKeeperData.event.name}</dd>
                 </div>
                 <div>
                   <dt className="text-sm font-medium text-gray-500">Event Date</dt>
-                  <dd className="mt-1 text-sm text-gray-900">
+                  <dd className="mt-1 text-lg font-semibold text-gray-900">
                     {eventDate.toLocaleDateString()} at {eventDate.toLocaleTimeString()}
                   </dd>
-                </div>
-                <div>
-                  <dt className="text-sm font-medium text-gray-500">Event ID</dt>
-                  <dd className="mt-1 text-sm text-gray-900">{gateKeeperData.event.id}</dd>
-                </div>
-                <div>
-                  <dt className="text-sm font-medium text-gray-500">Auditorium ID</dt>
-                  <dd className="mt-1 text-sm text-gray-900">{gateKeeperData.event.auditoriumId}</dd>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Booking Statistics */}
-          {bookingStats && (
-            <div className="bg-white overflow-hidden shadow rounded-lg">
-              <div className="px-4 py-5 sm:p-6">
-                <h2 className="text-lg font-medium text-gray-900 mb-4">Booking Statistics</h2>
-                <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
-                  <div className="bg-blue-50 p-4 rounded-lg">
-                    <dt className="text-sm font-medium text-blue-600">Total Bookings</dt>
-                    <dd className="mt-1 text-2xl font-semibold text-blue-900">
-                      {bookingStats.totalBookings}
-                    </dd>
-                  </div>
-                  <div className="bg-green-50 p-4 rounded-lg">
-                    <dt className="text-sm font-medium text-green-600">Total Seats</dt>
-                    <dd className="mt-1 text-2xl font-semibold text-green-900">
-                      {bookingStats.totalSeats}
-                    </dd>
-                  </div>
-                  <div className="bg-purple-50 p-4 rounded-lg">
-                    <dt className="text-sm font-medium text-purple-600">Total Revenue</dt>
-                    <dd className="mt-1 text-2xl font-semibold text-purple-900">
-                      ₹{bookingStats.totalRevenue.toLocaleString()}
-                    </dd>
-                  </div>
-                  <div className="bg-yellow-50 p-4 rounded-lg">
-                    <dt className="text-sm font-medium text-yellow-600">Paid Bookings</dt>
-                    <dd className="mt-1 text-2xl font-semibold text-yellow-900">
-                      {bookingStats.paidBookings}
-                    </dd>
-                  </div>
-                  <div className="bg-red-50 p-4 rounded-lg">
-                    <dt className="text-sm font-medium text-red-600">Pending Bookings</dt>
-                    <dd className="mt-1 text-2xl font-semibold text-red-900">
-                      {bookingStats.pendingBookings}
-                    </dd>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+          {/* Booking Statistics removed as requested */}
 
           {/* Scan Tickets Button */}
           <div className="bg-white overflow-hidden shadow rounded-lg mt-6">
@@ -195,8 +169,77 @@ export default function GateKeeperDashboard() {
               >
                 Scan Tickets
               </button>
+              <button
+                onClick={() => { setShowScans(true); fetchScans(); }}
+                className="ml-3 bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-4 rounded-lg text-lg font-medium shadow-lg hover:shadow-xl transition-all duration-200"
+              >
+                View Scanned IDs
+              </button>
             </div>
           </div>
+
+          {/* Scanned IDs Modal */}
+          {showScans && (
+            <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={()=>setShowScans(false)}>
+              <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl p-6" onClick={(e)=>e.stopPropagation()}>
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-semibold">Scanned Bookings{gateKeeperData?.event?.name ? ` for ${gateKeeperData.event.name}` : ''}</h3>
+                  <div className="flex gap-2">
+                    <button className="px-3 py-1 border rounded" onClick={()=>{
+                      // export CSV
+                      const rows = [
+                        ['Booking ID','Name','Phone','Seats','Entered','Remaining','Status','Last Scan'],
+                        ...scans.map(s => [
+                          s.bookingId, s.name, s.phone, (s.seats||[]).join(' '), s.enteredCount, s.remainingCount, s.status, s.lastScanAt ? new Date(s.lastScanAt).toLocaleString() : ''
+                        ])
+                      ];
+                      const bom='\uFEFF';
+                      const csv = rows.map(r=>r.map(v=>`"\u200E${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\r\n');
+                      const blob = new Blob([bom+csv],{type:'text/csv;charset=utf-8;'});
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a'); a.href=url; a.download='scanned-bookings.csv'; a.click(); URL.revokeObjectURL(url);
+                    }}>Download CSV</button>
+                    <button className="px-3 py-1 border rounded" onClick={()=>setShowScans(false)}>Close</button>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="min-w-full text-sm">
+                    <thead className="text-left text-slate-600">
+                      <tr>
+                        <th className="py-2 pr-4">Booking ID</th>
+                        <th className="py-2 pr-4">Name</th>
+                        <th className="py-2 pr-4">Phone</th>
+                        <th className="py-2 pr-4">Seats</th>
+                        <th className="py-2 pr-4">Entered</th>
+                        <th className="py-2 pr-4">Remaining</th>
+                        <th className="py-2 pr-4">Status</th>
+                        <th className="py-2 pr-4">Last Scan</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {scans.map((s:any)=> (
+                        <tr key={s.bookingId} className="border-t">
+                          <td className="py-2 pr-4">{s.bookingId}</td>
+                          <td className="py-2 pr-4">{s.name}</td>
+                          <td className="py-2 pr-4">{s.phone}</td>
+                          <td className="py-2 pr-4">{(s.seats||[]).join(', ')}</td>
+                          <td className="py-2 pr-4">{s.enteredCount}</td>
+                          <td className="py-2 pr-4">{s.remainingCount}</td>
+                          <td className="py-2 pr-4">{s.status}</td>
+                          <td className="py-2 pr-4">{s.lastScanAt ? new Date(s.lastScanAt).toLocaleString() : '-'}</td>
+                        </tr>
+                      ))}
+                      {scans.length===0 && (
+                        <tr>
+                          <td className="py-6 text-center text-slate-500" colSpan={8}>No scans yet.</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

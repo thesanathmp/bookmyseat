@@ -4,7 +4,11 @@ import { getEventById } from '@/lib/mongodb-direct';
 import { MongoClient, ObjectId } from 'mongodb';
 import { verifyToken } from '@/lib/auth';
 
-const client = new MongoClient(process.env.DATABASE_URL || 'mongodb://localhost:27017/bookmyseat');
+const dbUrl = process.env.DATABASE_URL as string;
+if (!dbUrl) {
+  throw new Error('DATABASE_URL is required');
+}
+const client = new MongoClient(dbUrl);
 
 export async function GET(_req: Request, { params }: { params: { id: string }}) {
   try {

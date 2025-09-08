@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { MongoClient, ObjectId } from 'mongodb';
 import jwt from 'jsonwebtoken';
 
-const client = new MongoClient(process.env.DATABASE_URL || 'mongodb://localhost:27017/bookmyseat');
+const dbUrl = process.env.DATABASE_URL as string;
+if (!dbUrl) {
+  throw new Error('DATABASE_URL is required');
+}
+const client = new MongoClient(dbUrl);
 
 export async function POST(request: NextRequest) {
   try {
@@ -103,7 +107,8 @@ export async function POST(request: NextRequest) {
           total: totalAmount,
           paid: paidAmount,
           remaining: remainingAmount,
-          status: booking.status
+          status: booking.status,
+          showAmount: (booking as any).showAmount !== false
         },
         entryStatus: {
           status: statusValue,
@@ -163,7 +168,8 @@ export async function POST(request: NextRequest) {
         total: totalAmount,
         paid: paidAmount,
         remaining: remainingAmount,
-        status: booking.status
+        status: booking.status,
+        showAmount: (booking as any).showAmount !== false
       },
       scan: {
         id: scanResults[0].insertedId.toString(),

@@ -1,6 +1,6 @@
 const { MongoClient } = require('mongodb');
 
-const client = new MongoClient(process.env.DATABASE_URL || 'mongodb://localhost:27017/bookmyseat');
+const client = new MongoClient(process.env.DATABASE_URL);
 
 async function deleteOrganiser() {
   try {

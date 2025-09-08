@@ -37,7 +37,10 @@ export async function PATCH(req: Request, { params }: { params: { id: string }})
 
     // Update in MongoDB
     const { MongoClient } = await import('mongodb');
-    const uri = process.env.DATABASE_URL || "mongodb://localhost:27017/bookmyseat";
+    const uri = process.env.DATABASE_URL as string;
+    if (!uri) {
+      return NextResponse.json({ error: 'Database Configuration Error', message: 'DATABASE_URL is not set' }, { status: 500 });
+    }
     const client = new MongoClient(uri);
     await client.connect();
     const db = client.db();

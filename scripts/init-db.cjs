@@ -1,10 +1,45 @@
 const { MongoClient } = require('mongodb');
 const bcrypt = require('bcryptjs');
+const fs = require('fs');
+const path = require('path');
 
-const client = new MongoClient(process.env.DATABASE_URL || 'mongodb://localhost:27017/bookmyseat');
+// Load environment variables from .env file
+function loadEnvFile() {
+  const envPath = path.join(__dirname, '..', '.env');
+  if (fs.existsSync(envPath)) {
+    const envContent = fs.readFileSync(envPath, 'utf8');
+    envContent.split('\n').forEach(line => {
+      line = line.trim();
+      if (line && !line.startsWith('#')) {
+        const equalIndex = line.indexOf('=');
+        if (equalIndex > 0) {
+          const key = line.substring(0, equalIndex).trim();
+          let value = line.substring(equalIndex + 1).trim();
+          // Remove surrounding quotes if present
+          if ((value.startsWith('"') && value.endsWith('"')) || 
+              (value.startsWith("'") && value.endsWith("'"))) {
+            value = value.slice(1, -1);
+          }
+          process.env[key] = value;
+        }
+      }
+    });
+  }
+}
+
+// Load environment variables
+loadEnvFile();
+
+// Check if DATABASE_URL is set
+if (!process.env.DATABASE_URL) {
+  console.error('DATABASE_URL environment variable is not set. Please check your .env file.');
+  process.exit(1);
+}
+
+const client = new MongoClient(process.env.DATABASE_URL);
 
 async function createDefaultOrganiser() {
-  const createClient = new MongoClient(process.env.DATABASE_URL || 'mongodb://localhost:27017/bookmyseat');
+  const createClient = new MongoClient(process.env.DATABASE_URL);
   try {
     await createClient.connect();
     const db = createClient.db();

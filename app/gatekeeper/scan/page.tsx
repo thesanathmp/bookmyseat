@@ -11,9 +11,12 @@ export default function GateKeeperScan() {
   const [entryStatus, setEntryStatus] = useState<any>(null);
   const [selectedCount, setSelectedCount] = useState(1);
   const [scannerKey, setScannerKey] = useState(0);
+  const [scannerActive, setScannerActive] = useState(true);
   const [eventName, setEventName] = useState('');
   const [venueName, setVenueName] = useState('');
   const [timeString, setTimeString] = useState('');
+  const [auditoriumRows, setAuditoriumRows] = useState<any[]>([]);
+  const [seatGroups, setSeatGroups] = useState<any[]>([]);
   const router = useRouter();
   const searchParams = useSearchParams();
   const eventId = searchParams.get('eventId');
@@ -124,6 +127,7 @@ export default function GateKeeperScan() {
       const base = process.env.NEXT_PUBLIC_BASE_URL || '';
       const eventUrl = base ? `${base}/api/events/${id}` : `/api/events/${id}`;
       const audUrl = base ? `${base}/api/events/${id}/auditorium` : `/api/events/${id}/auditorium`;
+      const groupsUrl = base ? `${base}/api/events/${id}/groups` : `/api/events/${id}/groups`;
       const [evRes, audRes] = await Promise.all([
         fetch(eventUrl, { cache: 'no-store' }),
         fetch(audUrl, { cache: 'no-store' })
@@ -159,18 +163,37 @@ export default function GateKeeperScan() {
       if (audRes.ok) {
         const aud = await audRes.json();
         setVenueName(aud?.name || '');
+        const rows = Array.isArray(aud?.rows) ? aud.rows : [];
+        setAuditoriumRows(rows);
       } else {
         setVenueName('');
+        setAuditoriumRows([]);
+      }
+      // Fetch groups separately
+      try {
+        const gRes = await fetch(groupsUrl, { cache: 'no-store' });
+        if (gRes.ok) {
+          const gs = await gRes.json();
+          setSeatGroups(Array.isArray(gs) ? gs : []);
+        } else {
+          setSeatGroups([]);
+        }
+      } catch {
+        setSeatGroups([]);
       }
     } catch {
       setEventName('');
       setVenueName('');
       setTimeString('');
+      setAuditoriumRows([]);
+      setSeatGroups([]);
     }
   };
 
 
   const handleQRScan = (value: string) => {
+    // Stop scanner immediately after a read; it will only restart on "Scan Next"
+    setScannerActive(false);
     processBookingId(value);
   };
 
@@ -259,9 +282,12 @@ export default function GateKeeperScan() {
           {/* Scanner Card */}
           <div className="bg-white shadow-lg rounded-lg p-6 mb-6">
             <h2 className="text-lg font-medium text-gray-900 mb-4 text-center">Camera Scanner</h2>
-            
             {/* key forces remount to start fresh when clicking Scan Next */}
-            <QRScanner key={scannerKey} onScan={handleQRScan} />
+            {scannerActive ? (
+              <QRScanner key={scannerKey} onScan={handleQRScan} />
+            ) : (
+              <div className="text-center text-gray-500 py-8">Scanner stopped. Use Scan Next to start again.</div>
+            )}
           </div>
 
           {/* Error Display */}
@@ -300,7 +326,7 @@ export default function GateKeeperScan() {
                 {(eventName || venueName || timeString) && (
                   <div className="mb-2">
                     {eventName && (
-                      <p className="text-lg font-semibold text-slate-800">Event: <span className="font-semibold text-red-600">{eventName}</span></p>
+                      <p className="text-lg font-semibold text-slate-800">Event: <span className="font-semibold text-slate-800">{eventName}</span></p>
                     )}
                     {venueName && (
                       <p className="font-semibold text-base text-slate-800 mt-1">Venue: <span className="font-medium text-slate-700 ">{venueName}</span></p>
@@ -326,10 +352,7 @@ export default function GateKeeperScan() {
                     <label className="block text-sm font-medium text-gray-500 mb-1">Phone Number</label>
                     <p className="text-lg text-gray-900">{scanResult.booking.phone}</p>
                   </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-500 mb-1">Payment Status</label>
-                    <p className="text-lg text-gray-900">{scanResult.booking.status}</p>
-                  </div>
+
 
                   {/* Row 3 */}
                   <div className="md:col-span-1">
@@ -337,15 +360,40 @@ export default function GateKeeperScan() {
                     <p className="text-lg text-gray-900 break-words">{scanResult.booking.seats.join(', ')}</p>
                   </div>
                   <div>
+                    <label className="block text-sm font-medium text-gray-500 mb-1">Seat Category</label>
+                    <p className="text-lg text-gray-900">
+                      {(() => {
+                        const rows = auditoriumRows || [];
+                        const groups = seatGroups || [];
+                        const categories = new Set<string>();
+                        (scanResult.booking.seats || []).forEach((seat: string) => {
+                          const grp = groups.find((g: any) => Array.isArray(g?.seats) && g.seats.includes(seat));
+                          if (grp && typeof grp.name === 'string' && grp.name) {
+                            categories.add(grp.name);
+                            return;
+                          }
+                          const rowLabel = typeof seat === 'string' ? seat.charAt(0) : '';
+                          const row = rows.find((r: any) => r && r.label === rowLabel);
+                          if (row && typeof row.category === 'string' && row.category) {
+                            categories.add(row.category);
+                          }
+                        });
+                        return Array.from(categories).join(', ') || 'Standard';
+                      })()}
+                    </p>
+                  </div>
+                  <div>
                     <label className="block text-sm font-medium text-gray-500 mb-1">Number of Seats</label>
                     <p className="text-lg text-gray-900">{scanResult.booking.seats?.length ?? 0}</p>
                   </div>
 
                   {/* Row 4 */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-500 mb-1">Total Amount</label>
-                    <p className="text-lg text-gray-900">₹{Number(scanResult.booking.total || 0).toFixed(0)}</p>
-                  </div>
+                  {(scanResult.booking.status === 'PENDING' || scanResult.booking.showAmount === true) && (
+                    <div>
+                      <label className="block text-sm font-medium text-gray-500 mb-1">Total Amount</label>
+                      <p className="text-lg text-gray-900">₹{Number(scanResult.booking.total || 0).toFixed(0)}</p>
+                    </div>
+                  )}
                   <div>
                     {scanResult.booking.status === 'PENDING' ? (
                       <>
@@ -370,11 +418,18 @@ export default function GateKeeperScan() {
                 {/* Entry Status Info */}
                 <div className="text-center">
                   <p className="text-sm text-gray-600 mb-2">Entry Status</p>
-                  <p className="text-lg font-semibold text-gray-900">
-                    {entryStatus.status === 'FULLY_ENTERED' 
-                      ? `Fully checked-in (${entryStatus.totalSeats} of ${entryStatus.totalSeats})`
-                      : `Partially checked-in (${entryStatus.enteredCount} of ${entryStatus.totalSeats}) — ${entryStatus.remainingCount} remaining`
-                    }
+                  <p className="text-lg font-semibold text-red-600">
+                    {(() => {
+                      const total = entryStatus?.totalSeats ?? 0;
+                      if (total <= 1) {
+                        return entryStatus.status === 'FULLY_ENTERED'
+                          ? 'Checked-in'
+                          : `${entryStatus.remainingCount} remaining`;
+                      }
+                      return entryStatus.status === 'FULLY_ENTERED'
+                        ? `Fully checked-in (${entryStatus.totalSeats} of ${entryStatus.totalSeats})`
+                        : `Partially checked-in (${entryStatus.enteredCount} of ${entryStatus.totalSeats}) — ${entryStatus.remainingCount} remaining`;
+                    })()}
                   </p>
                 </div>
 
@@ -382,33 +437,26 @@ export default function GateKeeperScan() {
                 <div className="space-y-3">
                   {/* Scan Next Button */}
                   <button
-                    onClick={() => { setScanResult(null); setEntryStatus(null); setError(''); setSelectedCount(1); setScannerKey(k => k + 1); }}
+                    onClick={() => { setScanResult(null); setEntryStatus(null); setError(''); setSelectedCount(1); setScannerActive(true); setScannerKey(k => k + 1); }}
                     disabled={loading}
                     className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white px-6 py-4 rounded-lg text-lg font-medium transition-colors"
                   >
                     Scan Next
                   </button>
 
-                  {/* All Entered Button */}
-                  {entryStatus.status === 'FULLY_ENTERED' ? (
-                    <button
-                      disabled
-                      className="w-full bg-gray-400 text-white px-6 py-4 rounded-lg text-lg font-medium cursor-not-allowed"
-                    >
-                      ✓ Fully Checked-in
-                    </button>
-                  ) : (
+                  {/* Check-in All Button (hidden when fully entered) */}
+                  {entryStatus.status !== 'FULLY_ENTERED' && (
                     <button
                       onClick={() => handleEntryAction('entered')}
                       disabled={loading || (entryStatus?.remainingCount ?? 0) === 0}
                       className="w-full bg-green-600 hover:bg-green-700 disabled:bg-gray-400 text-white px-6 py-4 rounded-lg text-lg font-medium transition-colors"
                     >
-                      {loading ? 'Processing...' : '✓ Check-in All'}
+                      {loading ? 'Processing...' : '✓ Check-in'}
                     </button>
                   )}
 
                   {/* Partial Entry Button */}
-                  {entryStatus.status !== 'FULLY_ENTERED' && (
+                  {entryStatus.status !== 'FULLY_ENTERED' && (entryStatus?.remainingCount ?? 0) > 1 && (
                     <div className="space-y-3">
                       <div className="flex items-center space-x-3">
                         <label className="text-sm font-medium text-gray-700">Number to check-in now:</label>

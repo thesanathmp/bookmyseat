@@ -161,8 +161,8 @@ The booking system allows you to sell tickets and manage customer reservations.
   - **Validation**: Must start with 6, 7, 8, or 9
   - **Format**: Automatically formatted
 - **Amount Paid**: Enter the amount customer has paid
-  - **Validation**: Cannot exceed total amount
-  - **Remaining**: Automatically calculated
+  - **Validation**: Must be a positive number (overpayment allowed)
+  - **Remaining**: Automatically calculated (can be negative for overpayment)
 
 #### 4. **Booking Confirmation**
 - **Review Details**: Check all information before submitting
@@ -249,7 +249,7 @@ The booking system allows you to sell tickets and manage customer reservations.
 - **Check**: Number must start with 6, 7, 8, or 9
 
 **Problem**: Payment amount errors
-- **Solution**: Ensure amount paid doesn't exceed total
+- **Solution**: Ensure amount paid is a positive number (overpayment is allowed)
 - **Check**: Use numeric values only
 
 ### Getting Help

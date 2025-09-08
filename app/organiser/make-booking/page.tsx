@@ -26,6 +26,8 @@ export default function MakeBooking() {
   const [lastBooking, setLastBooking] = useState<any>(null);
   const [showStats, setShowStats] = useState(false);
   const [showBookings, setShowBookings] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [showAmount, setShowAmount] = useState(true);
   const searchParams = useSearchParams();
 
   useEffect(() => {
@@ -142,9 +144,115 @@ export default function MakeBooking() {
     setEventName(ev?.name || '');
   }, [eventId, events]);
 
-  const toggle = (id: string) => setSelected(prev => 
-    prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
-  );
+  // Helper function to get seat category
+  const getSeatCategory = (seatId: string) => {
+    // First try to find in seat groups (new system)
+    let group = groups.find((g: any) => g.seats.includes(seatId));
+    if (group) {
+      return group.category || 'Standard';
+    }
+    
+    // Fallback to auditorium price categories (visual editor system)
+    const seatRow = seatId.charAt(0); // Get row letter (A, B, C, etc.)
+    const rowData = auditorium.find((row: any) => row.label === seatRow);
+    if (rowData && rowData.category) {
+      return rowData.category;
+    }
+    
+    return 'Standard';
+  };
+
+  // Format a list of seats grouped by their category, e.g. "First Class (P1, P2)"
+  const formatSeatsByCategoryList = (seats: string[]) => {
+    if (!Array.isArray(seats) || seats.length === 0) return '';
+    const grouped: Record<string, string[]> = {};
+    seats.forEach((s) => {
+      const cat = getSeatCategory(s);
+      if (!grouped[cat]) grouped[cat] = [];
+      grouped[cat].push(s);
+    });
+    return Object.entries(grouped)
+      .map(([cat, list]) => `${cat} (${list.join(', ')})`)
+      .join(', ');
+  };
+
+  // Return only unique seat categories for the provided seats
+  const formatSeatCategoriesOnly = (seats: string[]) => {
+    if (!Array.isArray(seats) || seats.length === 0) return '';
+    const set = new Set<string>();
+    seats.forEach((s) => set.add(getSeatCategory(s)));
+    return Array.from(set).join(', ');
+  };
+
+  // Display formatter for Created column: date without year, time without seconds
+  const formatCreatedDisplay = (value: any) => {
+    if (!value) return '-';
+    const d = new Date(value);
+    if (isNaN(d.getTime())) return '-';
+    const dateStr = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    const timeStr = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    return `${dateStr}, ${timeStr}`;
+  };
+
+  // Get the single category for a booking (we enforce one-category selection)
+  const getBookingCategory = (b: any): string => {
+    const seats: string[] = Array.isArray(b?.seats) ? b.seats : [];
+    if (seats.length === 0) return '';
+    return getSeatCategory(seats[0]) || '';
+  };
+
+  // Preferred ordering for categories
+  const preferredCategoryOrder = useMemo(() => [
+    'ಗೌರವ ಪ್ರವೇಶ',
+    'Book My Show',
+    'First Class'
+  ], []);
+
+  // Sorted bookings list by category (then by createdAt desc)
+  const sortedBookingsByCategory = useMemo(() => {
+    const list = Array.isArray(allBookings) ? [...allBookings] : [];
+    const indexOfPref = (cat: string): number => {
+      const idx = preferredCategoryOrder.indexOf(cat);
+      return idx === -1 ? Number.MAX_SAFE_INTEGER : idx;
+    };
+    return list.sort((a: any, b: any) => {
+      const ca = getBookingCategory(a);
+      const cb = getBookingCategory(b);
+      const pa = indexOfPref(ca);
+      const pb = indexOfPref(cb);
+      if (pa !== pb) return pa - pb;
+      // Fallback alphabetical by category
+      if (ca && cb && ca !== cb) return ca.localeCompare(cb);
+      // Fallback by createdAt desc
+      const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return tb - ta;
+    });
+  }, [allBookings, preferredCategoryOrder]);
+
+  const toggle = (id: string) => setSelected(prev => {
+    if (prev.includes(id)) {
+      // If seat is already selected, remove it
+      return prev.filter(x => x !== id);
+    } else {
+      // If no seats selected yet, allow selection
+      if (prev.length === 0) {
+        return [...prev, id];
+      }
+      
+      // Check if the new seat is from the same category as already selected seats
+      const newSeatCategory = getSeatCategory(id);
+      const existingSeatCategory = getSeatCategory(prev[0]);
+      
+      if (newSeatCategory === existingSeatCategory) {
+        return [...prev, id];
+      } else {
+        // Show error message for different category
+        setError(`Cannot select seats from different categories. You have selected ${existingSeatCategory} seats. Please select only ${newSeatCategory} seats or clear your selection first.`);
+        return prev; // Don't add the seat
+      }
+    }
+  });
 
   // Phone number validation function
   const validatePhone = (phoneNumber: string) => {
@@ -182,9 +290,7 @@ export default function MakeBooking() {
       return { isValid: false, error: 'Amount must be a valid positive number' };
     }
     
-    if (paidAmount > totalAmount) {
-      return { isValid: false, error: `Amount paid (₹${paidAmount}) cannot exceed total amount (₹${totalAmount})` };
-    }
+    // Allow overpayment - removed the restriction that prevented paying more than total amount
     
     return { isValid: true, error: '', cleanAmount: paidAmount };
   };
@@ -272,21 +378,29 @@ export default function MakeBooking() {
   }, [auditorium, booked]);
 
   function exportBookingsCsv(list: any[]) {
+    // Use the same category-wise sorting as the table
+    const data = Array.isArray(list) ? [...list] : [];
     const rows = [
-      ['Booking ID','Name','Phone','Seats','Total','Paid','Remaining','Created At'],
-      ...list.map((b: any) => [
+      ['Booking ID','Name','Phone','Seats','Seat Category','Paid','Remaining','Created At'],
+      ...sortedBookingsByCategory.map((b: any) => [
         b.bookingId || b.id || '',
         b.name || '',
         b.phone || '',
         (b.seats || []).join(' '),
-        b.total ?? '',
+        formatSeatCategoriesOnly(b.seats || []),
         b.paid ?? '',
         (b.total ?? 0) - (b.paid ?? 0),
-        b.createdAt ? new Date(b.createdAt).toISOString() : ''
+        b.createdAt ? formatCreatedDisplay(b.createdAt) : ''
       ])
     ];
-    const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    // Prepend UTF-8 BOM so Excel correctly renders Kannada text
+    // Prefix each cell with an LRM so Excel treats it as text (left-aligned)
+    const bom = '\uFEFF';
+    const wrapAsText = (v: any) => `"\u200E${String(v ?? '').replace(/"/g,'""')}"`;
+    const csv = rows
+      .map(r => r.map(wrapAsText).join(','))
+      .join('\r\n');
+    const blob = new Blob([bom + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -342,7 +456,7 @@ export default function MakeBooking() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ eventId, name, phone: phoneValidation.cleanPhone, seats: selected, total, paid: paidValidation.cleanAmount })
+        body: JSON.stringify({ eventId, name, phone: phoneValidation.cleanPhone, seats: selected, total, paid: paidValidation.cleanAmount, showAmount })
       });
 
       if (response.ok) {
@@ -425,6 +539,7 @@ export default function MakeBooking() {
     const message = `🎫 *Your Ticket Details*\n\n` +
       `📋 *Booking ID:* ${lastBooking.bookingId}\n` +
       `👤 *Name:* ${lastBooking.name}\n` +
+      `📞 *Phone:* ${lastBooking.phone || 'N/A'}\n` +
       `🎫 *Seats:* ${lastBooking.seats.join(', ')}\n` +
       `💰 *Total:* ₹${lastBooking.total}\n` +
       `✅ *Paid:* ₹${lastBooking.paid}\n` +
@@ -546,15 +661,47 @@ export default function MakeBooking() {
           <div className="bg-white/90 backdrop-blur rounded-3xl p-6 shadow-xl ring-1 ring-slate-200">
             {eventId && auditorium.length > 0 ? (
               <div>
-                <SeatMap 
-                  rows={auditorium} 
-                  booked={booked} 
-                  groups={groups} 
-                  selected={selected} 
-                  onToggle={toggle}
-                  curved={auditoriumMeta?.curved || false}
-                  sectioned={auditoriumMeta?.layoutType === 'sectioned'}
-                />
+                {/* Zoom Controls */}
+                <div className="flex items-center justify-end mb-3 gap-2">
+                  <span className="text-sm text-slate-600 mr-2">Zoom:</span>
+                  <button
+                    type="button"
+                    onClick={() => setZoom(z => Math.max(0.5, Math.round((z - 0.1) * 10) / 10))}
+                    className="px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50"
+                    title="Zoom Out"
+                  >
+                    -
+                  </button>
+                  <span className="text-sm w-14 text-center">{Math.round(zoom * 100)}%</span>
+                  <button
+                    type="button"
+                    onClick={() => setZoom(z => Math.min(2, Math.round((z + 0.1) * 10) / 10))}
+                    className="px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50"
+                    title="Zoom In"
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setZoom(1)}
+                    className="px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50"
+                    title="Reset Zoom"
+                  >
+                    Reset
+                  </button>
+                </div>
+                <div>
+                  <SeatMap 
+                    rows={auditorium} 
+                    booked={booked} 
+                    groups={groups} 
+                    selected={selected} 
+                    onToggle={toggle}
+                    curved={auditoriumMeta?.curved || false}
+                    sectioned={auditoriumMeta?.layoutType === 'sectioned'}
+                    zoom={zoom}
+                  />
+                </div>
               </div>
             ) : (
               <div className="text-center py-16 text-gray-500">
@@ -578,7 +725,19 @@ export default function MakeBooking() {
             
                           {selected.length > 0 && (
                 <div className="mb-6 p-4 bg-blue-50 rounded-xl">
-                  <h3 className="font-semibold text-blue-900 mb-2">Selected Seats</h3>
+                  <div className="flex justify-between items-center mb-2">
+                    <h3 className="font-semibold text-blue-900">Selected Seats</h3>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelected([]);
+                        setError('');
+                      }}
+                      className="px-3 py-1 text-xs bg-red-100 text-red-700 rounded-md hover:bg-red-200 transition-colors duration-200"
+                    >
+                      Clear Selection
+                    </button>
+                  </div>
                   <div className="flex flex-wrap gap-2">
                     {selected.map(seat => (
                       <span key={seat} className="px-2 py-1 bg-blue-100 text-blue-800 rounded-md text-sm font-medium">
@@ -586,6 +745,11 @@ export default function MakeBooking() {
                       </span>
                     ))}
                   </div>
+                  {selected.length > 0 && (
+                    <p className="text-xs text-blue-700 mt-2">
+                      Category: {getSeatCategory(selected[0])}
+                    </p>
+                  )}
                   <div className="mt-3 pt-3 border-t border-blue-200">
                     <div className="flex justify-between items-center">
                       <span className="font-semibold text-blue-900">Total Amount:</span>
@@ -651,9 +815,8 @@ export default function MakeBooking() {
                     className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none ${
                       paidError ? 'border-red-300 focus:ring-red-500' : 'border-gray-300'
                     }`}
-                    placeholder={`Enter amount paid (max ₹${total})`}
+                    placeholder="Enter amount paid"
                     min="0"
-                    max={total}
                     step="0.01"
                     required
                   />
@@ -661,9 +824,21 @@ export default function MakeBooking() {
                     <p className="mt-1 text-sm text-red-600">{paidError}</p>
                   )}
                   {total > 0 && !paidError && (
-                    <p className="mt-1 text-sm text-gray-500">Maximum: ₹{total}</p>
+                    <p className="mt-1 text-sm text-gray-500">Amount to pay: ₹{total}</p>
                   )}
                 </div>
+              </div>
+
+              {/* Show Amount toggle */}
+              <div className="flex items-center justify-between">
+                <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={showAmount}
+                    onChange={(e) => setShowAmount(e.target.checked)}
+                  />
+                  <span>Show amount on ticket/scan</span>
+                </label>
               </div>
 
               <div className="flex justify-end">
@@ -793,7 +968,7 @@ export default function MakeBooking() {
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={()=>setShowBookings(false)}>
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl p-6" onClick={(e)=>e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold">Bookings</h3>
+              <h3 className="text-lg font-semibold">Bookings{eventName ? ` for ${eventName}` : ''}</h3>
               <div className="flex gap-2">
                 <button className="px-3 py-1 border rounded" onClick={()=>exportBookingsCsv(allBookings)}>Download CSV</button>
                 <button className="px-3 py-1 border rounded" onClick={()=>setShowBookings(false)}>Close</button>
@@ -804,28 +979,26 @@ export default function MakeBooking() {
                 <thead className="text-left text-slate-600">
                   <tr>
                     <th className="py-2 pr-4">Booking ID</th>
-                    <th className="py-2 pr-4">Event</th>
                     <th className="py-2 pr-4">Name</th>
                     <th className="py-2 pr-4">Phone</th>
                     <th className="py-2 pr-4">Seats</th>
-                    <th className="py-2 pr-4">Total</th>
+                    <th className="py-2 pr-4">Seat Category</th>
                     <th className="py-2 pr-4">Paid</th>
                     <th className="py-2 pr-4">Remaining</th>
                     <th className="py-2 pr-4">Created</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {allBookings.map((b: any) => (
+                  {sortedBookingsByCategory.map((b: any) => (
                     <tr key={b.bookingId || b.id} className="border-t">
                       <td className="py-2 pr-4">{b.bookingId || b.id}</td>
-                      <td className="py-2 pr-4">{b.eventName || eventName || '-'}</td>
                       <td className="py-2 pr-4">{b.name ?? '-'}</td>
                       <td className="py-2 pr-4">{b.phone ?? '-'}</td>
                       <td className="py-2 pr-4">{(b.seats || []).join(', ')}</td>
-                      <td className="py-2 pr-4">{b.total ?? '-'}</td>
+                      <td className="py-2 pr-4">{formatSeatCategoriesOnly(b.seats || [])}</td>
                       <td className="py-2 pr-4">{b.paid ?? '-'}</td>
                       <td className="py-2 pr-4">{b.remaining ?? ((b.total ?? 0) - (b.paid ?? 0))}</td>
-                      <td className="py-2 pr-4">{b.createdAt ? new Date(b.createdAt).toLocaleString() : '-'}</td>
+                      <td className="py-2 pr-4">{b.createdAt ? formatCreatedDisplay(b.createdAt) : '-'}</td>
                     </tr>
                   ))}
                 </tbody>

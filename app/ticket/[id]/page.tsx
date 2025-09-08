@@ -2,6 +2,7 @@
 import { notFound } from 'next/navigation';
 import { headers } from 'next/headers';
 import WhatsAppShareButton from '@/components/WhatsAppShareButton';
+import QRCodeDisplay from '@/components/QRCodeDisplay';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,6 +40,57 @@ async function getAuditoriumName(eventId: string) {
   } catch { return ''; }
 }
 
+async function getAuditoriumData(eventId: string) {
+  if (!eventId) return null;
+  const url = buildAbsoluteUrl(`/api/events/${eventId}/auditorium`);
+  try {
+    const r = await fetch(url, { cache: 'no-store' });
+    if (!r.ok) return null;
+    const aud = await r.json();
+    return aud;
+  } catch { return null; }
+}
+
+function getSeatPriceCategory(seat: string, auditoriumData: any) {
+  if (!auditoriumData?.rows) return null;
+  
+  const seatRow = seat.charAt(0); // Get row letter (A, B, C, etc.)
+  const rowData = auditoriumData.rows.find((row: any) => row.label === seatRow);
+  
+  if (rowData) {
+    return {
+      category: rowData.category || 'Standard',
+      price: rowData.price || 0
+    };
+  }
+  
+  return null;
+}
+
+function formatSeatsByCategory(seats: string[], auditoriumData: any) {
+  if (!Array.isArray(seats) || !auditoriumData) {
+    return seats.join(', ');
+  }
+  
+  // Group seats by category
+  const categoryGroups: { [key: string]: string[] } = {};
+  
+  seats.forEach(seat => {
+    const seatInfo = getSeatPriceCategory(seat, auditoriumData);
+    const category = seatInfo?.category || 'Standard';
+    
+    if (!categoryGroups[category]) {
+      categoryGroups[category] = [];
+    }
+    categoryGroups[category].push(seat);
+  });
+  
+  // Format as "Category (seat1, seat2), Category2 (seat3, seat4)"
+  return Object.entries(categoryGroups)
+    .map(([category, seatList]) => `${category} (${seatList.join(', ')})`)
+    .join(', ');
+}
+
 function ordinal(n: number) {
   const s = ["th","st","nd","rd"], v = n % 100;
   return n + (s[(v-20)%10] || s[v] || s[0]);
@@ -70,6 +122,7 @@ export default async function Ticket({ params }: any) {
   const resolvedEventName = booking.eventName || (booking.eventId ? await getEventName(booking.eventId) : '');
   const venueName = booking.eventId ? await getAuditoriumName(booking.eventId) : '';
   const timeString = booking.eventId ? await getEventTimeString(booking.eventId) : '';
+  const auditoriumData = booking.eventId ? await getAuditoriumData(booking.eventId) : null;
   return (
     <div className="max-w-xl mx-auto">
       <div className="bg-white rounded-2xl shadow-lg ring-1 ring-black/5 overflow-hidden">
@@ -107,8 +160,14 @@ export default async function Ticket({ params }: any) {
               <p className="font-medium text-slate-800">{booking.name}</p>
             </div>
             <div className="bg-slate-50 rounded-lg p-3">
+              <p className="text-xs text-slate-500">Phone</p>
+              <p className="font-medium text-slate-800">{booking.phone || 'N/A'}</p>
+            </div>
+            <div className="bg-slate-50 rounded-lg p-3">
               <p className="text-xs text-slate-500">Seats</p>
-              <p className="font-medium text-slate-800">{Array.isArray(booking.seats) ? booking.seats.join(', ') : ''}</p>
+              <p className="font-medium text-slate-800">
+                {Array.isArray(booking.seats) ? formatSeatsByCategory(booking.seats, auditoriumData) : ''}
+              </p>
             </div>
             <div className="bg-slate-50 rounded-lg p-3">
               <p className="text-xs text-slate-500">Number of seats</p>
@@ -124,12 +183,8 @@ export default async function Ticket({ params }: any) {
           </div>
 
           {/* QR */}
-          <div className="flex flex-col items-center">
-            <div className="p-3 bg-white border rounded-xl shadow-sm">
-              <img src={`/api/bookings/${booking.bookingId}/qr`} alt="qr" className="w-64 h-64" />
-            </div>
-            <WhatsAppShareButton booking={booking} />
-          </div>
+          <QRCodeDisplay bookingId={booking.bookingId} booking={booking} />
+          <WhatsAppShareButton booking={booking} />
         </div>
       </div>
     </div>
