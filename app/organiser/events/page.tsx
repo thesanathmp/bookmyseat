@@ -12,7 +12,7 @@ export default function EventsPage() {
       // Clear all localStorage items
       localStorage.clear();
     } catch {}
-    location.href = 'http://localhost:3000/';
+    location.href = '/';
   }
 
   useEffect(() => {
@@ -304,7 +304,7 @@ export default function EventsPage() {
                         >
                           Book Seats
                         </a>
-                        <button
+                        {/* <button
                           onClick={async () => {
                             if (!confirm('Delete this event? This cannot be undone.')) return;
                             try {
@@ -334,7 +334,7 @@ export default function EventsPage() {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 7h12M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2m-8 0l1 12a2 2 0 002 2h4a2 2 0 002-2l1-12" />
                           </svg>
                           Delete
-                        </button>
+                        </button> */}
                       </div>
                     </div>
                   );

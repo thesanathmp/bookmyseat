@@ -1,6 +1,9 @@
 import { MongoClient, ObjectId } from 'mongodb';
 
-const uri = process.env.DATABASE_URL || "mongodb://localhost:27017/bookmyseat";
+const uri = process.env.DATABASE_URL;
+if (!uri) {
+  throw new Error('DATABASE_URL is required. Set it in your environment (.env.local)');
+}
 const client = new MongoClient(uri);
 
 export async function createAuditorium(auditoriumData: any) {

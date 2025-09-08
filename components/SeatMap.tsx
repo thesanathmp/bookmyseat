@@ -20,7 +20,7 @@ const scrollbarStyles = `
   }
 `;
 
-export default function SeatMap({ rows, booked, groups, selected, onToggle, curved = false, sectioned = false }: any) {
+export default function SeatMap({ rows, booked, groups, selected, onToggle, curved = false, sectioned = false, zoom = 1 }: any) {
   // Calculate optimal seat size based on total seats
   const maxSeatsInRow = Math.max(...rows.map((r: any) => r.totalSeats));
   // Track scroll container to compute full-width divider line independent of viewport
@@ -379,7 +379,8 @@ export default function SeatMap({ rows, booked, groups, selected, onToggle, curv
           
           {/* Seat Map */}
           <div ref={scrollRef} className="overflow-x-auto custom-scrollbar w-full">
-            <div className="space-y-6 w-full pr-4">
+            <div style={{ transform: `scale(${zoom})`, transformOrigin: 'top center' }}>
+              <div className="space-y-6 w-full pr-4">
               {groupedRows.map((g, gi) => (
                 <div key={`grp_${gi}`} className="space-y-3">
                   {/* Group header with price and category */}
@@ -405,6 +406,7 @@ export default function SeatMap({ rows, booked, groups, selected, onToggle, curv
                   </div>
                 </div>
               ))}
+              </div>
             </div>
           </div>
         </div>

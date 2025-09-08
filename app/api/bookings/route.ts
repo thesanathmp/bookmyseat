@@ -69,8 +69,8 @@ export async function POST(req: Request) {
     
     const total = Number(body.total);
     const paid = Number(body.paid || 0);
-    const remaining = Math.max(0, total - paid);
-    const status = remaining === 0 ? 'PAID' : 'PENDING';
+    const remaining = total - paid; // Allow negative values for overpayment
+    const status = remaining <= 0 ? 'PAID' : 'PENDING'; // Consider overpayment as paid
     
     // Try to fetch event name for convenience
     let eventName: string | undefined = undefined;
@@ -89,7 +89,8 @@ export async function POST(req: Request) {
       total, 
       paid, 
       remaining, 
-      status 
+      status,
+      showAmount: body.showAmount !== false
     };
     
     const insertResult = await mongoCreateBooking(bookingData);

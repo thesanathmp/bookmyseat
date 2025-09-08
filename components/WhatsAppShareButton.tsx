@@ -42,6 +42,7 @@ export default function WhatsAppShareButton({ booking, phoneNumber }: WhatsAppSh
       const message = `🎫 *Your Ticket Details*\n\n` +
         `📋 *Booking ID:* ${booking.bookingId}\n` +
         `👤 *Name:* ${booking.name}\n` +
+        `📞 *Phone:* ${booking.phone || 'N/A'}\n` +
         `🎫 *Seats:* ${booking.seats.join(', ')}\n` +
         `💰 *Total:* ₹${booking.total}\n` +
         `✅ *Paid:* ₹${booking.paid}\n` +
@@ -110,17 +111,50 @@ export default function WhatsAppShareButton({ booking, phoneNumber }: WhatsAppSh
       const response = await fetch(qrImageUrl);
       const qrBlob = await response.blob();
       
-      const url = URL.createObjectURL(qrBlob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `ticket-${booking.bookingId}-qr.png`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      // Check if browser supports download attribute
+      const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+      const isMacOS = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
+      
+      if (isSafari || (isMacOS && !window.chrome)) {
+        // Safari/macOS fallback: Open in new tab for manual save
+        const url = URL.createObjectURL(qrBlob);
+        const newWindow = window.open();
+        if (newWindow) {
+          newWindow.document.write(`
+            <html>
+              <head><title>QR Code - ${booking.bookingId}</title></head>
+              <body style="margin:0; padding:20px; text-align:center; font-family: Arial, sans-serif;">
+                <h2>QR Code for Booking ${booking.bookingId}</h2>
+                <img src="${url}" style="max-width:100%; height:auto; border:1px solid #ccc;" />
+                <p style="margin-top:20px;">
+                  <strong>Instructions:</strong><br>
+                  Right-click on the image above and select "Save Image As..." to download the QR code.
+                </p>
+                <button onclick="window.close()" style="padding:10px 20px; margin-top:10px; background:#007AFF; color:white; border:none; border-radius:5px; cursor:pointer;">
+                  Close Window
+                </button>
+              </body>
+            </html>
+          `);
+          newWindow.document.close();
+        }
+        // Clean up URL after a delay
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      } else {
+        // Standard download for Chrome, Firefox, etc.
+        const url = URL.createObjectURL(qrBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ticket-${booking.bookingId}-qr.png`;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
     } catch (error) {
       console.error('Error downloading QR code:', error);
-      alert('Error downloading QR code. Please try again.');
+      alert('Error downloading QR code. Please try again or right-click on the QR code image above and select "Save Image As..."');
     }
   };
 
