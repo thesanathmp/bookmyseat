@@ -26,6 +26,9 @@ export default function MakeBooking() {
   const [lastBooking, setLastBooking] = useState<any>(null);
   const [showStats, setShowStats] = useState(false);
   const [showBookings, setShowBookings] = useState(false);
+  const [showSeatsByRow, setShowSeatsByRow] = useState(false);
+  const [showCategoryWarning, setShowCategoryWarning] = useState(false);
+  const [pendingSeatId, setPendingSeatId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [showAmount, setShowAmount] = useState(true);
   const searchParams = useSearchParams();
@@ -230,6 +233,17 @@ export default function MakeBooking() {
     });
   }, [allBookings, preferredCategoryOrder]);
 
+  // Map each seat id (e.g., "A1") to its booking for quick lookup
+  const seatIdToBooking = useMemo(() => {
+    const map = new Map<string, any>();
+    (Array.isArray(allBookings) ? allBookings : []).forEach((b: any) => {
+      (Array.isArray(b?.seats) ? b.seats : []).forEach((s: string) => {
+        if (s) map.set(s, b);
+      });
+    });
+    return map;
+  }, [allBookings]);
+
   const toggle = (id: string) => setSelected(prev => {
     if (prev.includes(id)) {
       // If seat is already selected, remove it
@@ -247,12 +261,28 @@ export default function MakeBooking() {
       if (newSeatCategory === existingSeatCategory) {
         return [...prev, id];
       } else {
-        // Show error message for different category
-        setError(`Cannot select seats from different categories. You have selected ${existingSeatCategory} seats. Please select only ${newSeatCategory} seats or clear your selection first.`);
-        return prev; // Don't add the seat
+        // Open custom modal and store the intended seat id
+        setPendingSeatId(id);
+        setShowCategoryWarning(true);
+        return prev; // Do not change selection until user confirms
       }
     }
   });
+
+  // Handle modal actions for cross-category selection
+  const confirmStartFreshWithPendingSeat = () => {
+    if (pendingSeatId) {
+      setSelected([pendingSeatId]);
+      setError('');
+    }
+    setPendingSeatId(null);
+    setShowCategoryWarning(false);
+  };
+
+  const cancelCategoryWarning = () => {
+    setPendingSeatId(null);
+    setShowCategoryWarning(false);
+  };
 
   // Phone number validation function
   const validatePhone = (phoneNumber: string) => {
@@ -524,7 +554,7 @@ export default function MakeBooking() {
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
           <div className="text-red-600 mb-4">{error}</div>
-          <a href="/organiser/login" className="text-blue-600 hover:underline">Please log in again</a>
+          <a href={`/organiser/make-booking?event=${eventId}`} className="text-blue-600 hover:underline">Go to Booking Page</a>
         </div>
       </div>
     );
@@ -635,6 +665,7 @@ export default function MakeBooking() {
             <div className="flex gap-2">
               <button className="px-3 py-2 rounded-lg border text-slate-700 hover:bg-slate-50" onClick={()=>setShowStats(true)}>View Category Stats</button>
               <button className="px-3 py-2 rounded-lg border text-slate-700 hover:bg-slate-50" onClick={()=>setShowBookings(true)}>View All Bookings</button>
+              <button className="px-3 py-2 rounded-lg border text-slate-700 hover:bg-slate-50" onClick={()=>setShowSeatsByRow(true)}>View Seats by Row</button>
             </div>
           </div>
           
@@ -962,6 +993,27 @@ export default function MakeBooking() {
           </div>
         </div>
       )}
+      {/* Cross-Category Warning Modal */}
+      {showCategoryWarning && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={cancelCategoryWarning}>
+          <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5" onClick={(e)=>e.stopPropagation()}>
+            <div className="text-center">
+              <div className="mx-auto mb-3 h-12 w-12 rounded-full bg-yellow-100 flex items-center justify-center">
+                <svg className="h-7 w-7 text-yellow-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                  <line x1="12" y1="9" x2="12" y2="13" />
+                  <line x1="12" y1="17" x2="12.01" y2="17" />
+                </svg>
+              </div>
+              <h4 className="text-base font-semibold text-slate-900 mb-2">Different Category Selected</h4>
+              <p className="text-sm text-slate-600 mb-4">Not Allowed</p>
+            </div>
+            <div className="flex justify-center gap-2">
+              <button className="px-6 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700" onClick={confirmStartFreshWithPendingSeat}>Ok</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Bookings Modal */}
       {showBookings && (
@@ -984,7 +1036,7 @@ export default function MakeBooking() {
                     <th className="py-2 pr-4">Seats</th>
                     <th className="py-2 pr-4">Seat Category</th>
                     <th className="py-2 pr-4">Paid</th>
-                    <th className="py-2 pr-4">Remaining</th>
+                    {/* <th className="py-2 pr-4">Remaining</th> */}
                     <th className="py-2 pr-4">Created</th>
                   </tr>
                 </thead>
@@ -997,12 +1049,65 @@ export default function MakeBooking() {
                       <td className="py-2 pr-4">{(b.seats || []).join(', ')}</td>
                       <td className="py-2 pr-4">{formatSeatCategoriesOnly(b.seats || [])}</td>
                       <td className="py-2 pr-4">{b.paid ?? '-'}</td>
-                      <td className="py-2 pr-4">{b.remaining ?? ((b.total ?? 0) - (b.paid ?? 0))}</td>
+                      {/* <td className="py-2 pr-4">{b.remaining ?? ((b.total ?? 0) - (b.paid ?? 0))}</td> */}
                       <td className="py-2 pr-4">{b.createdAt ? formatCreatedDisplay(b.createdAt) : '-'}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Seats by Row Modal */}
+      {showSeatsByRow && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={()=>setShowSeatsByRow(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl p-6" onClick={(e)=>e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold">Seats by Row{eventName ? ` for ${eventName}` : ''}</h3>
+              <button className="px-3 py-1 border rounded" onClick={()=>setShowSeatsByRow(false)}>Close</button>
+            </div>
+            <div className="space-y-6 max-h-[70vh] overflow-y-auto pr-1">
+              {auditorium.map((row: any) => (
+                <div key={`row_${row.label}`} className="border rounded-xl">
+                  <div className="px-4 py-2 bg-slate-50 rounded-t-xl text-sm font-semibold text-slate-700">Row {row.label}</div>
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full text-sm">
+                      <thead className="text-left text-slate-600">
+                        <tr>
+                          <th className="py-2 pr-4">Seat</th>
+                          <th className="py-2 pr-4">Name</th>
+                          <th className="py-2 pr-4">Phone</th>
+                          <th className="py-2 pr-4">Booking ID</th>
+                          <th className="py-2 pr-4">All Seats In Booking</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Array.from({ length: Number(row.totalSeats || 0) }).map((_, idx) => {
+                          const seatNo = idx + 1;
+                          const seatId = `${row.label}${seatNo}`;
+                          const b = seatIdToBooking.get(seatId);
+                          return (
+                            <tr key={seatId} className="border-t">
+                              <td className="py-2 pr-4 font-medium text-slate-800">{seatId}</td>
+                              <td className="py-2 pr-4">{b?.name ?? '-'}</td>
+                              <td className="py-2 pr-4">{b?.phone ?? '-'}</td>
+                              <td className="py-2 pr-4">{b?.bookingId || b?.id || '-'}</td>
+                              <td className="py-2 pr-4">{Array.isArray(b?.seats) ? b.seats.join(', ') : '-'}</td>
+                            </tr>
+                          );
+                        })}
+                        {Number(row.totalSeats || 0) === 0 && (
+                          <tr>
+                            <td className="py-3 text-slate-500" colSpan={5}>No seats configured in this row.</td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>

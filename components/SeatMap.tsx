@@ -331,7 +331,19 @@ export default function SeatMap({ rows, booked, groups, selected, onToggle, curv
       seatCounter += count;
       
       if (blockIdx > 0) {
-        blocks.push(<div key={`sep_${blockIdx}`} className="flex-shrink-0 w-8 md:w-10" />);
+        blocks.push(
+          <div
+            key={`sep_${blockIdx}`}
+            className="flex-shrink-0 w-8 md:w-10 flex items-center justify-center"
+          >
+            <span
+              className="text-xs md:text-sm font-bold text-slate-700 select-none"
+              style={blockIdx === 1 ? { transform: 'translateX(-54px)' } : undefined}
+            >
+              {r.label}
+            </span>
+          </div>
+        );
       }
       
       const maxCountAtIndex = sectionMaxSeatCounts && sectionMaxSeatCounts[blockIdx] ? sectionMaxSeatCounts[blockIdx] : count;
@@ -397,7 +409,6 @@ export default function SeatMap({ rows, booked, groups, selected, onToggle, curv
                   <div className="space-y-3">
                     {g.rows.map((r: any) => (
                       <div key={r.id} className="flex items-center gap-4 w-full">
-                        <div className="w-8 text-center font-bold flex-shrink-0">{r.label}</div>
                         <div className="flex-1">
                           {renderRowBlocks(r, maxPerIndex)}
                         </div>
