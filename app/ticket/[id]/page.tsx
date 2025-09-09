@@ -132,10 +132,7 @@ export default async function Ticket({ params }: any) {
             <p className="text-xs uppercase tracking-wider text-white/70">Booking ID</p>
             <h3 className="text-2xl font-semibold">#{booking.bookingId}</h3>
           </div>
-          <span className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-sm font-medium shadow-sm ${booking.status === 'PAID' ? 'bg-emerald-500/20 text-emerald-100 ring-1 ring-emerald-300/40' : 'bg-amber-500/20 text-amber-100 ring-1 ring-amber-300/40'}`}>
-            <span className={`h-2 w-2 rounded-full ${booking.status === 'PAID' ? 'bg-emerald-300' : 'bg-amber-300'}`}></span>
-            {booking.status || 'UNKNOWN'}
-          </span>
+          {/* Status badge removed as requested */}
         </div>
 
         {/* Body */}
@@ -173,13 +170,15 @@ export default async function Ticket({ params }: any) {
               <p className="text-xs text-slate-500">Number of seats</p>
               <p className="font-medium text-slate-800">{Array.isArray(booking.seats) ? booking.seats.length : 0}</p>
             </div>
-            <div className="bg-slate-50 rounded-lg p-3">
-              <p className="text-xs text-slate-500">Amount</p>
-              <p className="font-semibold text-slate-900">₹{Number(booking.total || 0)}</p>
-              {booking?.status === 'PENDING' && typeof booking?.remaining === 'number' && (
-                <p className="text-sm text-amber-700 mt-1">Remaining: ₹{booking.remaining}</p>
-              )}
-            </div>
+            {booking?.showAmount !== false && (
+              <div className="bg-slate-50 rounded-lg p-3">
+                <p className="text-xs text-slate-500">Amount</p>
+                <p className="font-semibold text-slate-900">₹{Number(booking.total || 0)}</p>
+{/*                 {booking?.status === 'PENDING' && typeof booking?.remaining === 'number' && (
+                  <p className="text-sm text-amber-700 mt-1">Remaining: ₹{booking.remaining}</p>
+                )} */}
+              </div>
+            )}
           </div>
 
           {/* QR */}

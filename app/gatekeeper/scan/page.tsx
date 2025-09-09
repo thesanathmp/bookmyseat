@@ -388,21 +388,21 @@ export default function GateKeeperScan() {
                   </div>
 
                   {/* Row 4 */}
-                  {(scanResult.booking.status === 'PENDING' || scanResult.booking.showAmount === true) && (
+                  {scanResult.booking.showAmount === true && (
                     <div>
                       <label className="block text-sm font-medium text-gray-500 mb-1">Total Amount</label>
                       <p className="text-lg text-gray-900">₹{Number(scanResult.booking.total || 0).toFixed(0)}</p>
                     </div>
                   )}
                   <div>
-                    {scanResult.booking.status === 'PENDING' ? (
+                    {/* {scanResult.booking.status === 'PENDING' ? (
                       <>
                         <label className="block text-sm font-semibold text-red-600 mb-1">Remaining Amount</label>
                         <p className="text-lg font-semibold text-red-700">₹{(() => { const total = Number(scanResult.booking.total || 0); const paid = Number(scanResult.booking.paid || 0); const remPaise = Math.max(0, Math.round(total*100) - Math.round(paid*100)); return (remPaise/100).toFixed(0); })()}</p>
                       </>
                     ) : (
                       <div className="h-0 md:h-auto" />
-                    )}
+                    )} */}
                   </div>
                 </div>
               </div>

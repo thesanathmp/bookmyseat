@@ -25,12 +25,16 @@ export default function SeatMap({ rows, booked, groups, selected, onToggle, curv
   const maxSeatsInRow = Math.max(...rows.map((r: any) => r.totalSeats));
   // Track scroll container to compute full-width divider line independent of viewport
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
   const [lineMetrics, setLineMetrics] = useState<{ width: number; left: number }>({ width: 0, left: 0 });
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el) return;
+    const contentEl = contentRef.current;
+    if (!el || !contentEl) return;
     const update = () => {
-      setLineMetrics({ width: el.scrollWidth, left: -el.scrollLeft });
+      // Use the actual content width instead of scroll width
+      const contentWidth = contentEl.scrollWidth;
+      setLineMetrics({ width: contentWidth, left: -el.scrollLeft });
     };
     update();
     el.addEventListener('scroll', update, { passive: true } as any);
@@ -201,25 +205,22 @@ export default function SeatMap({ rows, booked, groups, selected, onToggle, curv
     
     return (
       <div className="flex justify-start items-center w-full relative px-4">
-        <div
-          className="grid items-start justify-start min-w-max px-4"
-          style={{
-            gridTemplateColumns: columnWidthsPx.length
-              ? columnWidthsPx.map((w) => `${w}px`).join(' ')
-              : `repeat(${maxColumns}, 100px)`,
-            columnGap: `${columnGapPx}px`,
-            minWidth: 'fit-content',
-            paddingRight: '12px'
-          }}
-        >
+        <div className="flex items-start min-w-max px-4" style={{ paddingRight: '12px' }}>
           {paddedColumns.map((columnSeats: number, columnIndex: number) => {
             const columnStartNumber = seatNumber;
             seatNumber += columnSeats;
             
             return (
-              <div key={columnIndex} className="flex flex-col items-center relative" style={{ minWidth: `${columnWidthsPx[columnIndex] || 100}px`, flexShrink: 0 }}>
+              <div
+                key={columnIndex}
+                className="flex flex-col items-center relative flex-shrink-0 overflow-hidden"
+                style={{
+                  width: `${columnWidthsPx[columnIndex] || 100}px`,
+                  marginRight: columnIndex < maxColumns - 1 ? `${columnGapPx}px` : undefined
+                }}
+              >
                 {/* Column Seats */}
-                <div className={`flex ${seatGap} justify-center`}>
+                <div className={`flex ${seatGap} justify-center flex-nowrap`}>
                   {Array.from({ length: columnSeats }).map((_, i) => {
                     const currentSeatNumber = columnStartNumber + i;
                     const id = `${row.label}${currentSeatNumber}`;
@@ -258,10 +259,7 @@ export default function SeatMap({ rows, booked, groups, selected, onToggle, curv
                   })}
                 </div>
                 
-                {/* Column Separator only between non-empty adjacent columns */}
-                {columnIndex < maxColumns - 1 && columnSeats > 0 && paddedColumns[columnIndex + 1] > 0 && (
-                  <div className="bg-gray-300 rounded opacity-40 mt-2" style={{ position: 'absolute', right: `-${Math.max(columnGapPx, 8) / 2}px`, top: 0, width: '2px', height: '32px' }}></div>
-                )}
+                {/* No absolute separators to avoid overlap when using flex */}
               </div>
             );
           })}
@@ -392,13 +390,13 @@ export default function SeatMap({ rows, booked, groups, selected, onToggle, curv
           {/* Seat Map */}
           <div ref={scrollRef} className="overflow-x-auto custom-scrollbar w-full">
             <div style={{ transform: `scale(${zoom})`, transformOrigin: 'top center' }}>
-              <div className="space-y-6 w-full pr-4">
+              <div ref={contentRef} className="space-y-6 w-full pr-4">
               {groupedRows.map((g, gi) => (
                 <div key={`grp_${gi}`} className="space-y-3">
                   {/* Group header with price and category */}
                   <div className="relative w-full">
-                    <div className="absolute top-1/2 h-px bg-slate-200 -translate-y-1/2" style={{ width: `${lineMetrics.width}px`, left: `${lineMetrics.left}px` }} />
-                    <div className="relative flex items-center justify-center">
+                    <div className="absolute top-1/2 h-px bg-slate-200 -translate-y-1 w-full" />
+                    <div className="relative flex items-center justify-end">
                       <div className="bg-white px-3 text-xs md:text-sm font-semibold text-slate-700 whitespace-nowrap text-center">
                         ₹{g.price || 0} {String(g.category || '').toUpperCase()}
                       </div>
