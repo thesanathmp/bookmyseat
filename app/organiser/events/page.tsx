@@ -94,7 +94,7 @@ export default function EventsPage() {
                   d="M3 7h18M3 12h18M3 17h18"
                 />
               </svg>
-              Visual Seat Editor
+              Create Auditorium
             </a>
 
             <a

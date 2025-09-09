@@ -439,6 +439,42 @@ export default function MakeBooking() {
     URL.revokeObjectURL(url);
   }
 
+  function exportSeatsByRowCsv() {
+    const rows = [
+      ['Row', 'Seat', 'Name', 'Phone', 'Booking ID', 'All Seats In Booking']
+    ];
+
+    auditorium.forEach((row: any) => {
+      Array.from({ length: Number(row.totalSeats || 0) }).forEach((_, idx) => {
+        const seatNo = idx + 1;
+        const seatId = `${row.label}${seatNo}`;
+        const b = seatIdToBooking.get(seatId);
+        rows.push([
+          row.label,
+          seatId,
+          b?.name || '',
+          b?.phone || '',
+          b?.bookingId || b?.id || '',
+          Array.isArray(b?.seats) ? b.seats.join(', ') : ''
+        ]);
+      });
+    });
+
+    // Prepend UTF-8 BOM so Excel correctly renders text
+    const bom = '\uFEFF';
+    const wrapAsText = (v: any) => `"\u200E${String(v ?? '').replace(/"/g,'""')}"`;
+    const csv = rows
+      .map(r => r.map(wrapAsText).join(','))
+      .join('\r\n');
+    const blob = new Blob([bom + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `seats-by-row-${eventName || 'event'}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   async function createBooking(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
@@ -854,9 +890,6 @@ export default function MakeBooking() {
                   {paidError && (
                     <p className="mt-1 text-sm text-red-600">{paidError}</p>
                   )}
-                  {total > 0 && !paidError && (
-                    <p className="mt-1 text-sm text-gray-500">Amount to pay: ₹{total}</p>
-                  )}
                 </div>
               </div>
 
@@ -1026,8 +1059,9 @@ export default function MakeBooking() {
                 <button className="px-3 py-1 border rounded" onClick={()=>setShowBookings(false)}>Close</button>
               </div>
             </div>
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-sm">
+            <div className="max-h-[70vh] overflow-y-auto pr-1">
+              <div className="overflow-x-auto">
+                <table className="min-w-full text-sm">
                 <thead className="text-left text-slate-600">
                   <tr>
                     <th className="py-2 pr-4">Booking ID</th>
@@ -1054,7 +1088,8 @@ export default function MakeBooking() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+                </table>
+              </div>
             </div>
           </div>
         </div>
@@ -1066,20 +1101,23 @@ export default function MakeBooking() {
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl p-6" onClick={(e)=>e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-semibold">Seats by Row{eventName ? ` for ${eventName}` : ''}</h3>
-              <button className="px-3 py-1 border rounded" onClick={()=>setShowSeatsByRow(false)}>Close</button>
+              <div className="flex gap-2">
+                <button className="px-3 py-1 border rounded" onClick={()=>exportSeatsByRowCsv()}>Download CSV</button>
+                <button className="px-3 py-1 border rounded" onClick={()=>setShowSeatsByRow(false)}>Close</button>
+              </div>
             </div>
             <div className="space-y-6 max-h-[70vh] overflow-y-auto pr-1">
               {auditorium.map((row: any) => (
                 <div key={`row_${row.label}`} className="border rounded-xl">
                   <div className="px-4 py-2 bg-slate-50 rounded-t-xl text-sm font-semibold text-slate-700">Row {row.label}</div>
                   <div className="overflow-x-auto">
-                    <table className="min-w-full text-sm">
+                    <table className="min-w-full text-sm border-collapse">
                       <thead className="text-left text-slate-600">
                         <tr>
-                          <th className="py-2 pr-4">Seat</th>
-                          <th className="py-2 pr-4">Name</th>
-                          <th className="py-2 pr-4">Phone</th>
-                          <th className="py-2 pr-4">Booking ID</th>
+                          <th className="py-2 pr-4 border-r border-slate-300">Seat</th>
+                          <th className="py-2 pr-4 border-r border-slate-300">Name</th>
+                          <th className="py-2 pr-4 border-r border-slate-300">Phone</th>
+                          <th className="py-2 pr-4 border-r border-slate-300">Booking ID</th>
                           <th className="py-2 pr-4">All Seats In Booking</th>
                         </tr>
                       </thead>
@@ -1090,17 +1128,21 @@ export default function MakeBooking() {
                           const b = seatIdToBooking.get(seatId);
                           return (
                             <tr key={seatId} className="border-t">
-                              <td className="py-2 pr-4 font-medium text-slate-800">{seatId}</td>
-                              <td className="py-2 pr-4">{b?.name ?? '-'}</td>
-                              <td className="py-2 pr-4">{b?.phone ?? '-'}</td>
-                              <td className="py-2 pr-4">{b?.bookingId || b?.id || '-'}</td>
-                              <td className="py-2 pr-4">{Array.isArray(b?.seats) ? b.seats.join(', ') : '-'}</td>
+                              <td className="py-2 pr-4 font-medium text-slate-800 border-r border-slate-300">{seatId}</td>
+                              <td className="py-2 pr-4 border-r border-slate-300">{b?.name ?? ''}</td>
+                              <td className="py-2 pr-4 border-r border-slate-300">{b?.phone ?? ''}</td>
+                              <td className="py-2 pr-4 border-r border-slate-300">{b?.bookingId || b?.id || ''}</td>
+                              <td className="py-2 pr-4">{Array.isArray(b?.seats) ? b.seats.join(', ') : ''}</td>
                             </tr>
                           );
                         })}
                         {Number(row.totalSeats || 0) === 0 && (
                           <tr>
-                            <td className="py-3 text-slate-500" colSpan={5}>No seats configured in this row.</td>
+                            <td className="py-3 text-slate-500 border-r border-slate-200" colSpan={1}>No seats configured in this row.</td>
+                            <td className="py-3 text-slate-500 border-r border-slate-200" colSpan={1}></td>
+                            <td className="py-3 text-slate-500 border-r border-slate-200" colSpan={1}></td>
+                            <td className="py-3 text-slate-500 border-r border-slate-200" colSpan={1}></td>
+                            <td className="py-3 text-slate-500" colSpan={1}></td>
                           </tr>
                         )}
                       </tbody>
