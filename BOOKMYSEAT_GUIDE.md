@@ -4,7 +4,10 @@
 1. [Creating Auditoriums with Visual Seat Editor](#creating-auditoriums-with-visual-seat-editor)
 2. [Creating Events](#creating-events)
 3. [Making Bookings](#making-bookings)
-4. [Troubleshooting](#troubleshooting)
+4. [Managing Gatekeepers](#managing-gatekeepers)
+5. [Gatekeeper Operations](#gatekeeper-operations)
+6. [Owner Dashboard](#owner-dashboard)
+7. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -192,7 +195,7 @@ The booking system allows you to sell tickets and manage customer reservations.
   - Export to CSV
 
 #### **Booking Management**
-- **Real-time Updates**: Seat availability updates immediately
+- **Real-time Updates**: Seat availability updates immediately after booking creation
 - **Payment Tracking**: Track partial and full payments
 - **Customer Communication**: Direct WhatsApp integration
 
@@ -203,6 +206,178 @@ The booking system allows you to sell tickets and manage customer reservations.
 3. **Customer Details**: Get accurate contact information
 4. **Payment Tracking**: Record actual payments received
 5. **Follow Up**: Use WhatsApp to send ticket confirmations
+
+---
+
+## Managing Gatekeepers
+
+Gatekeepers are staff members who scan tickets and manage event entry. As an organiser, you can create and manage gatekeepers for your events.
+
+### Accessing Gatekeeper Management
+
+1. **Navigate to Gatekeepers**: Go to `/organiser/gatekeepers`
+2. **Select Event**: Choose the event you want to manage gatekeepers for
+3. **View Existing**: See all gatekeepers assigned to the selected event
+
+### Creating New Gatekeepers
+
+#### 1. **Select Event**
+- **Choose Event**: Select the event from the dropdown list
+- **Event Assignment**: Gatekeepers are assigned to specific events
+- **Access Control**: Each gatekeeper can only access their assigned event
+
+#### 2. **Create Gatekeeper**
+- **Click "Create Gatekeeper"**: Opens the creation form
+- **Username**: Enter a unique username for the gatekeeper
+- **Password**: Set a secure password
+- **Event Assignment**: Automatically assigned to the selected event
+
+#### 3. **Gatekeeper Credentials**
+- **Login Details**: Provide these credentials to your gatekeeper staff
+- **Event Access**: They can only access the assigned event
+- **Security**: Each gatekeeper has their own login credentials
+
+### Managing Existing Gatekeepers
+
+#### **View Gatekeeper List**
+- **Username**: Gatekeeper's login username
+- **Event**: Assigned event name
+- **Status**: Active/Inactive status
+- **Created Date**: When the gatekeeper was created
+
+#### **Update Status**
+- **Activate/Deactivate**: Toggle gatekeeper access
+- **Immediate Effect**: Changes take effect immediately
+- **Security**: Deactivated gatekeepers cannot log in
+
+### Gatekeeper Management Best Practices
+
+1. **Unique Usernames**: Use descriptive usernames (e.g., "gatekeeper-main-entrance")
+2. **Secure Passwords**: Use strong passwords for security
+3. **Event-Specific**: Assign gatekeepers to specific events only
+4. **Regular Updates**: Review and update gatekeeper access regularly
+5. **Training**: Ensure gatekeepers know how to use the scanning system
+
+---
+
+## Gatekeeper Operations
+
+Gatekeepers use the system to scan tickets and manage event entry. This section covers the gatekeeper workflow.
+
+### Gatekeeper Login
+
+1. **Access Login**: Go to `/gatekeeper/login`
+2. **Enter Credentials**: Use username and password provided by organiser
+3. **Event Assignment**: Automatically redirected to assigned event dashboard
+
+### Gatekeeper Dashboard
+
+#### **Event Information**
+- **Event Name**: Current event details
+- **Venue**: Auditorium information
+- **Date & Time**: Event schedule
+- **Quick Actions**: Access to scanning and booking views
+
+#### **Available Actions**
+- **Scan Tickets**: QR code scanning for entry
+- **View Bookings**: Complete booking list for the event
+- **View Scanned IDs**: Track entry status and scan history
+
+### Scanning Tickets
+
+#### 1. **Access Scanner**
+- **Click "Scan Tickets"**: Opens QR code scanner
+- **Camera Access**: Allow camera permissions when prompted
+- **Event Context**: Scanner automatically knows the current event
+
+#### 2. **QR Code Scanning**
+- **Multiple Formats**: Supports various QR code formats:
+  - Direct booking ID (e.g., "BK123456")
+  - Ticket URLs (e.g., "/ticket/BK123456")
+  - JSON booking data
+- **Automatic Processing**: System extracts booking ID automatically
+
+#### 3. **Entry Processing**
+- **Booking Validation**: Verifies booking exists for the event
+- **Seat Information**: Shows customer name, seats, and booking details
+- **Entry Count**: Tracks how many people have entered
+- **Status Display**: Shows entry status (Not Entered, Partially Entered, Fully Entered)
+
+#### 4. **Entry Recording**
+- **Record Entry**: Click to record each person's entry
+- **Multiple Entries**: Handle group bookings with multiple people
+- **Real-time Updates**: Entry status updates immediately
+
+### Viewing Bookings
+
+#### **Booking List**
+- **Complete List**: All bookings for the current event
+- **Search Function**: Search by booking ID, name, or phone
+- **Real-time Data**: Automatically refreshes when page becomes visible
+- **Booking Details**: Customer information, seats, payment status
+
+#### **Booking Information**
+- **Booking ID**: Unique identifier
+- **Customer Name**: Ticket holder's name
+- **Phone Number**: Contact information
+- **Seats**: Assigned seat numbers
+- **Payment Status**: Paid/Pending status
+- **Total Amount**: Booking value
+
+### Viewing Scanned IDs
+
+#### **Scan History**
+- **Entry Tracking**: Complete history of all scans
+- **Booking Status**: Shows entry status for each booking
+- **Timeline**: Chronological order of all scan events
+- **Export Options**: Download scan data as Excel file
+
+#### **Entry Status Types**
+- **Not Entered**: No scans recorded yet
+- **Partially Entered**: Some people from the booking have entered
+- **Fully Entered**: All people from the booking have entered
+
+### Gatekeeper Best Practices
+
+1. **Verify Bookings**: Always confirm booking details before allowing entry
+2. **Handle Groups**: Count people carefully for group bookings
+3. **Record Accurately**: Ensure each entry is properly recorded
+4. **Check Status**: Verify entry status before allowing re-entry
+5. **Report Issues**: Contact organiser for any booking problems
+
+---
+
+## Owner Dashboard
+
+The Owner Dashboard provides system-wide oversight and management capabilities.
+
+### Accessing Owner Dashboard
+
+1. **Owner Login**: Go to `/owner/login`
+2. **Enter Credentials**: Use owner-level credentials
+3. **Dashboard Access**: Redirected to owner dashboard
+
+### Owner Features
+
+#### **System Overview**
+- **Summary Statistics**: System-wide booking and revenue data
+- **Organiser Management**: Manage organiser accounts and permissions
+- **Audit Logs**: Track system activities and changes
+- **Quick Actions**: Access to system management functions
+
+#### **Management Capabilities**
+- **Organiser Accounts**: Create, activate, and manage organiser accounts
+- **System Settings**: Configure system-wide settings
+- **Data Export**: Export system data for analysis
+- **User Management**: Manage all user accounts and permissions
+
+### Owner Best Practices
+
+1. **Regular Monitoring**: Check system statistics regularly
+2. **Account Management**: Review organiser accounts periodically
+3. **Security**: Maintain secure owner credentials
+4. **Backup**: Ensure regular data backups
+5. **Support**: Provide support to organisers when needed
 
 ---
 
@@ -280,6 +455,9 @@ The booking system allows you to sell tickets and manage customer reservations.
 - **Create Event**: `/organiser/create-event`
 - **Make Booking**: `/organiser/make-booking`
 - **Events List**: `/organiser/events`
+- **Gatekeeper Management**: `/organiser/gatekeepers`
+- **Gatekeeper Login**: `/gatekeeper/login`
+- **Owner Login**: `/owner/login`
 
 ### Default Credentials
 - **Email**: `organiser@example.com`

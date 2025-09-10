@@ -1,10 +1,12 @@
 'use client';
+export const dynamic = 'force-dynamic';
+import { Suspense } from 'react';
 
 import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import QRScanner from '../../../components/QRScanner';
 
-export default function GateKeeperScan() {
+function GateKeeperScanContent() {
   const [scanResult, setScanResult] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -510,5 +512,13 @@ export default function GateKeeperScan() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function GateKeeperScan() {
+  return (
+    <Suspense>
+      <GateKeeperScanContent />
+    </Suspense>
   );
 }

@@ -1,11 +1,13 @@
 
 "use client";
+export const dynamic = 'force-dynamic';
+import { Suspense } from 'react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import SeatMap from '@/components/SeatMap';
 import WhatsAppShareButton from '@/components/WhatsAppShareButton';
 
-export default function MakeBooking() {
+function MakeBookingContent() {
   const [events, setEvents] = useState<any[]>([]);
   const [eventId, setEventId] = useState('');
   const [eventName, setEventName] = useState('');
@@ -75,74 +77,74 @@ export default function MakeBooking() {
     } catch {}
   }, [searchParams]);
 
-  useEffect(() => {
-    async function loadEventData() {
-      if (!eventId) {
-        setAuditorium([]);
-        setAuditoriumMeta(null);
-        setGroups([]);
-        setBooked([]);
-        return;
-      }
-
-      try {
-        const token = localStorage.getItem('orgToken');
-        if (!token) return;
-
-        console.log('Loading event data for eventId:', eventId);
-
-        // Load auditorium data
-        const audResponse = await fetch(`/api/events/${eventId}/auditorium`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        
-        if (audResponse.ok) {
-          const audData = await audResponse.json();
-          console.log('Auditorium data:', audData);
-          setAuditorium(audData.rows || []);
-          setAuditoriumMeta({
-            layoutType: audData.layoutType,
-            curved: audData.curved
-          });
-          // Load layout settings from auditorium data
-          setHeaderAlignments(audData.headerAlignments || []);
-          setRightOffset(audData.rightOffset || 0);
-        } else {
-          console.error('Failed to load auditorium:', audResponse.status, audResponse.statusText);
-        }
-
-        // Load groups data
-        const groupsResponse = await fetch(`/api/events/${eventId}/groups`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        
-        if (groupsResponse.ok) {
-          const groupsData = await groupsResponse.json();
-          console.log('Groups data:', groupsData);
-          setGroups(Array.isArray(groupsData) ? groupsData : []);
-        } else {
-          console.error('Failed to load groups:', groupsResponse.status, groupsResponse.statusText);
-        }
-
-        // Load bookings data
-        const bookingsResponse = await fetch(`/api/events/${eventId}/bookings`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        
-        if (bookingsResponse.ok) {
-          const bookingsData = await bookingsResponse.json();
-          console.log('Bookings data:', bookingsData);
-          setAllBookings(Array.isArray(bookingsData) ? bookingsData : []);
-          const bookedSeats = bookingsData.flatMap((booking: any) => booking.seats || []);
-          console.log('Booked seats loaded:', bookedSeats);
-          setBooked(bookedSeats);
-        } else {
-          console.error('Failed to load bookings:', bookingsResponse.status, bookingsResponse.statusText);
-        }
-      } catch (error) {
-        console.error('Error loading event data:', error);
-      }
+  // Function to load event data (bookings, auditorium, groups)
+  const loadEventData = async () => {
+    if (!eventId) {
+      setAuditorium([]);
+      setAuditoriumMeta(null);
+      setGroups([]);
+      setBooked([]);
+      return;
     }
+
+    try {
+      const token = localStorage.getItem('orgToken');
+      if (!token) return;
+
+      console.log('Loading event data for eventId:', eventId);
+
+      // Load auditorium data
+      const audResponse = await fetch(`/api/events/${eventId}/auditorium`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      
+      if (audResponse.ok) {
+        const audData = await audResponse.json();
+        console.log('Auditorium data:', audData);
+        setAuditorium(audData.rows || []);
+        setAuditoriumMeta({
+          layoutType: audData.layoutType,
+          curved: audData.curved
+        });
+        // Load layout settings from auditorium data
+        setHeaderAlignments(audData.headerAlignments || []);
+        setRightOffset(audData.rightOffset || 0);
+      } else {
+        console.error('Failed to load auditorium:', audResponse.status, audResponse.statusText);
+      }
+
+      // Load groups data
+      const groupsResponse = await fetch(`/api/events/${eventId}/groups`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      
+      if (groupsResponse.ok) {
+        const groupsData = await groupsResponse.json();
+        console.log('Groups data:', groupsData);
+        setGroups(Array.isArray(groupsData) ? groupsData : []);
+      } else {
+        console.error('Failed to load groups:', groupsResponse.status, groupsResponse.statusText);
+      }
+
+      // Load bookings data
+      const bookingsResponse = await fetch(`/api/events/${eventId}/bookings`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      
+      if (bookingsResponse.ok) {
+        const bookingsData = await bookingsResponse.json();
+        setAllBookings(Array.isArray(bookingsData) ? bookingsData : []);
+        const bookedSeats = bookingsData.flatMap((booking: any) => booking.seats || []);
+        setBooked(bookedSeats);
+      } else {
+        console.error('Failed to load bookings:', bookingsResponse.status, bookingsResponse.statusText);
+      }
+    } catch (error) {
+      console.error('Error loading event data:', error);
+    }
+  };
+
+  useEffect(() => {
     loadEventData();
   }, [eventId]);
 
@@ -241,9 +243,13 @@ export default function MakeBooking() {
   // Map each seat id (e.g., "A1") to its booking for quick lookup
   const seatIdToBooking = useMemo(() => {
     const map = new Map<string, any>();
-    (Array.isArray(allBookings) ? allBookings : []).forEach((b: any) => {
-      (Array.isArray(b?.seats) ? b.seats : []).forEach((s: string) => {
-        if (s) map.set(s, b);
+    const bookings = Array.isArray(allBookings) ? allBookings : [];
+    bookings.forEach((b: any) => {
+      const seats = Array.isArray(b?.seats) ? b.seats : [];
+      seats.forEach((s: string) => {
+        if (s) {
+          map.set(s, b);
+        }
       });
     });
     return map;
@@ -752,7 +758,7 @@ export default function MakeBooking() {
         setPaid('');
         setPaidError('');
         setSelected([]);
-        // Refresh booked seats so UI reflects new state immediately
+        // Refresh all booking data so UI reflects new state immediately
         try {
           if (eventId) {
             const token2 = localStorage.getItem('orgToken');
@@ -762,13 +768,15 @@ export default function MakeBooking() {
               });
               if (bookingsResponse.ok) {
                 const bookingsData = await bookingsResponse.json();
+                setAllBookings(Array.isArray(bookingsData) ? bookingsData : []);
                 const bookedSeats = bookingsData.flatMap((b: any) => b.seats || []);
-                console.log('Booked seats after refresh:', bookedSeats);
                 setBooked(bookedSeats);
               }
             }
           }
-        } catch {}
+        } catch (error) {
+          console.error('Error refreshing booking data:', error);
+        }
       } else {
         const errorData = await response.json();
         console.error('Booking API Error:', {
@@ -916,8 +924,8 @@ export default function MakeBooking() {
             </div>
             <div className="flex gap-2">
               <button className="px-3 py-2 rounded-lg border text-slate-700 hover:bg-slate-50" onClick={()=>setShowStats(true)}>View Category Stats</button>
-              <button className="px-3 py-2 rounded-lg border text-slate-700 hover:bg-slate-50" onClick={()=>setShowBookings(true)}>View All Bookings</button>
-              <button className="px-3 py-2 rounded-lg border text-slate-700 hover:bg-slate-50" onClick={()=>setShowSeatsByRow(true)}>View Seats by Row</button>
+              <button className="px-3 py-2 rounded-lg border text-slate-700 hover:bg-slate-50" onClick={()=>{loadEventData(); setShowBookings(true);}}>View All Bookings</button>
+              <button className="px-3 py-2 rounded-lg border text-slate-700 hover:bg-slate-50" onClick={()=>{loadEventData(); setShowSeatsByRow(true);}}>View Seats by Row</button>
             </div>
           </div>
           
@@ -1378,5 +1386,13 @@ export default function MakeBooking() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function MakeBooking() {
+  return (
+    <Suspense>
+      <MakeBookingContent />
+    </Suspense>
   );
 }
