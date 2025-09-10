@@ -26,29 +26,45 @@ export default function WhatsAppShareButton({ booking, phoneNumber }: WhatsAppSh
     setIsGenerating(true);
     
     try {
-      // Get the QR code image
       const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || window.location.origin;
-      const qrImageUrl = `${baseUrl}/api/bookings/${booking.bookingId}/qr`;
       
-      // Fetch the QR code image
-      const response = await fetch(qrImageUrl);
-      const qrBlob = await response.blob();
-      
-      // Create a download link for the QR code
-      const qrUrl = URL.createObjectURL(qrBlob);
+      // Get seat categories - try to fetch auditorium data
+      let seatCategoryText = 'Standard';
+      try {
+        const auditoriumResponse = await fetch(`${baseUrl}/api/events/${booking.eventId}/auditorium`);
+        if (auditoriumResponse.ok) {
+          const auditoriumData = await auditoriumResponse.json();
+          if (auditoriumData?.rows) {
+            // Group seats by category
+            const categoryGroups: { [key: string]: string[] } = {};
+            booking.seats.forEach((seat: string) => {
+              const seatRow = seat.charAt(0);
+              const rowData = auditoriumData.rows.find((row: any) => row.label === seatRow);
+              const category = rowData?.category || 'Standard';
+              if (!categoryGroups[category]) {
+                categoryGroups[category] = [];
+              }
+              categoryGroups[category].push(seat);
+            });
+            seatCategoryText = Object.entries(categoryGroups)
+              .map(([category, seatList]) => `${category} (${seatList.join(', ')})`)
+              .join(', ');
+          }
+        }
+      } catch (error) {
+        console.log('Could not fetch auditorium data for seat categories');
+      }
       
       // Create the message
       const ticketUrl = `${baseUrl}/ticket/${booking.bookingId}`;
-      const message = `🎫 *Your Ticket Details*\n\n` +
-        `📋 *Booking ID:* ${booking.bookingId}\n` +
-        `👤 *Name:* ${booking.name}\n` +
-        `📞 *Phone:* ${booking.phone || 'N/A'}\n` +
-        `🎫 *Seats:* ${booking.seats.join(', ')}\n` +
-        `💰 *Total:* ₹${booking.total}\n` +
-        `✅ *Paid:* ₹${booking.paid}\n` +
-        `⏳ *Remaining:* ₹${booking.remaining}\n\n` +
-        `🔗 *View your ticket:* ${ticketUrl}\n\n` +
-        `📱 *QR Code for entry:*\n` +
+      const message = `🎫 Thank you for booking the ticket through tititai (Stage, Screen & Beyond). Your Ticket Details\n\n` +
+        `📋 Booking ID: ${booking.bookingId}\n` +
+        `👤 Name: ${booking.name}\n` +
+        `📞 Phone: ${booking.phone || '****'}\n` +
+        `🎫 Seats: ${booking.seats.join(', ')}\n` +
+        `🎫 Seat category: ${seatCategoryText}\n\n` +
+        `🔗 View your ticket: ${ticketUrl}\n\n` +
+        `📱 QR Code for entry:\n` +
         `Please download and attach the QR code image from the ticket page.`;
 
       // Create WhatsApp URL
@@ -56,44 +72,8 @@ export default function WhatsAppShareButton({ booking, phoneNumber }: WhatsAppSh
         `https://wa.me/${phoneNumber.replace(/[^0-9+]/g, '')}?text=${encodeURIComponent(message)}` : 
         `https://wa.me/?text=${encodeURIComponent(message)}`;
 
-      // Try to use Web Share API if available (for mobile devices)
-      if (navigator.share && navigator.canShare) {
-        try {
-          const shareData = {
-            title: `Ticket ${booking.bookingId}`,
-            text: message,
-            url: ticketUrl,
-            files: [new File([qrBlob], `ticket-${booking.bookingId}-qr.png`, { type: 'image/png' })]
-          };
-          
-          if (navigator.canShare(shareData)) {
-            await navigator.share(shareData);
-            return;
-          }
-        } catch (shareError) {
-          console.log('Web Share API failed, falling back to WhatsApp URL');
-        }
-      }
-
-      // Fallback: Open WhatsApp and provide instructions
+      // Open WhatsApp directly with the message
       window.open(whatsappUrl, '_blank');
-
-      // Show enhanced instructions
-      setTimeout(() => {
-        const instructions = `📱 WhatsApp opened! To include the QR code:\n\n` +
-          `**Option 1 - Download QR Code:**\n` +
-          `1. Right-click on the QR code image above\n` +
-          `2. Select "Save image as..." or "Download image"\n` +
-          `3. In WhatsApp, click the attachment button (📎)\n` +
-          `4. Select "Photo & Video Library" and choose the saved QR code\n\n` +
-          `**Option 2 - Screenshot:**\n` +
-          `1. Take a screenshot of the QR code above\n` +
-          `2. In WhatsApp, attach the screenshot\n\n` +
-          `**Option 3 - Share Link:**\n` +
-          `The ticket link includes the QR code: ${ticketUrl}`;
-        
-        alert(instructions);
-      }, 1000);
 
     } catch (error) {
       console.error('Error sharing ticket:', error);

@@ -38,6 +38,32 @@ export async function getAuditoriums() {
   }
 }
 
+export async function getAuditoriumById(auditoriumId: string) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection('Auditorium');
+    
+    let doc = null as any;
+    // Try ObjectId lookup
+    try {
+      doc = await collection.findOne({ _id: new ObjectId(auditoriumId) });
+    } catch {}
+    // Try string _id lookup
+    if (!doc) {
+      doc = await collection.findOne({ _id: auditoriumId as any });
+    }
+    // Try plain id field (in case data was migrated differently)
+    if (!doc) {
+      doc = await collection.findOne({ id: auditoriumId as any });
+    }
+    return doc;
+  } catch (error) {
+    console.error('MongoDB Error:', error);
+    throw error;
+  }
+}
+
 export async function createBooking(bookingData: any) {
   try {
     await client.connect();

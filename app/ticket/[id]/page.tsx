@@ -132,7 +132,14 @@ export default async function Ticket({ params }: any) {
             <p className="text-xs uppercase tracking-wider text-white/70">Booking ID</p>
             <h3 className="text-2xl font-semibold">#{booking.bookingId}</h3>
           </div>
-          {/* Status badge removed as requested */}
+          {/* App Icon Logo */}
+          <div className="flex items-center">
+            <img 
+              src="/app-icon.png" 
+              alt="App Logo" 
+              className="h-12 w-17 object-contain"
+            />
+          </div>
         </div>
 
         {/* Body */}

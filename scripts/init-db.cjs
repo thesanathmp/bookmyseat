@@ -44,28 +44,35 @@ async function createDefaultOrganiser() {
     await createClient.connect();
     const db = createClient.db();
     const collection = db.collection('User'); // Use 'User' collection, not 'Organiser'
-    
-    // Check if default organiser already exists
-    const existing = await collection.findOne({ email: 'organiser@example.com' });
-    if (existing) {
-      return existing;
+    // Organisers to ensure exist
+    const organisers = [
+      { name: 'Sampath Kannanth', email: 'sampath@tititai.com' },
+      { name: 'Karthik Udupa', email: 'karthik@tititai.com' },
+      { name: 'Sunil Kannanth', email: 'sunil@titittai.com' }
+    ];
+
+    const hashedPassword = await bcrypt.hash('password@123', 10);
+
+    const createdOrExisting = [];
+    for (const org of organisers) {
+      const existing = await collection.findOne({ email: org.email });
+      if (existing) {
+        createdOrExisting.push(existing);
+        continue;
+      }
+      const doc = {
+        name: org.name,
+        email: org.email,
+        password: hashedPassword,
+        role: 'ORGANISER',
+        status: 'ACTIVE',
+        orgId: null,
+        createdAt: new Date()
+      };
+      const res = await collection.insertOne(doc);
+      createdOrExisting.push({ ...doc, _id: res.insertedId });
     }
-    
-    // Create default organiser
-    const hashedPassword = await bcrypt.hash('admin123', 10);
-    
-    const defaultOrganiser = {
-      name: 'Default Organiser',
-      email: 'organiser@example.com',
-      password: hashedPassword,
-      role: 'ORGANISER',
-      status: 'ACTIVE', // Use 'status' instead of 'isActive'
-      orgId: null,
-      createdAt: new Date()
-    };
-    
-    const result = await collection.insertOne(defaultOrganiser);
-    return { ...defaultOrganiser, _id: result.insertedId };
+    return createdOrExisting;
   } catch (error) {
     console.error('Error creating default organiser:', error);
     throw error;

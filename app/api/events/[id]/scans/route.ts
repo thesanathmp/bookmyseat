@@ -25,7 +25,10 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     await client.connect();
     const db = client.db('bookmyseat');
 
-    // Aggregate IN scans by bookingId for this event
+    // Raw IN scans for this event (each scan event)
+    const rawScans = await db.collection('Scan').find({ eventId, type: 'IN' }).sort({ createdAt: 1 }).toArray();
+
+    // Aggregate per booking summary from raw scans
     const scans = await db.collection('Scan').aggregate([
       { $match: { eventId, type: 'IN' } },
       { $sort: { createdAt: 1 } },
@@ -57,7 +60,33 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
       };
     });
 
-    return NextResponse.json({ ok: true, scans: rows });
+    // Build detailed timeline of scans with running counts per booking
+    const totalByBooking: Record<string, number> = {};
+    bookings.forEach((b: any) => { totalByBooking[b.bookingId] = Array.isArray(b.seats) ? b.seats.length : 0; });
+    const enteredSoFarByBooking: Record<string, number> = {};
+    const events = rawScans.map((scan: any) => {
+      const bid = scan.bookingId as string;
+      const booking = byId[bid] || ({} as any);
+      const total = totalByBooking[bid] ?? (Array.isArray(booking.seats) ? booking.seats.length : 0);
+      enteredSoFarByBooking[bid] = (enteredSoFarByBooking[bid] || 0) + 1;
+      const enteredSoFar = enteredSoFarByBooking[bid];
+      const remainingAfter = Math.max(0, total - enteredSoFar);
+      const status = remainingAfter === 0 ? 'FULLY_ENTERED' : 'PARTIALLY_ENTERED';
+      return {
+        bookingId: bid,
+        name: booking.name || '',
+        phone: booking.phone || '',
+        seats: booking.seats || [],
+        totalSeats: total,
+        enteredSoFar,
+        remainingAfter,
+        status,
+        scannedAt: scan.createdAt || null,
+        scanId: scan._id?.toString?.() || undefined,
+      };
+    });
+
+    return NextResponse.json({ ok: true, scans: rows, events });
   } catch (err: any) {
     console.error('scans fetch error', err);
     return NextResponse.json({ error: 'Failed to fetch scans' }, { status: 500 });

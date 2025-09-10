@@ -19,14 +19,16 @@ model User {
 }
 
 model Auditorium {
-  id         String   @id @default(auto()) @map("_id") @db.ObjectId
-  name       String
-  orgId      String?
-  layoutType String   // "simple" | "sectioned"
-  curved     Boolean  @default(false)
-  rows       Json     // Array of SeatRow objects: [{id, label, totalSeats, category?, price?, disabledSeats?, sections?}]
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id               String   @id @default(auto()) @map("_id") @db.ObjectId
+  name             String
+  orgId            String?
+  layoutType       String   // "simple" | "sectioned"
+  curved           Boolean  @default(false)
+  rows             Json     // Array of SeatRow objects: [{id, label, totalSeats, category?, price?, disabledSeats?, sections?}]
+  headerAlignments Json?    // Array of alignment strings: ["left", "center", "right"]
+  rightOffset      Int?     @default(0) // Manual offset for right column positioning
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 }
 
 model Event {

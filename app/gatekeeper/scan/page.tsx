@@ -416,22 +416,33 @@ export default function GateKeeperScan() {
             <div className="bg-white shadow-lg rounded-lg p-6 mb-6">
               <div className="space-y-4">
                 {/* Entry Status Info */}
-                <div className="text-center">
-                  <p className="text-sm text-gray-600 mb-2">Entry Status</p>
-                  <p className="text-lg font-semibold text-red-600">
+                {entryStatus && (
+                  <div className="text-center">
+                    <p className="text-sm text-gray-600 mb-2">Entry Status</p>
                     {(() => {
-                      const total = entryStatus?.totalSeats ?? 0;
-                      if (total <= 1) {
-                        return entryStatus.status === 'FULLY_ENTERED'
-                          ? 'Checked-in'
-                          : `${entryStatus.remainingCount} remaining`;
+                      const total = Number(entryStatus?.totalSeats || 0);
+                      const entered = Number(entryStatus?.enteredCount || 0);
+                      const remaining = Number(entryStatus?.remainingCount || Math.max(total - entered, 0));
+                      const status = String(entryStatus?.status || '').toUpperCase();
+                      let message = '';
+                      let colorClass = 'text-gray-800';
+                      if (status === 'ENTRY_CLOSED' || status === 'CLOSED') {
+                        message = '🚫 Entry Closed';
+                        colorClass = 'text-red-600';
+                      } else if (status === 'FULLY_ENTERED' || (total > 0 && remaining === 0)) {
+                        message = '❌ Entry Denied – All Seats Already Entered';
+                        colorClass = 'text-red-600';
+                      } else if (remaining === total) {
+                        message = `✅ Entry Allowed – ${total} ${total === 1 ? 'Seat' : 'Seats'}`;
+                        colorClass = 'text-green-600';
+                      } else {
+                        message = `⚠ Entry Allowed – Remaining Seats: ${remaining}/${total}`;
+                        colorClass = 'text-amber-600';
                       }
-                      return entryStatus.status === 'FULLY_ENTERED'
-                        ? `Fully checked-in (${entryStatus.totalSeats} of ${entryStatus.totalSeats})`
-                        : `Partially checked-in (${entryStatus.enteredCount} of ${entryStatus.totalSeats}) — ${entryStatus.remainingCount} remaining`;
+                      return <p className={`text-lg font-semibold ${colorClass}`}>{message}</p>;
                     })()}
-                  </p>
-                </div>
+                  </div>
+                )}
 
                 {/* Action Buttons */}
                 <div className="space-y-3">
@@ -444,14 +455,14 @@ export default function GateKeeperScan() {
                     Scan Next
                   </button>
 
-                  {/* Check-in All Button (hidden when fully entered) */}
+                  {/* Admit All Seats Button (hidden when fully entered) */}
                   {entryStatus.status !== 'FULLY_ENTERED' && (
                     <button
                       onClick={() => handleEntryAction('entered')}
                       disabled={loading || (entryStatus?.remainingCount ?? 0) === 0}
                       className="w-full bg-green-600 hover:bg-green-700 disabled:bg-gray-400 text-white px-6 py-4 rounded-lg text-lg font-medium transition-colors"
                     >
-                      {loading ? 'Processing...' : '✓ Check-in'}
+                      {loading ? 'Processing...' : 'Admit All Seats'}
                     </button>
                   )}
 
@@ -459,7 +470,7 @@ export default function GateKeeperScan() {
                   {entryStatus.status !== 'FULLY_ENTERED' && (entryStatus?.remainingCount ?? 0) > 1 && (
                     <div className="space-y-3">
                       <div className="flex items-center space-x-3">
-                        <label className="text-sm font-medium text-gray-700">Number to check-in now:</label>
+                        <label className="text-sm font-medium text-gray-700">Seats to Admit:</label>
                         <select
                           value={selectedCount}
                           onChange={(e) => setSelectedCount(parseInt(e.target.value))}
@@ -475,7 +486,7 @@ export default function GateKeeperScan() {
                         disabled={loading}
                         className="w-full bg-yellow-600 hover:bg-yellow-700 disabled:bg-gray-400 text-white px-6 py-4 rounded-lg text-lg font-medium transition-colors"
                       >
-                        {loading ? 'Processing...' : `⏳ Check-in Selected (${selectedCount})`}
+                        {loading ? 'Processing...' : 'Admit Selected Seats'}
                       </button>
                     </div>
                   )}

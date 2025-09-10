@@ -17,7 +17,7 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { name, rows, layoutType, curved, priceCategories } = body;
+    const { name, rows, layoutType, curved, priceCategories, headerAlignments, rightOffset } = body;
 
     if (!name || !rows || !Array.isArray(rows)) {
       return NextResponse.json({ 
@@ -38,7 +38,9 @@ export async function POST(req: Request) {
       layoutType: layoutType || 'sectioned',
       curved: layoutType === 'sectioned' ? true : !!curved,
       rows,
-      priceCategories: (priceCategories || []).map((cat: any) => ({ name: cat.name, price: cat.price }))
+      priceCategories: (priceCategories || []).map((cat: any) => ({ name: cat.name, price: cat.price })),
+      headerAlignments: headerAlignments || [],
+      rightOffset: rightOffset || 0
     };
 
     const result = await mongoCreateAuditorium(auditoriumData);
@@ -50,7 +52,9 @@ export async function POST(req: Request) {
       layoutType: auditoriumData.layoutType,
       curved: auditoriumData.curved,
       rows: auditoriumData.rows,
-      priceCategories: auditoriumData.priceCategories
+      priceCategories: auditoriumData.priceCategories,
+      headerAlignments: auditoriumData.headerAlignments,
+      rightOffset: auditoriumData.rightOffset
     });
   } catch (error: any) {
     return NextResponse.json({ error: 'Failed to create auditorium', details: error?.message }, { status: 500 });

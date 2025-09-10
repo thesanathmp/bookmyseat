@@ -13,7 +13,7 @@ export async function POST(req: Request) {
 
     const body = await req.json();
     
-    const { name, rows, layoutType, curved, priceCategories } = body;
+    const { name, rows, layoutType, curved, priceCategories, headerAlignments, rightOffset } = body;
 
     // Validate required fields
     if (!name || !rows || !Array.isArray(rows)) {
@@ -36,7 +36,9 @@ export async function POST(req: Request) {
       priceCategories: priceCategories?.map((cat: any) => ({
         name: cat.name,
         price: cat.price
-      })) || []
+      })) || [],
+      headerAlignments: headerAlignments || [],
+      rightOffset: rightOffset || 0
     };
 
     // Create auditorium using direct MongoDB operations
@@ -48,7 +50,9 @@ export async function POST(req: Request) {
       layoutType: auditoriumData.layoutType,
       curved: auditoriumData.curved,
       rows: auditoriumData.rows,
-      priceCategories: auditoriumData.priceCategories
+      priceCategories: auditoriumData.priceCategories,
+      headerAlignments: auditoriumData.headerAlignments,
+      rightOffset: auditoriumData.rightOffset
     });
     
   } catch (error: any) {

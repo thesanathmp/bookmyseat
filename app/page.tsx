@@ -8,7 +8,7 @@ export default function Home() {
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className=" flex flex-col justify-center items-center mb-12">
           <img src="/logo.png" alt="tititai" width="170" height="70" />
-          <p className="text-xl text-gray-600">Event Management & Ticket Booking System</p>
+          <p className="text-lg md:text-2xl sm:text-sm text-gray-600">Event Management & Ticket Booking System</p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-6">
