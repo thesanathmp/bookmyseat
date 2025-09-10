@@ -1169,13 +1169,18 @@ export default function MakeBooking() {
                   )}
                   <p className="text-sm text-gray-600">Phone: <span className="font-medium text-gray-900">{lastBooking.phone}</span></p>
                   <p className="text-sm text-gray-600">Seats: <span className="font-medium text-gray-900">{lastBooking.seats.join(', ')}</span></p>
-                  <p className="text-sm text-gray-600">Total: <span className="font-medium text-gray-900">₹{lastBooking.total}</span></p>
+                
                 </div>
               </div>
               
               <div className="flex flex-col space-y-3">
                 <div className="w-full">
-                  <WhatsAppShareButton booking={lastBooking} phoneNumber={lastBooking.phone} />
+                  <WhatsAppShareButton 
+                    booking={lastBooking} 
+                    phoneNumber={lastBooking.phone}
+                    auditorium={auditorium}
+                    groups={groups}
+                  />
                 </div>
                 
                 <button

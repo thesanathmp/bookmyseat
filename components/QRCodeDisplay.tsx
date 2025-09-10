@@ -39,7 +39,7 @@ export default function QRCodeDisplay({ bookingId, booking }: QRCodeDisplayProps
         />
       </div>
       <p className="text-xs text-gray-500 text-center mb-2">
-        {isDownloading ? 'Downloading...' : 'Right-click on QR code to save • Use for event entry'}
+        {isDownloading ? 'Downloading...' : ''}
       </p>
     </div>
   );

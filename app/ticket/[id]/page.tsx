@@ -190,8 +190,11 @@ export default async function Ticket({ params }: any) {
 
           {/* QR */}
           <QRCodeDisplay bookingId={booking.bookingId} booking={booking} />
-          <WhatsAppShareButton booking={booking} />
         </div>
+      </div>
+      {/* Actions below the card */}
+      <div className="mt-6 flex justify-center">
+        <WhatsAppShareButton booking={booking} />
       </div>
     </div>
   );

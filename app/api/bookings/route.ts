@@ -99,7 +99,14 @@ export async function POST(req: Request) {
 
     // Attempt to send ticket link via WhatsApp and SMS (optional)
     try {
-      const appBase = process.env.APP_BASE_URL || '';
+      // If the incoming request is from localhost, prefer relative URL (client will resolve to localhost)
+      // Otherwise, use APP_BASE_URL if provided; if not, attempt to build absolute from headers
+      const hdrHost = req.headers.get('x-forwarded-host') || req.headers.get('host') || '';
+      const hdrProto = req.headers.get('x-forwarded-proto') || 'http';
+      const isLocalHost = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(hdrHost);
+      const envBase = process.env.APP_BASE_URL || '';
+      const headerBase = hdrHost ? `${hdrProto}://${hdrHost}` : '';
+      const appBase = isLocalHost ? '' : (envBase || headerBase);
       const ticketUrl = appBase ? `${appBase}/ticket/${responseBooking.bookingId}` : `/ticket/${responseBooking.bookingId}`;
       const message = [
         `Booking ${responseBooking.bookingId}`,
