@@ -1,0 +1,40 @@
+services:
+  mongodb:
+    image: mongo:6.0
+    container_name: bookmyseat-mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: adminpassword
+      MONGO_INITDB_DATABASE: bookmyseat
+    volumes:
+      - mongodb_data:/data/db
+    ports:
+      - "27017:27017"
+    networks:
+      - bookmyseat-network
+
+  app:
+    build: .
+    container_name: bookmyseat-app
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=mongodb://admin:adminpassword@mongodb:27017/bookmyseat?authSource=admin
+      - NODE_ENV=production
+      - PORT=3001
+    ports:
+      - "3001:3001"
+    volumes:
+      - app_data:/app/prisma/migrations
+    depends_on:
+      - mongodb
+    networks:
+      - bookmyseat-network
+
+volumes:
+  mongodb_data:
+  app_data:
+
+networks:
+  bookmyseat-network:
+    driver: bridge

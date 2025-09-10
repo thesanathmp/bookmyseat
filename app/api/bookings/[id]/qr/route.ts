@@ -7,6 +7,9 @@ import { createCanvas, loadImage } from 'canvas';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
+// Force dynamic rendering
+export const dynamic = 'force-dynamic';
+
 export async function GET(_req: Request, { params }: { params: { id: string }}) {
   let b = await getBookingByBookingId(params.id);
   if (!b) {

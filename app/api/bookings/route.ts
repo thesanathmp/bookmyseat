@@ -4,6 +4,9 @@ import { NextResponse } from 'next/server';
 import { verifyToken } from '@/lib/auth';
 import { createBooking as mongoCreateBooking, checkExistingBookings, listRecentBookings, getEventById } from '@/lib/mongodb-direct';
 
+// Force dynamic rendering
+export const dynamic = 'force-dynamic';
+
 function makeBookingId(){ return 'BK'+Math.random().toString(36).slice(2,8).toUpperCase(); }
 
 async function sendViaTwilio(params: {
