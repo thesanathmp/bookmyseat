@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 interface Booking {
   bookingId: string;
   name: string;
+  phone?: string;
   seats: string[];
   total: number;
   paid: number;
@@ -17,42 +18,71 @@ interface Booking {
 interface WhatsAppShareButtonProps {
   booking: Booking;
   phoneNumber?: string;
+  auditorium?: any[]; // optional rows data for local category computation
+  groups?: any[]; // optional groups data for local category computation
 }
 
-export default function WhatsAppShareButton({ booking, phoneNumber }: WhatsAppShareButtonProps) {
+export default function WhatsAppShareButton({ booking, phoneNumber, auditorium, groups }: WhatsAppShareButtonProps) {
   const [isGenerating, setIsGenerating] = useState(false);
 
   const shareTicketWithQR = async () => {
     setIsGenerating(true);
     
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || window.location.origin;
+      const isLocal = typeof window !== 'undefined' && (
+        window.location.hostname === 'localhost' ||
+        window.location.hostname === '127.0.0.1' ||
+        window.location.hostname === '::1'
+      );
+      const publicBase = process.env.NEXT_PUBLIC_BASE_URL || '';
+      const baseUrl = isLocal ? window.location.origin : (publicBase || window.location.origin);
       
-      // Get seat categories - try to fetch auditorium data
+      // Compute seat categories locally if data was provided; otherwise try to fetch
       let seatCategoryText = 'Standard';
-      try {
-        const auditoriumResponse = await fetch(`${baseUrl}/api/events/${booking.eventId}/auditorium`);
-        if (auditoriumResponse.ok) {
-          const auditoriumData = await auditoriumResponse.json();
-          if (auditoriumData?.rows) {
-            // Group seats by category
-            const categoryGroups: { [key: string]: string[] } = {};
-            booking.seats.forEach((seat: string) => {
-              const seatRow = seat.charAt(0);
-              const rowData = auditoriumData.rows.find((row: any) => row.label === seatRow);
-              const category = rowData?.category || 'Standard';
-              if (!categoryGroups[category]) {
-                categoryGroups[category] = [];
-              }
-              categoryGroups[category].push(seat);
-            });
-            seatCategoryText = Object.entries(categoryGroups)
-              .map(([category, seatList]) => `${category} (${seatList.join(', ')})`)
-              .join(', ');
+      const computeFrom = (rows: any[]) => {
+        const categoryGroups: { [key: string]: string[] } = {};
+        booking.seats.forEach((seat: string) => {
+          const seatRow = seat.charAt(0);
+          const rowData = Array.isArray(rows) ? rows.find((row: any) => row.label === seatRow) : undefined;
+          const category = rowData?.category || 'Standard';
+          if (!categoryGroups[category]) categoryGroups[category] = [];
+          categoryGroups[category].push(seat);
+        });
+        const txt = Object.entries(categoryGroups)
+          .map(([category, seatList]) => `${category} (${seatList.join(', ')})`)
+          .join(', ');
+        return txt || 'Standard';
+      };
+
+      if (Array.isArray(groups) && groups.length > 0) {
+        // Prefer groups mapping when available
+        const byGroup: { [key: string]: string[] } = {};
+        const seatToCategory = new Map<string, string>();
+        groups.forEach((g: any) => {
+          const cat = g?.category || 'Standard';
+          (Array.isArray(g?.seats) ? g.seats : []).forEach((s: string) => seatToCategory.set(String(s), cat));
+        });
+        booking.seats.forEach((s: string) => {
+          const cat = seatToCategory.get(s) || 'Standard';
+          if (!byGroup[cat]) byGroup[cat] = [];
+          byGroup[cat].push(s);
+        });
+        const txt = Object.entries(byGroup).map(([cat, list]) => `${cat} (${list.join(', ')})`).join(', ');
+        seatCategoryText = txt || 'Standard';
+      } else if (Array.isArray(auditorium) && auditorium.length > 0) {
+        seatCategoryText = computeFrom(auditorium);
+      } else {
+        try {
+          const auditoriumResponse = await fetch(`${baseUrl}/api/events/${booking.eventId}/auditorium`);
+          if (auditoriumResponse.ok) {
+            const auditoriumData = await auditoriumResponse.json();
+            if (auditoriumData?.rows) {
+              seatCategoryText = computeFrom(auditoriumData.rows);
+            }
           }
+        } catch (error) {
+          console.log('Could not fetch auditorium data for seat categories');
         }
-      } catch (error) {
-        console.log('Could not fetch auditorium data for seat categories');
       }
       
       // Create the message
@@ -85,8 +115,14 @@ export default function WhatsAppShareButton({ booking, phoneNumber }: WhatsAppSh
 
   const downloadQRCode = async () => {
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || window.location.origin;
-      const qrImageUrl = `${baseUrl}/api/bookings/${booking.bookingId}/qr`;
+      const isLocal2 = typeof window !== 'undefined' && (
+        window.location.hostname === 'localhost' ||
+        window.location.hostname === '127.0.0.1' ||
+        window.location.hostname === '::1'
+      );
+      const publicBase2 = process.env.NEXT_PUBLIC_BASE_URL || '';
+      const baseUrl2 = isLocal2 ? window.location.origin : (publicBase2 || window.location.origin);
+      const qrImageUrl = `${baseUrl2}/api/bookings/${booking.bookingId}/qr`;
       
       const response = await fetch(qrImageUrl);
       const qrBlob = await response.blob();
@@ -94,8 +130,9 @@ export default function WhatsAppShareButton({ booking, phoneNumber }: WhatsAppSh
       // Check if browser supports download attribute
       const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
       const isMacOS = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
+      const isChromeFlag = typeof (window as any).chrome !== 'undefined';
       
-      if (isSafari || (isMacOS && !window.chrome)) {
+      if (isSafari || (isMacOS && !isChromeFlag)) {
         // Safari/macOS fallback: Open in new tab for manual save
         const url = URL.createObjectURL(qrBlob);
         const newWindow = window.open();

@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node scripts/init-db.cjs && next dev",
+    "dev": "node scripts/init-db.cjs && next dev -p 3001",
     "build": "next build",
-    "start": "node scripts/init-db.cjs && next start",
+    "start": "node scripts/init-db.cjs && next start -p 3001",
     "prisma:generate": "prisma generate",
     "db:studio": "prisma studio",
     "init-db": "node scripts/init-db.cjs"
