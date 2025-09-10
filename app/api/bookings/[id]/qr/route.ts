@@ -64,12 +64,12 @@ export async function GET(_req: Request, { params }: { params: { id: string }}) 
     
     // Convert canvas to buffer
     const buffer = canvas.toBuffer('image/png');
-    return new NextResponse(buffer, { headers: { 'Content-Type': 'image/png' } });
+    return new Response(buffer as any, { headers: { 'Content-Type': 'image/png' } });
     
   } catch (error) {
     console.error('Error generating QR code with logo:', error);
     // Fallback to simple QR code without logo
     const png = await QRCode.toBuffer(JSON.stringify(payload), { width: 512 });
-    return new NextResponse(png, { headers: { 'Content-Type': 'image/png' } });
+    return new Response(png as any, { headers: { 'Content-Type': 'image/png' } });
   }
 }

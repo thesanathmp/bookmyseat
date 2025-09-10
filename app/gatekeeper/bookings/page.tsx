@@ -37,6 +37,18 @@ export default function GateKeeperBookings() {
     }
   }, [eventId, router]);
 
+  // Auto-refresh when page becomes visible (e.g., when user switches back to this tab)
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (!document.hidden && eventId) {
+        fetchBookings();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [eventId]);
+
   const fetchBookings = async () => {
     try {
       const response = await fetch(`/api/events/${eventId}/bookings`, {
@@ -47,7 +59,7 @@ export default function GateKeeperBookings() {
 
       if (response.ok) {
         const data = await response.json();
-        setBookings(data.bookings || []);
+        setBookings(Array.isArray(data) ? data : []);
       } else if (response.status === 401) {
         router.push('/gatekeeper/login');
       }

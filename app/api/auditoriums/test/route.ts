@@ -7,7 +7,7 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     
-    const { name, rows, layoutType, curved, priceCategories } = body;
+    const { name, rows, layoutType, curved } = body;
 
     // Validate required fields
     if (!name || !rows || !Array.isArray(rows)) {
@@ -17,23 +17,14 @@ export async function POST(req: Request) {
       }, { status: 400 });
     }
 
-    // Create auditorium with price categories using Prisma (no auth required for testing)
+    // Create auditorium using Prisma (no auth required for testing)
     const auditorium = await prisma.auditorium.create({
       data: {
         name,
         orgId: null, // No org for test
         layoutType: layoutType || 'sectioned',
         curved: curved || false,
-        rows: rows, // Store as JSON
-        priceCategories: {
-          create: priceCategories?.map((cat: any) => ({
-            name: cat.name,
-            price: cat.price
-          })) || []
-        }
-      },
-      include: {
-        priceCategories: true
+        rows: rows // Store as JSON
       }
     });
     return NextResponse.json({ 
@@ -41,8 +32,7 @@ export async function POST(req: Request) {
       name: auditorium.name,
       layoutType: auditorium.layoutType,
       curved: auditorium.curved,
-      rows: auditorium.rows,
-      priceCategories: auditorium.priceCategories
+      rows: auditorium.rows
     });
     
   } catch (error) {
