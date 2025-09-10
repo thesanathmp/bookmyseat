@@ -31,6 +31,8 @@ export default function MakeBooking() {
   const [pendingSeatId, setPendingSeatId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [showAmount, setShowAmount] = useState(true);
+  const [headerAlignments, setHeaderAlignments] = useState<('left' | 'center' | 'right')[]>([]);
+  const [rightOffset, setRightOffset] = useState(0);
   const searchParams = useSearchParams();
 
   useEffect(() => {
@@ -102,6 +104,9 @@ export default function MakeBooking() {
             layoutType: audData.layoutType,
             curved: audData.curved
           });
+          // Load layout settings from auditorium data
+          setHeaderAlignments(audData.headerAlignments || []);
+          setRightOffset(audData.rightOffset || 0);
         } else {
           console.error('Failed to load auditorium:', audResponse.status, audResponse.statusText);
         }
@@ -423,18 +428,124 @@ export default function MakeBooking() {
         b.createdAt ? formatCreatedDisplay(b.createdAt) : ''
       ])
     ];
-    // Prepend UTF-8 BOM so Excel correctly renders Kannada text
-    // Prefix each cell with an LRM so Excel treats it as text (left-aligned)
+
+    // Create Excel-friendly CSV with proper formatting
     const bom = '\uFEFF';
+    
+    // Calculate column widths based on content
+    const columnWidths = [0, 0, 0, 0, 0, 0, 0, 0]; // 8 columns
+    rows.forEach(row => {
+      row.forEach((cell, index) => {
+        const cellLength = String(cell).length;
+        if (cellLength > columnWidths[index]) {
+          columnWidths[index] = cellLength;
+        }
+      });
+    });
+
+    // Add padding to make columns more uniform and readable
+    const paddedRows = rows.map((row, rowIndex) => {
+      return row.map((cell, colIndex) => {
+        const cellStr = String(cell || '');
+        const targetWidth = Math.max(columnWidths[colIndex], 8); // Minimum 8 characters
+        const padding = ' '.repeat(Math.max(0, targetWidth - cellStr.length));
+        
+        // For header row, add extra padding for better visibility
+        if (rowIndex === 0) {
+          return cellStr + padding + ' '; // Extra space for headers
+        }
+        
+        return cellStr + padding;
+      });
+    });
+
+    // Create CSV with proper formatting
     const wrapAsText = (v: any) => `"\u200E${String(v ?? '').replace(/"/g,'""')}"`;
-    const csv = rows
+    const csv = paddedRows
       .map(r => r.map(wrapAsText).join(','))
       .join('\r\n');
+    
     const blob = new Blob([bom + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = 'bookings.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportBookingsExcel(list: any[]) {
+    const data = Array.isArray(list) ? [...list] : [];
+    const rows = [
+      ['Booking ID','Name','Phone','Seats','Seat Category','Paid','Created At'],
+      ...sortedBookingsByCategory.map((b: any) => [
+        b.bookingId || b.id || '',
+        b.name || '',
+        b.phone || '',
+        (b.seats || []).join(' '),
+        formatSeatCategoriesOnly(b.seats || []),
+        b.paid ?? '',
+        b.createdAt ? formatCreatedDisplay(b.createdAt) : ''
+      ])
+    ];
+
+    // Create HTML table that Excel can open with proper column widths
+    const html = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office" 
+            xmlns:x="urn:schemas-microsoft-com:office:excel" 
+            xmlns="http://www.w3.org/TR/REC-html40">
+      <head>
+        <meta charset="utf-8">
+        <meta name="ExcelCreated" content="1">
+        <style>
+          table { border-collapse: collapse; width: 100%; }
+          th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+          th { background-color: #f2f2f2; font-weight: bold; }
+          .col1 { width: 120px; } /* Booking ID */
+          .col2 { width: 150px; } /* Name */
+          .col3 { width: 120px; } /* Phone */
+          .col4 { width: 200px; } /* Seats */
+          .col5 { width: 150px; } /* Seat Category */
+          .col6 { width: 80px; }  /* Paid */
+          .col7 { width: 120px; } /* Created At */
+        </style>
+      </head>
+      <body>
+        <table>
+          <thead>
+            <tr>
+              <th class="col1">Booking ID</th>
+              <th class="col2">Name</th>
+              <th class="col3">Phone</th>
+              <th class="col4">Seats</th>
+              <th class="col5">Seat Category</th>
+              <th class="col6">Paid</th>
+              <th class="col7">Created At</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.slice(1).map(row => `
+              <tr>
+                <td class="col1">${row[0] || ''}</td>
+                <td class="col2">${row[1] || ''}</td>
+                <td class="col3">${row[2] || ''}</td>
+                <td class="col4">${row[3] || ''}</td>
+                <td class="col5">${row[4] || ''}</td>
+                <td class="col6">${row[5] || ''}</td>
+                <td class="col7">${row[6] || ''}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </body>
+      </html>
+    `;
+
+    const blob = new Blob([html], { type: 'application/vnd.ms-excel' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'bookings.xls';
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -460,17 +571,122 @@ export default function MakeBooking() {
       });
     });
 
-    // Prepend UTF-8 BOM so Excel correctly renders text
+    // Create Excel-friendly CSV with proper formatting
     const bom = '\uFEFF';
+    
+    // Calculate column widths based on content
+    const columnWidths = [0, 0, 0, 0, 0, 0]; // 6 columns
+    rows.forEach(row => {
+      row.forEach((cell, index) => {
+        const cellLength = String(cell).length;
+        if (cellLength > columnWidths[index]) {
+          columnWidths[index] = cellLength;
+        }
+      });
+    });
+
+    // Add padding to make columns more uniform and readable
+    const paddedRows = rows.map((row, rowIndex) => {
+      return row.map((cell, colIndex) => {
+        const cellStr = String(cell || '');
+        const targetWidth = Math.max(columnWidths[colIndex], 8); // Minimum 8 characters
+        const padding = ' '.repeat(Math.max(0, targetWidth - cellStr.length));
+        
+        // For header row, add extra padding for better visibility
+        if (rowIndex === 0) {
+          return cellStr + padding + ' '; // Extra space for headers
+        }
+        
+        return cellStr + padding;
+      });
+    });
+
+    // Create CSV with proper formatting
     const wrapAsText = (v: any) => `"\u200E${String(v ?? '').replace(/"/g,'""')}"`;
-    const csv = rows
+    const csv = paddedRows
       .map(r => r.map(wrapAsText).join(','))
       .join('\r\n');
+    
     const blob = new Blob([bom + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `seats-by-row-${eventName || 'event'}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportSeatsByRowExcel() {
+    const rows = [
+      ['Seat', 'Name', 'Phone', 'Booking ID', 'All Seats In Booking']
+    ];
+
+    auditorium.forEach((row: any) => {
+      Array.from({ length: Number(row.totalSeats || 0) }).forEach((_, idx) => {
+        const seatNo = idx + 1;
+        const seatId = `${row.label}${seatNo}`;
+        const b = seatIdToBooking.get(seatId);
+        rows.push([
+          seatId,
+          b?.name || '',
+          b?.phone || '',
+          b?.bookingId || b?.id || '',
+          Array.isArray(b?.seats) ? b.seats.join(', ') : ''
+        ]);
+      });
+    });
+
+    // Create HTML table that Excel can open with proper column widths
+    const html = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office" 
+            xmlns:x="urn:schemas-microsoft-com:office:excel" 
+            xmlns="http://www.w3.org/TR/REC-html40">
+      <head>
+        <meta charset="utf-8">
+        <meta name="ExcelCreated" content="1">
+        <style>
+          table { border-collapse: collapse; width: 100%; }
+          th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+          th { background-color: #f2f2f2; font-weight: bold; }
+          .col1 { width: 80px; }  /* Seat */
+          .col2 { width: 150px; } /* Name */
+          .col3 { width: 120px; } /* Phone */
+          .col4 { width: 120px; } /* Booking ID */
+          .col5 { width: 200px; } /* All Seats */
+        </style>
+      </head>
+      <body>
+        <table>
+          <thead>
+            <tr>
+              <th class="col1">Seat</th>
+              <th class="col2">Name</th>
+              <th class="col3">Phone</th>
+              <th class="col4">Booking ID</th>
+              <th class="col5">All Seats In Booking</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.slice(1).map(row => `
+              <tr>
+                <td class="col1">${row[0] || ''}</td>
+                <td class="col2">${row[1] || ''}</td>
+                <td class="col3">${row[2] || ''}</td>
+                <td class="col4">${row[3] || ''}</td>
+                <td class="col5">${row[4] || ''}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </body>
+      </html>
+    `;
+
+    const blob = new Blob([html], { type: 'application/vnd.ms-excel' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `seats-by-row-${eventName || 'event'}.xls`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -767,6 +983,8 @@ export default function MakeBooking() {
                     curved={auditoriumMeta?.curved || false}
                     sectioned={auditoriumMeta?.layoutType === 'sectioned'}
                     zoom={zoom}
+                    headerAlignments={headerAlignments}
+                    rightOffset={rightOffset}
                   />
                 </div>
               </div>
@@ -1055,7 +1273,7 @@ export default function MakeBooking() {
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-semibold">Bookings{eventName ? ` for ${eventName}` : ''}</h3>
               <div className="flex gap-2">
-                <button className="px-3 py-1 border rounded" onClick={()=>exportBookingsCsv(allBookings)}>Download CSV</button>
+                <button className="px-3 py-1 border rounded bg-green-600 text-white hover:bg-green-700" onClick={()=>exportBookingsExcel(allBookings)}>Download Excel</button>
                 <button className="px-3 py-1 border rounded" onClick={()=>setShowBookings(false)}>Close</button>
               </div>
             </div>
@@ -1102,7 +1320,7 @@ export default function MakeBooking() {
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-semibold">Seats by Row{eventName ? ` for ${eventName}` : ''}</h3>
               <div className="flex gap-2">
-                <button className="px-3 py-1 border rounded" onClick={()=>exportSeatsByRowCsv()}>Download CSV</button>
+                <button className="px-3 py-1 border rounded bg-green-600 text-white hover:bg-green-700" onClick={()=>exportSeatsByRowExcel()}>Download Excel</button>
                 <button className="px-3 py-1 border rounded" onClick={()=>setShowSeatsByRow(false)}>Close</button>
               </div>
             </div>

@@ -2,6 +2,24 @@
 
 import React, { useState, useRef } from 'react';
 
+// Custom scrollbar styles
+const scrollbarStyles = `
+  .custom-scrollbar::-webkit-scrollbar {
+    height: 8px;
+  }
+  .custom-scrollbar::-webkit-scrollbar-track {
+    background: #f1f5f9;
+    border-radius: 4px;
+  }
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+  }
+  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+  }
+`;
+
 // Simple inline SVG icons (no external dependency)
 function IconPlus({ className = "w-4 h-4" }: { className?: string }) {
   return (
@@ -86,6 +104,9 @@ export default function Page() {
   const [sectionAlignment, setSectionAlignment] = useState<'left' | 'center' | 'right'>('center');
   const [preferredCategories, setPreferredCategories] = useState<string[]>([]);
   const [showPreferenceDropdown, setShowPreferenceDropdown] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [headerAlignments, setHeaderAlignments] = useState<('left' | 'center' | 'right')[]>([]);
+  const [rightOffset, setRightOffset] = useState(70);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   function getColumnsArray(r: SeatRow): number[] {
     if (r.sections?.columns && r.sections.columns.length > 0) return r.sections.columns;
@@ -101,6 +122,7 @@ export default function Page() {
     const SEAT = 28; // px
     const GAP = 8;   // px
     const categoryAllowed = preferredCategories.length === 0 || (r.category ? preferredCategories.includes(r.category) : true);
+    
     columns.forEach((count, blockIdx) => {
       const seats = Array.from({ length: count }).map((_, i) => {
         const no = seatCounter + i;
@@ -112,23 +134,40 @@ export default function Page() {
         );
       });
       seatCounter += count;
+      
       if (blockIdx > 0) {
-        blocks.push(<div key={`sep_${blockIdx}`} className="flex-shrink-0 w-8 md:w-10" />);
+        blocks.push(
+          <div
+            key={`sep_${blockIdx}`}
+            className="flex-shrink-0 w-8 md:w-10 flex items-center justify-center"
+          >
+            <span
+              className="text-xs md:text-sm font-bold text-slate-700 select-none"
+              style={blockIdx === 1 ? { transform: 'translateX(-54px)' } : undefined}
+            >
+              {r.label}
+            </span>
+          </div>
+        );
       }
+      
       const maxCountAtIndex = sectionMaxSeatCounts && sectionMaxSeatCounts[blockIdx] ? sectionMaxSeatCounts[blockIdx] : count;
       const widthPx = maxCountAtIndex * SEAT + Math.max(0, maxCountAtIndex - 1) * GAP;
-      // Per-column alignment (fallback to global sectionAlignment)
-      const colAlign = r.sections?.alignments?.[blockIdx] || sectionAlignment;
-      const alignClass = colAlign === 'left' ? 'justify-start' : colAlign === 'right' ? 'justify-end' : 'justify-center';
+      
+      // Get alignment for this section (default to center)
+      const alignment = r.sections?.alignments?.[blockIdx] || 'center';
+      const alignClass = alignment === 'left' ? 'justify-start' : alignment === 'right' ? 'justify-end' : 'justify-center';
+      
       blocks.push(
         <div key={`blk_${blockIdx}`} className={`flex gap-2 items-center ${alignClass} mr-10 md:mr-14 flex-shrink-0`} style={{ width: `${widthPx}px` }}>
           {seats}
         </div>
       );
     });
+    
     return (
       <div className="w-full">
-        <div className={`flex flex-nowrap items-start ${sectionAlignment === 'left' ? 'justify-start' : sectionAlignment === 'right' ? 'justify-end' : 'justify-center'}`}>
+        <div className="flex flex-nowrap items-start justify-center">
           {blocks}
         </div>
       </div>
@@ -138,6 +177,19 @@ export default function Page() {
   // Helpers
   const nextLabel = () => String.fromCharCode(65 + rows.length);
   const generateId = (label: string) => `row-${label}`;
+  
+  // Header alignment helpers
+  const getHeaderAlignment = (sectionIndex: number): 'left' | 'center' | 'right' => {
+    return headerAlignments[sectionIndex] || 'center';
+  };
+  
+  const setHeaderAlignment = (sectionIndex: number, alignment: 'left' | 'center' | 'right') => {
+    setHeaderAlignments(prev => {
+      const newAlignments = [...prev];
+      newAlignments[sectionIndex] = alignment;
+      return newAlignments;
+    });
+  };
 
   // Actions
   function addRow() {
@@ -291,6 +343,33 @@ export default function Page() {
       } else if (Array.isArray(data) && typeof data[0]?.name === 'string') {
         setAuditoriumName(data[0].name);
       }
+      
+      // Import header alignments and right offset
+      if (Array.isArray(data?.headerAlignments)) {
+        // Filter out null values and convert to proper alignment values
+        const cleanAlignments = data.headerAlignments.map((alignment: any) => {
+          if (alignment === null || alignment === undefined) {
+            return 'center'; // Default to center for null values
+          }
+          return alignment;
+        });
+        setHeaderAlignments(cleanAlignments);
+      } else if (Array.isArray(data) && Array.isArray(data[0]?.headerAlignments)) {
+        const cleanAlignments = data[0].headerAlignments.map((alignment: any) => {
+          if (alignment === null || alignment === undefined) {
+            return 'center'; // Default to center for null values
+          }
+          return alignment;
+        });
+        setHeaderAlignments(cleanAlignments);
+      }
+      
+      if (typeof data?.rightOffset === 'number') {
+        setRightOffset(data.rightOffset);
+      } else if (Array.isArray(data) && typeof data[0]?.rightOffset === 'number') {
+        setRightOffset(data[0].rightOffset);
+      }
+      
       setSelectedRowIndex(null);
       setShowPreview(false);
       alert('Layout imported successfully');
@@ -361,7 +440,9 @@ export default function Page() {
           layoutType: 'sectioned',
           rows: rowsWithPreferences,
           priceCategories: categories,
-          preferredCategories: preferredCategories // Also store preferences for reference
+          preferredCategories: preferredCategories, // Also store preferences for reference
+          headerAlignments: headerAlignments,
+          rightOffset: rightOffset
         }),
       });
 
@@ -574,6 +655,70 @@ export default function Page() {
             )}
           </div>
 
+          {/* Global Header Alignment Controls */}
+          <div className="mb-5 p-4 border rounded-xl bg-slate-50">
+            <div className="flex items-center justify-between mb-3">
+              <span className="font-semibold text-slate-700">Header Alignment</span>
+              <span className="text-xs text-slate-500">Price category position per column</span>
+            </div>
+            <div className="flex flex-wrap gap-3 items-center">
+              {(() => {
+                // Get the maximum number of columns across all rows
+                const maxColumns = Math.max(0, ...rows.map(r => {
+                  const cols = getColumnsArray(r);
+                  return cols.length;
+                }));
+                
+                if (maxColumns === 0) {
+                  return <span className="text-sm text-slate-500">Add sections to rows to configure header alignment</span>;
+                }
+                
+                return Array.from({ length: maxColumns }, (_, idx) => {
+                  // Skip center column (index 1) since we don't show price categories there
+                  if (idx === 1) {
+                    return null;
+                  }
+                  return (
+                    <div key={`header-${idx}`} className="flex items-center gap-2">
+                      <span className="text-sm font-medium text-slate-600">Column {idx + 1}</span>
+                      <select
+                        value={getHeaderAlignment(idx)}
+                        onChange={(e)=>{
+                          setHeaderAlignment(idx, e.target.value as 'left'|'center'|'right');
+                        }}
+                        className="px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-slate-300"
+                      >
+                        <option value="left">Left</option>
+                        <option value="center">Center</option>
+                        <option value="right">Right</option>
+                      </select>
+                    </div>
+                  );
+                }).filter(Boolean);
+              })()}
+            </div>
+          </div>
+
+          {/* Right Offset Control */}
+          <div className="mb-5 p-4 border rounded-xl bg-slate-50">
+            <div className="flex items-center justify-between mb-3">
+              <span className="font-semibold text-slate-700">Right Column Offset</span>
+              <span className="text-xs text-slate-500">Adjust horizontal position of right column headers</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <label className="text-sm text-slate-600">Offset (pixels):</label>
+              <input
+                type="number"
+                value={rightOffset}
+                onChange={(e) => setRightOffset(Number(e.target.value) || 0)}
+                className="w-24 px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300"
+                min="0"
+                max="200"
+              />
+              <span className="text-xs text-slate-500">Higher values move text further right</span>
+            </div>
+          </div>
+
           <div className="space-y-3">
             {rows.length === 0 && (
               <div className="p-4 bg-yellow-50 text-yellow-900 rounded">No rows yet. Click Add Row to start.</div>
@@ -735,8 +880,10 @@ export default function Page() {
       </div>
     </div>
     {showPreview && (
-      <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={()=>setShowPreview(false)}>
-        <div className="bg-white rounded-2xl shadow-2xl w-full h-full max-h-[95vh] overflow-y-auto" onClick={(e)=>e.stopPropagation()}>
+      <>
+        <style dangerouslySetInnerHTML={{ __html: scrollbarStyles }} />
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={()=>setShowPreview(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full h-full max-h-[95vh] overflow-y-auto" onClick={(e)=>e.stopPropagation()}>
           <div className="flex items-center justify-between p-4 border-b">
             <h3 className="text-lg font-semibold">Layout Preview</h3>
             <button className="px-3 py-1 border rounded" onClick={()=>setShowPreview(false)}>Close</button>
@@ -746,8 +893,40 @@ export default function Page() {
               <div className="mx-auto w-40 h-4 rounded-t-lg bg-amber-300 mb-2"></div>
               <div className="text-sm font-semibold text-slate-700 uppercase">Stage</div>
             </div>
-            <div className="overflow-x-auto custom-scrollbar">
-              <div className="space-y-6 w-full pr-4">
+            
+            {/* Zoom Controls */}
+            <div className="flex items-center justify-end mb-3 gap-2">
+              <span className="text-sm text-slate-600 mr-2">Zoom:</span>
+              <button
+                type="button"
+                onClick={() => setZoom(z => Math.max(0.5, Math.round((z - 0.1) * 10) / 10))}
+                className="px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50"
+                title="Zoom Out"
+              >
+                -
+              </button>
+              <span className="text-sm w-14 text-center">{Math.round(zoom * 100)}%</span>
+              <button
+                type="button"
+                onClick={() => setZoom(z => Math.min(2, Math.round((z + 0.1) * 10) / 10))}
+                className="px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50"
+                title="Zoom In"
+              >
+                +
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoom(1)}
+                className="px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50"
+                title="Reset Zoom"
+              >
+                Reset
+              </button>
+            </div>
+            
+            <div className="overflow-x-auto custom-scrollbar w-full">
+              <div style={{ transform: `scale(${zoom})`, transformOrigin: 'top center' }}>
+                <div className="space-y-6 w-full pr-4">
                 {(() => {
                   // Build contiguous groups by category + price
                   const groups: { key: string; category?: string; price?: number; rows: typeof rows }[] = [] as any;
@@ -768,20 +947,47 @@ export default function Page() {
 
                   return groups.map((g, gi) => (
                     <div key={`grp_${gi}`} className="space-y-3">
-                      {/* Group header with price and category */}
-                      <div className="flex items-center gap-3">
-                        <div className="h-px flex-1 bg-slate-200" />
-                        <div className="text-xs md:text-sm font-semibold text-slate-700 whitespace-nowrap">
-                          ₹{g.price || 0} {String(g.category || '').toUpperCase()}
+                      {/* Per-column header with price and category aligned for each section */}
+                      <div className="w-full">
+                        <div className="flex items-center justify-start">
+                          {maxPerIndex.map((cnt, idx) => {
+                            const widthPx = (cnt > 0
+                              ? cnt * 28 + Math.max(0, cnt - 1) * 8
+                              : 28);
+                            // Skip showing price category in center column (index 1)
+                            if (idx === 1) {
+                              return (
+                                <div key={`hdr_${gi}_${idx}`} className="flex items-center justify-end mr-10 md:mr-14 flex-shrink-0" style={{ width: `${widthPx}px` }}>
+                                  {/* Empty div for center column - no price category shown */}
+                                </div>
+                              );
+                            }
+                            // Get alignment for this column index (global across all rows)
+                            const alignment = getHeaderAlignment(idx);
+                            const alignClass = alignment === 'left' ? 'justify-start' : alignment === 'right' ? 'justify-end' : 'justify-center';
+                            
+                            // Add manual offset for right columns (index 2+)
+                            const isRightColumn = idx >= 2;
+                            const currentRightOffset = isRightColumn ? rightOffset : 0; // Use state variable for right column text offset
+                            
+                            return (
+                              <div key={`hdr_${gi}_${idx}`} className={`flex items-center ${alignClass} mr-10 md:mr-14 flex-shrink-0`} style={{ width: `${widthPx}px` }}>
+                                <div 
+                                  className="text-[11px] md:text-sm font-semibold text-slate-700 whitespace-nowrap text-center"
+                                  style={{ transform: `translateX(${currentRightOffset}px)` }}
+                                >
+                                  ₹{g.price || 0} {String(g.category || '').toUpperCase()}
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
-                        <div className="h-px flex-1 bg-slate-200" />
                       </div>
 
                       {/* Rows in this group */}
                       <div className="space-y-3">
                         {(g.rows as any).map((r: any) => (
                           <div key={r.id} className="flex items-center gap-4 w-full">
-                            <div className="w-8 text-center font-bold flex-shrink-0">{r.label}</div>
                             <div className="flex-1">
                               {renderRowBlocks(r, maxPerIndex)}
                             </div>
@@ -791,11 +997,13 @@ export default function Page() {
                     </div>
                   ));
                 })()}
+                </div>
               </div>
             </div>
           </div>
         </div>
       </div>
+      </>
     )}
     {/* Hidden file input for importing JSON */}
     <input ref={importInputRef} type="file" accept="application/json,.json" className="hidden" onChange={onImportFileChange} />
