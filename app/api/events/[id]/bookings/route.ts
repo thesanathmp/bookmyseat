@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+
 import jwt from 'jsonwebtoken';
 import { listBookingsByEventId } from '@/lib/mongodb-direct';
 
@@ -31,7 +32,7 @@ export async function GET(
       }
     } catch (error) {
       return NextResponse.json(
-        { error: 'Invalid token' },
+        { error: 'Invalid token', err: error.toString() },
         { status: 401 }
       );
     }
