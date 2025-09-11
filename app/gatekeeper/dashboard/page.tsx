@@ -55,7 +55,7 @@ export default function GateKeeperDashboard() {
       // Optionally fetch stats if needed in future
       // fetchBookingStats(parsedData.event.id);
     } catch (error) {
-      console.error('Error parsing gate keeper data:', error);
+      
       router.push('/gatekeeper/login');
       setLoading(false);
     }
@@ -79,7 +79,7 @@ export default function GateKeeperDashboard() {
         setBookingStats(stats);
       }
     } catch (error) {
-      console.error('Error fetching booking stats:', error);
+      
     } finally {
       setLoading(false);
     }
@@ -103,125 +103,37 @@ export default function GateKeeperDashboard() {
         setScanEvents(data.events || []);
       }
     } catch (e) {
-      console.error('fetch scans failed', e);
+      
     }
   };
 
   const exportScannedBookingsExcel = () => {
-    // Summary rows per booking
-    const rows = [
-      ['Booking ID','Name','Phone','Seats','Entered','Remaining','Status','Last Scan']
-    ];
-    scans.forEach((s:any)=>{
-      rows.push([
-        s.bookingId || '',
-        s.name || '',
-        s.phone || '',
-        Array.isArray(s.seats) ? s.seats.join(' ') : '',
-        s.enteredCount ?? '',
-        s.remainingCount ?? '',
-        s.status || '',
-        s.lastScanAt ? new Date(s.lastScanAt).toLocaleString() : ''
-      ]);
-    });
-    
-    // Timeline rows for each scan event
-    const eventRows = [
-      ['Time','Booking ID','Name','Entered So Far','Remaining After','Status']
-    ];
-    scanEvents.forEach((e:any) => {
-      eventRows.push([
-        e.scannedAt ? new Date(e.scannedAt).toLocaleString() : '',
-        e.bookingId || '',
-        e.name || '',
-        e.enteredSoFar ?? '',
-        e.remainingAfter ?? '',
-        e.status || ''
-      ]);
-    });
-    const html = `
-      <html xmlns:o="urn:schemas-microsoft-com:office:office"
-            xmlns:x="urn:schemas-microsoft-com:office:excel"
-            xmlns="http://www.w3.org/TR/REC-html40">
-      <head>
-        <meta charset="utf-8">
-        <meta name="ExcelCreated" content="1">
-        <style>
-          table { border-collapse: collapse; width: 100%; }
-          th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-          th { background-color: #f2f2f2; font-weight: bold; }
-          .col1 { width: 130px; }
-          .col2 { width: 150px; }
-          .col3 { width: 130px; }
-          .col4 { width: 220px; }
-          .col5 { width: 90px; }
-          .col6 { width: 110px; }
-          .col7 { width: 140px; }
-          .col8 { width: 160px; }
-        </style>
-      </head>
-      <body>
-        <table>
-          <thead>
-            <tr>
-              <th class="col1">Booking ID</th>
-              <th class="col2">Name</th>
-              <th class="col3">Phone</th>
-              <th class="col4">Seats</th>
-              <th class="col5">Entered</th>
-              <th class="col6">Remaining</th>
-              <th class="col7">Status</th>
-              <th class="col8">Last Scan</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rows.slice(1).map(r => `
-              <tr>
-                <td class="col1">${r[0] ?? ''}</td>
-                <td class="col2">${r[1] ?? ''}</td>
-                <td class="col3">${r[2] ?? ''}</td>
-                <td class="col4">${r[3] ?? ''}</td>
-                <td class="col5">${r[4] ?? ''}</td>
-                <td class="col6">${r[5] ?? ''}</td>
-                <td class="col7">${r[6] ?? ''}</td>
-                <td class="col8">${r[7] ?? ''}</td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-        <br/>
-        <table>
-          <thead>
-            <tr>
-              <th class="col8">Time</th>
-              <th class="col1">Booking ID</th>
-              <th class="col2">Name</th>
-              <th class="col5">Entered So Far</th>
-              <th class="col6">Remaining After</th>
-              <th class="col7">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${eventRows.slice(1).map(r => `
-              <tr>
-                <td class="col8">${r[0] ?? ''}</td>
-                <td class="col1">${r[1] ?? ''}</td>
-                <td class="col2">${r[2] ?? ''}</td>
-                <td class="col5">${r[3] ?? ''}</td>
-                <td class="col6">${r[4] ?? ''}</td>
-                <td class="col7">${r[5] ?? ''}</td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-      </body>
-      </html>
-    `;
-    const blob = new Blob([html], { type: 'application/vnd.ms-excel' });
+    // Build CSV (UTF-8 with BOM) for broad compatibility (macOS Numbers/Excel, Windows Excel)
+    const headers = ['Booking ID','Name','Phone','Seats','Entered','Remaining','Status','Last Scan'];
+    const escapeCsv = (v: any) => {
+      const s = (v ?? '').toString();
+      if (s.includes('"') || s.includes(',') || s.includes('\n')) {
+        return '"' + s.replace(/"/g, '""') + '"';
+      }
+      return s;
+    };
+    const rows = scans.map((s:any) => [
+      s.bookingId || '',
+      s.name || '',
+      s.phone || '',
+      Array.isArray(s.seats) ? s.seats.join(' ') : '',
+      s.enteredCount ?? '',
+      s.remainingCount ?? '',
+      s.status || '',
+      s.lastScanAt ? new Date(s.lastScanAt).toLocaleString() : ''
+    ]);
+    const csv = [headers].concat(rows).map(r => r.map(escapeCsv).join(',')).join('\r\n');
+    const bom = '\uFEFF';
+    const blob = new Blob([bom + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'scanned-bookings.xls';
+    a.download = 'scanned-bookings.csv';
     a.click();
     URL.revokeObjectURL(url);
   };

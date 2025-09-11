@@ -62,7 +62,7 @@ export async function GET(_req: Request, { params }: { params: { id: string }}) 
       // Draw logo
       ctx.drawImage(logoImage, logoX, logoY, logoSize, logoSize);
     } catch (logoError) {
-      console.log('Could not load logo, generating QR code without logo:', logoError);
+      
     }
     
     // Convert canvas to buffer
@@ -70,7 +70,7 @@ export async function GET(_req: Request, { params }: { params: { id: string }}) 
     return new Response(buffer as any, { headers: { 'Content-Type': 'image/png' } });
     
   } catch (error) {
-    console.error('Error generating QR code with logo:', error);
+    
     // Fallback to simple QR code without logo
     const png = await QRCode.toBuffer(JSON.stringify(payload), { width: 512 });
     return new Response(png as any, { headers: { 'Content-Type': 'image/png' } });

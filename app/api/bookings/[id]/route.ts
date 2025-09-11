@@ -57,7 +57,6 @@ export async function PATCH(req: Request, { params }: { params: { id: string }})
     
     return NextResponse.json({ success: true, status, updated: true });
   } catch (error: any) {
-    console.error('PATCH booking error:', error);
     return NextResponse.json({ 
       error: 'Failed to update booking', 
       message: error?.message || 'Unknown error' 

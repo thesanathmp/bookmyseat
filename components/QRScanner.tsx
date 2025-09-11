@@ -4,13 +4,26 @@ import QrScanner from 'react-qr-scanner';
 
 export default function QRScanner({ onScan }: { onScan: (value: string) => void }) {
   const [error, setError] = useState<string>('');
-  const [isSupported, setIsSupported] = useState(true);
+  const [isSupported, setIsSupported] = useState<boolean | null>(null);
 
   useEffect(() => {
-    // Check if camera access is supported
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    try {
+      const isHttps = typeof window !== 'undefined' && (window.isSecureContext || location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+      const hasMediaDevices = typeof navigator !== 'undefined' && !!navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function';
+      if (!isHttps) {
+        setIsSupported(false);
+        setError('Camera requires a secure origin (HTTPS). Please open this page over HTTPS.');
+        return;
+      }
+      if (!hasMediaDevices) {
+        setIsSupported(false);
+        setError('Camera access not supported on this device/browser.');
+        return;
+      }
+      setIsSupported(true);
+    } catch {
       setIsSupported(false);
-      setError('Camera access not supported on this device');
+      setError('Camera access not supported in this context.');
     }
   }, []);
 
@@ -32,7 +45,7 @@ export default function QRScanner({ onScan }: { onScan: (value: string) => void 
     }
   };
 
-  if (!isSupported) {
+  if (isSupported === false) {
     return (
       <div className="text-center py-12">
         <div className="mx-auto h-16 w-16 bg-red-100 rounded-full flex items-center justify-center mb-4">
@@ -42,7 +55,17 @@ export default function QRScanner({ onScan }: { onScan: (value: string) => void 
         </div>
         <h3 className="text-lg font-semibold text-gray-900 mb-2">Camera Not Supported</h3>
         <p className="text-gray-600 text-sm">{error}</p>
+        <div className="mt-3 text-xs text-gray-500">
+          <p>- Ensure you are using HTTPS (not HTTP) on non-localhost URLs.</p>
+          <p>- Try a modern browser (Chrome, Safari, Firefox) and allow camera permissions.</p>
+        </div>
       </div>
+    );
+  }
+
+  if (isSupported === null) {
+    return (
+      <div className="text-center py-12 text-gray-600">Checking camera support…</div>
     );
   }
 

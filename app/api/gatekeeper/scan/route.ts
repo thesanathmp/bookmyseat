@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { MongoClient, ObjectId } from 'mongodb';
-import jwt from 'jsonwebtoken';
+import { verifyToken, JWTPayload } from '@/lib/auth';
 
 const dbUrl = process.env.DATABASE_URL as string;
 if (!dbUrl) {
@@ -21,13 +21,11 @@ export async function POST(request: NextRequest) {
     }
 
     const token = authHeader.substring(7);
-    let decoded: any;
+    const decoded = verifyToken(token);
     
-    try {
-      decoded = jwt.verify(token, process.env.JWT_SECRET || 'fallback-secret');
-    } catch (error) {
+    if (!decoded) {
       return NextResponse.json(
-        { error: 'Invalid token' },
+        { error: 'Invalid token', code: 'INVALID_TOKEN' },
         { status: 401 }
       );
     }
@@ -186,7 +184,6 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error) {
-    console.error('Scan ticket error:', error);
     return NextResponse.json(
       { error: 'Internal server error' },
       { status: 500 }

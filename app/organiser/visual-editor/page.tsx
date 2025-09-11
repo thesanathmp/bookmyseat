@@ -458,7 +458,7 @@ export default function Page() {
         alert('Failed to create auditorium: ' + (errorData.error || 'Unknown error'));
       }
     } catch (error) {
-      console.error('Error creating auditorium:', error);
+      
       alert('Error creating auditorium. Please try again.');
     }
   }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { MongoClient, ObjectId } from 'mongodb';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
+import { signToken, signRefreshToken, checkRateLimit } from '@/lib/auth';
 
 const dbUrl = process.env.DATABASE_URL as string;
 if (!dbUrl) {
@@ -13,10 +13,20 @@ export async function POST(request: NextRequest) {
   try {
     const { username, password } = await request.json();
 
+    // Input validation
     if (!username || !password) {
       return NextResponse.json(
-        { error: 'Username and password are required' },
+        { error: 'Username and password are required', code: 'MISSING_CREDENTIALS' },
         { status: 400 }
+      );
+    }
+
+    // Rate limiting
+    const clientIP = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
+    if (!checkRateLimit(`gatekeeper_login_${clientIP}`, 5, 15 * 60 * 1000)) {
+      return NextResponse.json(
+        { error: 'Too many login attempts. Please try again later.', code: 'RATE_LIMITED' },
+        { status: 429 }
       );
     }
 
@@ -28,7 +38,7 @@ export async function POST(request: NextRequest) {
 
     if (!gateKeeper || gateKeeper.status !== 'ACTIVE') {
       return NextResponse.json(
-        { error: 'Invalid credentials or account disabled' },
+        { error: 'Invalid credentials or account disabled', code: 'INVALID_CREDENTIALS' },
         { status: 401 }
       );
     }
@@ -37,7 +47,7 @@ export async function POST(request: NextRequest) {
     const isValidPassword = await bcrypt.compare(password, gateKeeper.password);
     if (!isValidPassword) {
       return NextResponse.json(
-        { error: 'Invalid credentials' },
+        { error: 'Invalid credentials', code: 'INVALID_CREDENTIALS' },
         { status: 401 }
       );
     }
@@ -49,27 +59,28 @@ export async function POST(request: NextRequest) {
 
     if (!event) {
       return NextResponse.json(
-        { error: 'Event not found' },
+        { error: 'Event not found', code: 'EVENT_NOT_FOUND' },
         { status: 404 }
       );
     }
 
-    // Create JWT token
-    const token = jwt.sign(
-      {
-        id: gateKeeper._id.toString(),
-        username: gateKeeper.username,
-        eventId: gateKeeper.eventId,
-        orgId: gateKeeper.orgId,
-        role: 'GATEKEEPER'
-      },
-      process.env.JWT_SECRET || 'fallback-secret',
-      { expiresIn: '8h' }
-    );
+    // Generate tokens with gatekeeper-specific expiration
+    const tokenPayload = {
+      id: gateKeeper._id.toString(),
+      username: gateKeeper.username,
+      eventId: gateKeeper.eventId,
+      orgId: gateKeeper.orgId,
+      role: 'GATEKEEPER' as const
+    };
+    
+    const accessToken = signToken(tokenPayload, '8h'); // Gatekeeper work shift duration
+    const refreshToken = signRefreshToken(tokenPayload);
 
-    return NextResponse.json({
+    // Set secure httpOnly cookies
+    const response = NextResponse.json({
       success: true,
-      token,
+      token: accessToken,
+      refreshToken,
       gateKeeper: {
         id: gateKeeper._id.toString(),
         username: gateKeeper.username,
@@ -84,10 +95,19 @@ export async function POST(request: NextRequest) {
       }
     });
 
+    // Set refresh token as httpOnly cookie
+    response.cookies.set('refresh_token', refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+    });
+
+    return response;
+
   } catch (error) {
-    console.error('Gate keeper login error:', error);
     return NextResponse.json(
-      { error: 'Internal server error' },
+      { error: 'Internal server error', code: 'INTERNAL_ERROR' },
       { status: 500 }
     );
   } finally {
