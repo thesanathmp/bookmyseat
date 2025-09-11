@@ -3,6 +3,9 @@ import { NextResponse } from 'next/server';
 import { verifyToken, verifyRefreshToken } from '@/lib/auth';
 import { getEvents, createEvent } from '@/lib/mongodb-direct';
 
+// Force dynamic rendering
+export const dynamic = 'force-dynamic';
+
 export async function GET(req: Request) {
   try {
     const hdr = req.headers.get('authorization');
