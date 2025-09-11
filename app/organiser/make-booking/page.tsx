@@ -91,7 +91,7 @@ function MakeBookingContent() {
       const token = localStorage.getItem('orgToken');
       if (!token) return;
 
-      console.log('Loading event data for eventId:', eventId);
+      
 
       // Load auditorium data
       const audResponse = await fetch(`/api/events/${eventId}/auditorium`, {
@@ -100,7 +100,7 @@ function MakeBookingContent() {
       
       if (audResponse.ok) {
         const audData = await audResponse.json();
-        console.log('Auditorium data:', audData);
+        
         setAuditorium(audData.rows || []);
         setAuditoriumMeta({
           layoutType: audData.layoutType,
@@ -110,7 +110,7 @@ function MakeBookingContent() {
         setHeaderAlignments(audData.headerAlignments || []);
         setRightOffset(audData.rightOffset || 0);
       } else {
-        console.error('Failed to load auditorium:', audResponse.status, audResponse.statusText);
+        
       }
 
       // Load groups data
@@ -120,10 +120,10 @@ function MakeBookingContent() {
       
       if (groupsResponse.ok) {
         const groupsData = await groupsResponse.json();
-        console.log('Groups data:', groupsData);
+        
         setGroups(Array.isArray(groupsData) ? groupsData : []);
       } else {
-        console.error('Failed to load groups:', groupsResponse.status, groupsResponse.statusText);
+        
       }
 
       // Load bookings data
@@ -137,10 +137,10 @@ function MakeBookingContent() {
         const bookedSeats = bookingsData.flatMap((booking: any) => booking.seats || []);
         setBooked(bookedSeats);
       } else {
-        console.error('Failed to load bookings:', bookingsResponse.status, bookingsResponse.statusText);
+        
       }
     } catch (error) {
-      console.error('Error loading event data:', error);
+      
     }
   };
 
@@ -351,9 +351,7 @@ function MakeBookingContent() {
 
   const total = useMemo(() => {
     let sum = 0;
-    console.log('Calculating total for seats:', selected);
-    console.log('Available groups:', groups);
-    console.log('Auditorium rows:', auditorium);
+    
     
     selected.forEach(seat => {
       // First try to find in seat groups (new system)
@@ -362,7 +360,7 @@ function MakeBookingContent() {
       
       if (group) {
         price = Number(group.price || 0);
-        console.log(`Seat ${seat} found in seat group:`, group, 'Price:', price);
+        
       } else {
         // Fallback to auditorium price categories (visual editor system)
         const seatRow = seat.charAt(0); // Get row letter (A, B, C, etc.)
@@ -371,16 +369,16 @@ function MakeBookingContent() {
         const rowData = auditorium.find((row: any) => row.label === seatRow);
         if (rowData && rowData.price) {
           price = Number(rowData.price);
-          console.log(`Seat ${seat} found in auditorium row ${seatRow}:`, rowData, 'Price:', price);
+          
         } else {
-          console.log(`No price found for seat ${seat} in row ${seatRow}`);
+          
         }
       }
       
       sum += price;
     });
     
-    console.log('Total calculated:', sum);
+    
     return sum;
   }, [selected, groups, auditorium]);
 
@@ -481,77 +479,29 @@ function MakeBookingContent() {
   }
 
   function exportBookingsExcel(list: any[]) {
-    const data = Array.isArray(list) ? [...list] : [];
-    const rows = [
-      ['Booking ID','Name','Phone','Seats','Seat Category','Paid','Created At'],
-      ...sortedBookingsByCategory.map((b: any) => [
-        b.bookingId || b.id || '',
-        b.name || '',
-        b.phone || '',
-        (b.seats || []).join(' '),
-        formatSeatCategoriesOnly(b.seats || []),
-        b.paid ?? '',
-        b.createdAt ? formatCreatedDisplay(b.createdAt) : ''
-      ])
-    ];
-
-    // Create HTML table that Excel can open with proper column widths
-    const html = `
-      <html xmlns:o="urn:schemas-microsoft-com:office:office" 
-            xmlns:x="urn:schemas-microsoft-com:office:excel" 
-            xmlns="http://www.w3.org/TR/REC-html40">
-      <head>
-        <meta charset="utf-8">
-        <meta name="ExcelCreated" content="1">
-        <style>
-          table { border-collapse: collapse; width: 100%; }
-          th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-          th { background-color: #f2f2f2; font-weight: bold; }
-          .col1 { width: 120px; } /* Booking ID */
-          .col2 { width: 150px; } /* Name */
-          .col3 { width: 120px; } /* Phone */
-          .col4 { width: 200px; } /* Seats */
-          .col5 { width: 150px; } /* Seat Category */
-          .col6 { width: 80px; }  /* Paid */
-          .col7 { width: 120px; } /* Created At */
-        </style>
-      </head>
-      <body>
-        <table>
-          <thead>
-            <tr>
-              <th class="col1">Booking ID</th>
-              <th class="col2">Name</th>
-              <th class="col3">Phone</th>
-              <th class="col4">Seats</th>
-              <th class="col5">Seat Category</th>
-              <th class="col6">Paid</th>
-              <th class="col7">Created At</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rows.slice(1).map(row => `
-              <tr>
-                <td class="col1">${row[0] || ''}</td>
-                <td class="col2">${row[1] || ''}</td>
-                <td class="col3">${row[2] || ''}</td>
-                <td class="col4">${row[3] || ''}</td>
-                <td class="col5">${row[4] || ''}</td>
-                <td class="col6">${row[5] || ''}</td>
-                <td class="col7">${row[6] || ''}</td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-      </body>
-      </html>
-    `;
-
-    const blob = new Blob([html], { type: 'application/vnd.ms-excel' });
+    // Switch to CSV (UTF-8 with BOM) for macOS/Windows compatibility
+    const headers = ['Booking ID','Name','Phone','Seats','Seat Category','Paid','Created At'];
+    const escapeCsv = (v: any) => {
+      const s = (v ?? '').toString();
+      if (s.includes('"') || s.includes(',') || s.includes('\n')) return '"' + s.replace(/"/g,'""') + '"';
+      return s;
+    };
+    const rows = (Array.isArray(list) ? list : sortedBookingsByCategory).map((b: any) => [
+      b.bookingId || b.id || '',
+      b.name || '',
+      b.phone || '',
+      (b.seats || []).join(' '),
+      formatSeatCategoriesOnly(b.seats || []),
+      b.paid ?? '',
+      b.createdAt ? formatCreatedDisplay(b.createdAt) : ''
+    ]);
+    const csv = [headers].concat(rows).map(r => r.map(escapeCsv).join(',')).join('\r\n');
+    const bom = '\uFEFF';
+    const blob = new Blob([bom + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'bookings.xls';
+    a.download = 'bookings.csv';
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -623,10 +573,14 @@ function MakeBookingContent() {
   }
 
   function exportSeatsByRowExcel() {
-    const rows = [
-      ['Seat', 'Name', 'Phone', 'Booking ID', 'All Seats In Booking']
-    ];
-
+    // Switch to CSV (UTF-8 with BOM)
+    const headers = ['Seat','Name','Phone','Booking ID','All Seats In Booking'];
+    const escapeCsv = (v: any) => {
+      const s = (v ?? '').toString();
+      if (s.includes('"') || s.includes(',') || s.includes('\n')) return '"' + s.replace(/"/g,'""') + '"';
+      return s;
+    };
+    const rows: any[][] = [];
     auditorium.forEach((row: any) => {
       Array.from({ length: Number(row.totalSeats || 0) }).forEach((_, idx) => {
         const seatNo = idx + 1;
@@ -641,58 +595,13 @@ function MakeBookingContent() {
         ]);
       });
     });
-
-    // Create HTML table that Excel can open with proper column widths
-    const html = `
-      <html xmlns:o="urn:schemas-microsoft-com:office:office" 
-            xmlns:x="urn:schemas-microsoft-com:office:excel" 
-            xmlns="http://www.w3.org/TR/REC-html40">
-      <head>
-        <meta charset="utf-8">
-        <meta name="ExcelCreated" content="1">
-        <style>
-          table { border-collapse: collapse; width: 100%; }
-          th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-          th { background-color: #f2f2f2; font-weight: bold; }
-          .col1 { width: 80px; }  /* Seat */
-          .col2 { width: 150px; } /* Name */
-          .col3 { width: 120px; } /* Phone */
-          .col4 { width: 120px; } /* Booking ID */
-          .col5 { width: 200px; } /* All Seats */
-        </style>
-      </head>
-      <body>
-        <table>
-          <thead>
-            <tr>
-              <th class="col1">Seat</th>
-              <th class="col2">Name</th>
-              <th class="col3">Phone</th>
-              <th class="col4">Booking ID</th>
-              <th class="col5">All Seats In Booking</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rows.slice(1).map(row => `
-              <tr>
-                <td class="col1">${row[0] || ''}</td>
-                <td class="col2">${row[1] || ''}</td>
-                <td class="col3">${row[2] || ''}</td>
-                <td class="col4">${row[3] || ''}</td>
-                <td class="col5">${row[4] || ''}</td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-      </body>
-      </html>
-    `;
-
-    const blob = new Blob([html], { type: 'application/vnd.ms-excel' });
+    const csv = [headers].concat(rows).map(r => r.map(escapeCsv).join(',')).join('\r\n');
+    const bom = '\uFEFF';
+    const blob = new Blob([bom + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `seats-by-row-${eventName || 'event'}.xls`;
+    a.download = `seats-by-row-${eventName || 'event'}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -775,15 +684,11 @@ function MakeBookingContent() {
             }
           }
         } catch (error) {
-          console.error('Error refreshing booking data:', error);
+          
         }
       } else {
         const errorData = await response.json();
-        console.error('Booking API Error:', {
-          status: response.status,
-          statusText: response.statusText,
-          error: errorData
-        });
+        
         
         // Show user-friendly error message
         if (errorData.error === 'Database Configuration Error') {
@@ -793,7 +698,7 @@ function MakeBookingContent() {
         }
       }
     } catch (error) {
-      console.error('Error creating booking:', error);
+      
       alert('Failed to create booking');
     } finally {
       setLoading(false);

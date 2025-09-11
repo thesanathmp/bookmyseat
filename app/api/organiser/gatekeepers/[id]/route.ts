@@ -67,7 +67,6 @@ export async function PATCH(
     });
 
   } catch (error) {
-    console.error('Update gate keeper error:', error);
     return NextResponse.json(
       { error: 'Internal server error' },
       { status: 500 }
@@ -110,7 +109,6 @@ export async function DELETE(
     });
 
   } catch (error) {
-    console.error('Delete gate keeper error:', error);
     return NextResponse.json(
       { error: 'Internal server error' },
       { status: 500 }

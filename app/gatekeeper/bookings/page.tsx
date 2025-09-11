@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense } from 'react';
 
 interface Booking {
   id: string;
@@ -16,7 +17,7 @@ interface Booking {
   createdAt: string;
 }
 
-export default function GateKeeperBookings() {
+function BookingsInner() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -64,7 +65,7 @@ export default function GateKeeperBookings() {
         router.push('/gatekeeper/login');
       }
     } catch (error) {
-      console.error('Error fetching bookings:', error);
+      
     } finally {
       setLoading(false);
     }
@@ -202,5 +203,13 @@ export default function GateKeeperBookings() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function GateKeeperBookings() {
+  return (
+    <Suspense>
+      <BookingsInner />
+    </Suspense>
   );
 }

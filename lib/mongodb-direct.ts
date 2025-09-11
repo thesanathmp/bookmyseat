@@ -20,7 +20,7 @@ export async function createAuditorium(auditoriumData: any) {
     
     return result;
   } catch (error) {
-    console.error('MongoDB Error:', error);
+    // MongoDB Error
     throw error;
   }
 }
@@ -33,7 +33,7 @@ export async function getAuditoriums() {
     
     return await collection.find({}).sort({ createdAt: -1 }).toArray();
   } catch (error) {
-    console.error('MongoDB Error:', error);
+    // MongoDB Error
     throw error;
   }
 }
@@ -59,7 +59,7 @@ export async function getAuditoriumById(auditoriumId: string) {
     }
     return doc;
   } catch (error) {
-    console.error('MongoDB Error:', error);
+    // MongoDB Error
     throw error;
   }
 }
@@ -72,7 +72,7 @@ export async function getEvents(orgId: string | null = null) {
     const filter: any = orgId ? { orgId } : {};
     return await collection.find(filter).sort({ date: -1 }).toArray();
   } catch (error) {
-    console.error('MongoDB Error:', error);
+    // MongoDB Error
     throw error;
   }
 }
@@ -88,7 +88,7 @@ export async function createEvent(eventData: any) {
     });
     return result;
   } catch (error) {
-    console.error('MongoDB Error:', error);
+    // MongoDB Error
     throw error;
   }
 }
@@ -106,7 +106,7 @@ export async function createBooking(bookingData: any) {
     
     return result;
   } catch (error) {
-    console.error('MongoDB Error:', error);
+    // MongoDB Error
     throw error;
   }
 }
@@ -125,7 +125,7 @@ export async function checkExistingBookings(eventId: string, seats: string[]) {
     
     return existing;
   } catch (error) {
-    console.error('MongoDB Error:', error);
+    // MongoDB Error
     throw error;
   }
 }
@@ -138,7 +138,7 @@ export async function deleteBookingByBookingId(bookingId: string) {
     const result = await collection.deleteOne({ bookingId });
     return result;
   } catch (error) {
-    console.error('MongoDB Error:', error);
+    // MongoDB Error
     throw error;
   }
 }
@@ -151,7 +151,7 @@ export async function getBookingByBookingId(bookingId: string) {
     const doc = await collection.findOne({ bookingId });
     return doc;
   } catch (error) {
-    console.error('MongoDB Error:', error);
+    // MongoDB Error
     throw error;
   }
 }
@@ -164,7 +164,7 @@ export async function listRecentBookings(limit: number = 20) {
     const docs = await collection.find({}).sort({ createdAt: -1 }).limit(limit).toArray();
     return docs;
   } catch (error) {
-    console.error('MongoDB Error:', error);
+    // MongoDB Error
     throw error;
   }
 }
@@ -190,7 +190,7 @@ export async function listBookingsByEventId(eventId: string) {
     
     return docs;
   } catch (error) {
-    console.error('MongoDB Error:', error);
+    // MongoDB Error
     throw error;
   }
 }
@@ -215,7 +215,7 @@ export async function getEventById(eventId: string) {
     }
     return doc;
   } catch (error) {
-    console.error('MongoDB Error:', error);
+    // MongoDB Error
     throw error;
   }
 }
@@ -233,7 +233,7 @@ export async function createScan(scanData: any) {
     
     return result;
   } catch (error) {
-    console.error('MongoDB Error:', error);
+    // MongoDB Error
     throw error;
   }
 }
@@ -246,7 +246,7 @@ export async function listSeatGroupsByEventId(eventId: string) {
     const docs = await collection.find({ eventId }).toArray();
     return docs;
   } catch (error) {
-    console.error('MongoDB Error:', error);
+    // MongoDB Error
     throw error;
   }
 }
@@ -265,7 +265,7 @@ export async function createSeatGroup(data: { name: string; price: number; event
     });
     return { ...data, _id: result.insertedId } as any;
   } catch (error) {
-    console.error('MongoDB Error:', error);
+    // MongoDB Error
     throw error;
   }
 }
@@ -283,7 +283,7 @@ export async function getLastScan(bookingId: string) {
     
     return lastScan;
   } catch (error) {
-    console.error('MongoDB Error:', error);
+    // MongoDB Error
     throw error;
   }
 }
@@ -297,7 +297,7 @@ export async function createDefaultOrganiser() {
     // Check if default organiser already exists
     const existing = await collection.findOne({ email: 'organiser@example.com' });
     if (existing) {
-      console.log('Default organiser already exists');
+      // Default organiser already exists
       return existing;
 
       
@@ -318,10 +318,10 @@ export async function createDefaultOrganiser() {
     };
     
     const result = await collection.insertOne(defaultOrganiser);
-    console.log('Default organiser created successfully:', result.insertedId);
+    // Default organiser created successfully
     return { ...defaultOrganiser, _id: result.insertedId };
   } catch (error) {
-    console.error('Error creating default organiser:', error);
+    // Error creating default organiser
     throw error;
   }
 }

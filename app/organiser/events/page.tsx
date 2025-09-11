@@ -20,7 +20,7 @@ export default function EventsPage() {
       try {
         const t = localStorage.getItem("orgToken");
         if (!t) {
-          console.error("No token found in localStorage");
+          // No token found in localStorage
           setLoading(false);
           location.href = "/organiser/login";
           return;
@@ -32,10 +32,10 @@ export default function EventsPage() {
         if (r.ok) {
           setItems(await r.json());
         } else {
-          console.error("Failed to fetch events:", r.status, r.statusText);
+          // Failed to fetch events
         }
       } catch (error) {
-        console.error("Failed to load events:", error);
+        // Failed to load events
       } finally {
         setLoading(false);
       }
@@ -324,7 +324,7 @@ export default function EventsPage() {
                                 alert(er.error || 'Failed to delete event');
                               }
                             } catch (e) {
-                              console.error(e);
+                              // error
                               alert('Failed to delete event');
                             }
                           }}

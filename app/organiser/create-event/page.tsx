@@ -30,7 +30,7 @@ export default function CreateEvent() {
           setError('Failed to load auditoriums');
         }
       } catch (error) {
-        console.error('Error loading auditoriums:', error);
+        
         setError('Failed to load auditoriums');
       }
     }
@@ -66,7 +66,7 @@ export default function CreateEvent() {
         setError(errorData.error || 'Failed to create event');
       }
     } catch (error) {
-      console.error('Error creating event:', error);
+      
       setError('Failed to create event');
     } finally {
       setLoading(false);

@@ -19,7 +19,7 @@ export default function OwnerLogin() {
       }); 
       if (!r.ok) {
         const errorText = await r.text();
-        console.error('Login error:', errorText);
+        
         setErr('Invalid credentials')
       } else { 
         const j = await r.json(); 
@@ -27,7 +27,7 @@ export default function OwnerLogin() {
         location.href = '/owner/dashboard'; 
       } 
     } catch (error) {
-      console.error('Network error:', error);
+      
       setErr('Connection failed');
     } finally {
       setLoading(false);

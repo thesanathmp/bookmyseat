@@ -22,7 +22,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ events });
 
   } catch (error) {
-    console.error('Get organiser events error:', error);
     return NextResponse.json(
       { error: 'Internal server error' },
       { status: 500 }

@@ -88,7 +88,6 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 
     return NextResponse.json({ ok: true, scans: rows, events });
   } catch (err: any) {
-    console.error('scans fetch error', err);
     return NextResponse.json({ error: 'Failed to fetch scans' }, { status: 500 });
   } finally {
     await client.close();

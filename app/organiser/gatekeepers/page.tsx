@@ -50,7 +50,7 @@ export default function GateKeeperManagement() {
         setEvents(data.events || []);
       }
     } catch (error) {
-      console.error('Error fetching events:', error);
+      
     }
   };
 
@@ -65,7 +65,7 @@ export default function GateKeeperManagement() {
         setGateKeepers(data.gateKeepers || []);
       }
     } catch (error) {
-      console.error('Error fetching gate keepers:', error);
+      
     } finally {
       setLoading(false);
     }

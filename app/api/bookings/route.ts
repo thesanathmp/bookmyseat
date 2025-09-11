@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 // import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
 import { createBooking as mongoCreateBooking, checkExistingBookings, listRecentBookings, getEventById } from '@/lib/mongodb-direct';
+import { MongoClient } from 'mongodb';
 
 function makeBookingId(){ return 'BK'+Math.random().toString(36).slice(2,8).toUpperCase(); }
 
@@ -79,10 +80,60 @@ export async function POST(req: Request) {
       if (ev && (ev.name || ev.title)) eventName = ev.name || ev.title;
     } catch {}
 
+    // Generate per-event incremental booking number (starts at 1 per event)
+    // Store counter on Event document as `lastOrderNumber` and atomically $inc it
+    let bookingNumber: number | undefined = undefined;
+    try {
+      const uri = process.env.DATABASE_URL as string;
+      if (uri) {
+        const client = new MongoClient(uri);
+        await client.connect();
+        const db = client.db();
+        const events = db.collection('Event');
+        const bookingsCol = db.collection('Booking');
+        const { ObjectId } = await import('mongodb');
+        const buildQuery = () => {
+          try { return { _id: new ObjectId(body.eventId) }; } catch { return { _id: body.eventId as any }; }
+        };
+        const now = new Date();
+        // Ensure field exists; $inc will create if missing, starting from 0 → 1
+        const res = await events.findOneAndUpdate(
+          buildQuery(),
+          { $inc: { lastOrderNumber: 1 }, $set: { updatedAt: now } },
+          { returnDocument: 'after' as any }
+        );
+        let val = (res.value as any)?.lastOrderNumber;
+        if (typeof val === 'number') {
+          // Ensure sequence starts from 1
+          if (val < 1) {
+            val = 1;
+            await events.updateOne(buildQuery(), { $set: { lastOrderNumber: 1 } });
+          }
+          bookingNumber = val;
+        } else {
+          // Fallback: derive from existing bookings (best-effort; not strictly atomic)
+          const evIdVariants = [body.eventId];
+          try { evIdVariants.push(new ObjectId(body.eventId)); } catch {}
+          const existing = await bookingsCol
+            .find({ eventId: { $in: evIdVariants as any[] } }, { projection: { bookingNumber: 1 } })
+            .toArray();
+          const nums = existing
+            .map(d => (typeof d.bookingNumber === 'number' ? d.bookingNumber : parseInt(String(d.bookingNumber), 10)))
+            .filter(n => Number.isFinite(n));
+          bookingNumber = (nums.length ? Math.max(...nums) : 0) + 1;
+          // Try to persist it back to event for future accuracy
+          await events.updateOne(buildQuery(), { $set: { lastOrderNumber: bookingNumber } });
+        }
+        try { await client.close(); } catch {}
+      }
+    } catch {}
+
+    const numericBookingNumber = Number(bookingNumber);
     const bookingData = { 
       eventId: body.eventId, 
       eventName,
       bookingId: makeBookingId(), 
+      bookingNumber: Number.isFinite(numericBookingNumber) ? numericBookingNumber : undefined,
       name: body.name, 
       phone: body.phone, 
       seats: body.seats, 
