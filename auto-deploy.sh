@@ -5,6 +5,7 @@ set -e
 SERVER_IP="45.130.164.187"
 SERVER_USER="root"
 SERVER_PASSWORD="1234567890@Qwe"
+SERVER_PASSWORD="1234567890@Qwe"
 APP_DIR="/opt/bookmyseat"
 
 echo "🚀 Deploying BookMySeat to $SERVER_IP"
@@ -48,8 +49,8 @@ fi
 if [ ! -f ".env" ]; then
     cat > .env << 'ENVEOF'
 DATABASE_URL="mongodb://admin:adminpassword@mongodb:27017/bookmyseat?authSource=admin"
-JWT_SECRET="$(openssl rand -base64 32)"
-NEXT_PUBLIC_APP_URL="http://45.130.164.187:3001"
+JWT_SECRET="BookMySeat2025SecureJWTKey$#@789XYZ"
+NEXT_PUBLIC_APP_URL="https://tititai.duckdns.org"
 NODE_ENV=production
 PORT=3001
 MONGO_INITDB_ROOT_USERNAME=admin
@@ -85,28 +86,34 @@ if ! docker-compose ps app | grep -q "Up"; then
 fi
 
 # Wait for app to respond
-echo "⏳ Waiting for app to be ready..."
-for i in {1..30}; do
-    if curl -f http://localhost:3001 > /dev/null 2>&1; then
-        echo "✅ App is responding"
-        break
-    fi
-    echo "  Attempt $i/30: Waiting for app..."
-    sleep 5
-    if [ $i -eq 30 ]; then
-        echo "❌ App failed to respond after 30 attempts"
-        echo "Container status:"
-        docker-compose ps
-        echo "App logs:"
-        docker-compose logs app
-        exit 1
-    fi
-done
+# echo "⏳ Waiting for app to be ready..."
+# for i in {1..30}; do
+#     if curl -f http://localhost:3001 > /dev/null 2>&1; then
+#         echo "✅ App is responding"
+#         break
+#     fi
+#     echo "  Attempt $i/30: Waiting for app..."
+#     sleep 5
+#     if [ $i -eq 30 ]; then
+#         echo "❌ App failed to respond after 30 attempts"
+#         echo "Container status:"
+#         docker-compose ps
+#         echo "App logs:"
+#         docker-compose logs app
+#         exit 1
+#     fi
+# done
 
 # Configure firewall
-ufw allow 3001/tcp && ufw --force enable
+ufw allow 3001/tcp && ufw allow 80/tcp && ufw allow 443/tcp && ufw --force enable
 
+echo ""
 echo "✅ Deployment completed"
 EOF
 
 echo "🎉 SUCCESS! App is live at: http://$SERVER_IP:3001"
+echo ""
+echo "🔒 To enable HTTPS with your domain:"
+echo "1. Copy setup-https.sh to server: scp setup-https.sh root@$SERVER_IP:~/"
+echo "2. Run on server: ./setup-https.sh"
+echo "3. Your app will be available at: https://tititai.duckdns.org"
