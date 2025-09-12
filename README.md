@@ -81,6 +81,9 @@ npx prisma generate
 #make changes to db
 npm prisma db push
 
+#Fresh Start
+npx prisma db push --force-reset
+
 
 ```
 
@@ -139,6 +142,8 @@ npm run start        # Start production server
 npm run init-db      # Initialize database with default data
 npm run prisma:generate  # Generate Prisma client
 npm run db:studio    # Open Prisma Studio
+npx prisma db push --force-reset   #Fresh start, cleanup the database
+
 ```
 
 ## 🎯 Key Features Explained
