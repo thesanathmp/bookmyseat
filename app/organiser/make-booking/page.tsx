@@ -1089,7 +1089,7 @@ function MakeBookingContent() {
               <div className="flex flex-col space-y-3">
                 <div className="w-full">
                   <WhatsAppShareButton 
-                    booking={lastBooking} 
+                    booking={{...lastBooking, eventName: eventName}} 
                     phoneNumber={lastBooking.phone}
                     auditorium={auditorium}
                     groups={groups}

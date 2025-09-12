@@ -581,7 +581,7 @@ export default async function Ticket({ params }: any) {
       </div>
       {/* Actions below the card */}
       <div className="mt-6 flex justify-center">
-        <WhatsAppShareButton booking={booking} />
+        <WhatsAppShareButton booking={{...booking, eventName: resolvedEventName}} />
       </div>
     </div>
   );

@@ -87,20 +87,39 @@ export default function WhatsAppShareButton({ booking, phoneNumber, auditorium, 
       
       // Create the message
       const ticketUrl = `${baseUrl}/ticket/${booking.bookingId}`;
+      
+      // Remove seat numbers from category text (keep only category name)
+      const cleanSeatCategoryText = seatCategoryText.replace(/\s*\([^)]*\)/g, '');
+      
       const message = `🎫 Thank you for booking the ticket through tititai (Stage, Screen & Beyond). Your Ticket Details\n\n` +
+        `🎭 Event: ${booking.eventName || 'Event'}\n` +
         `📋 Booking ID: ${booking.bookingId}\n` +
         `👤 Name: ${booking.name}\n` +
         `📞 Phone: ${booking.phone || '****'}\n` +
+        `🔢 Number of seats: ${booking.seats.length}\n` +
         `🎫 Seats: ${booking.seats.join(', ')}\n` +
-        `🎫 Seat category: ${seatCategoryText}\n\n` +
+        `🎫 Seat category: ${cleanSeatCategoryText}\n\n` +
         `🔗 View your ticket: ${ticketUrl}\n\n` +
         `📱 QR Code for entry:\n` +
-        `Please download and attach the QR code image from the ticket page.`;
+        `Please download and use the QR code image for entry.`;
 
-      // Create WhatsApp URL
-      const whatsappUrl = phoneNumber ? 
-        `https://wa.me/${phoneNumber.replace(/[^0-9+]/g, '')}?text=${encodeURIComponent(message)}` : 
-        `https://wa.me/?text=${encodeURIComponent(message)}`;
+      // Create WhatsApp URL with platform-specific handling for emojis
+      const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+      
+      let whatsappUrl;
+      if (isMobile) {
+        // For mobile, use wa.me which handles emojis better
+        const encodedMessage = encodeURIComponent(message);
+        whatsappUrl = phoneNumber ? 
+          `https://wa.me/${phoneNumber.replace(/[^0-9+]/g, '')}?text=${encodedMessage}` : 
+          `https://wa.me/?text=${encodedMessage}`;
+      } else {
+        // For desktop, use web.whatsapp.com which has better emoji support
+        const encodedMessage = encodeURIComponent(message);
+        whatsappUrl = phoneNumber ? 
+          `https://web.whatsapp.com/send?phone=${phoneNumber.replace(/[^0-9+]/g, '')}&text=${encodedMessage}` : 
+          `https://web.whatsapp.com/send?text=${encodedMessage}`;
+      }
 
       // Open WhatsApp directly with the message
       window.open(whatsappUrl, '_blank');
