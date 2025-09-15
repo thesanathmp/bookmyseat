@@ -50,7 +50,7 @@ if [ ! -f ".env" ]; then
     cat > .env << 'ENVEOF'
 DATABASE_URL="mongodb://admin:adminpassword@mongodb:27017/bookmyseat?authSource=admin"
 JWT_SECRET="BookMySeat2025SecureJWTKey$#@789XYZ"
-NEXT_PUBLIC_APP_URL="https://tititai.duckdns.org"
+NEXT_PUBLIC_APP_URL="https://tititai.com"
 NODE_ENV=production
 PORT=3001
 MONGO_INITDB_ROOT_USERNAME=admin
@@ -116,4 +116,4 @@ echo ""
 echo "🔒 To enable HTTPS with your domain:"
 echo "1. Copy setup-https.sh to server: scp setup-https.sh root@$SERVER_IP:~/"
 echo "2. Run on server: ./setup-https.sh"
-echo "3. Your app will be available at: https://tititai.duckdns.org"
+echo "3. Your app will be available at: https://tititai.com"

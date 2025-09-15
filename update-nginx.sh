@@ -9,7 +9,7 @@ SERVER_PASSWORD="1234567890@Qwe"
 echo "🔧 Updating nginx configuration..."
 
 # Copy nginx config to server
-sshpass -p "$SERVER_PASSWORD" scp -o StrictHostKeyChecking=no nginx.conf "$SERVER_USER@$SERVER_IP:/etc/nginx/sites-available/tititai.duckdns.org"
+sshpass -p "$SERVER_PASSWORD" scp -o StrictHostKeyChecking=no nginx.conf "$SERVER_USER@$SERVER_IP:/etc/nginx/sites-available/tititai.com"
 
 # Test and reload nginx
 sshpass -p "$SERVER_PASSWORD" ssh -o StrictHostKeyChecking=no "$SERVER_USER@$SERVER_IP" << 'EOF'
