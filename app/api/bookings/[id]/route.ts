@@ -29,9 +29,10 @@ export async function GET(_req: Request, { params }: { params: { id: string }}) 
 export async function PATCH(req: Request, { params }: { params: { id: string }}) {
   try {
     const body = await req.json();
-    const { status } = body;
+    const { status, total, remaining, showUnPaidStatus } = body;
     
-    if (!status || !['PAID', 'PENDING'].includes(status)) {
+    // Validate status if provided
+    if (status && !['PAID', 'PENDING'].includes(status)) {
       return NextResponse.json({ error: 'Invalid status. Must be PAID or PENDING' }, { status: 400 });
     }
 
@@ -46,16 +47,23 @@ export async function PATCH(req: Request, { params }: { params: { id: string }})
     const db = client.db();
     const collection = db.collection('Booking');
     
+    // Build update object with only provided fields
+    const updateFields: any = { updatedAt: new Date() };
+    if (status !== undefined) updateFields.status = status;
+    if (total !== undefined) updateFields.total = Number(total);
+    if (remaining !== undefined) updateFields.remaining = Number(remaining);
+    if (showUnPaidStatus !== undefined) updateFields.showUnPaidStatus = Boolean(showUnPaidStatus);
+    
     const result = await collection.updateOne(
       { bookingId: params.id },
-      { $set: { status, updatedAt: new Date() } }
+      { $set: updateFields }
     );
     
     if (result.matchedCount === 0) {
       return NextResponse.json({ error: 'Booking not found' }, { status: 404 });
     }
     
-    return NextResponse.json({ success: true, status, updated: true });
+    return NextResponse.json({ success: true, updated: true, fields: updateFields });
   } catch (error: any) {
     return NextResponse.json({ 
       error: 'Failed to update booking', 

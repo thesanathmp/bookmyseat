@@ -73,7 +73,8 @@ export async function POST(req: Request) {
     
     const total = Number(body.total);
     const paid = Number(body.paid || 0);
-    const remaining = total - paid; // Allow negative values for overpayment
+    // Use provided remaining amount if specified, otherwise calculate it
+    const remaining = body.remaining !== undefined ? Number(body.remaining) : (total - paid);
     const status = remaining <= 0 ? 'PAID' : 'PENDING'; // Consider overpayment as paid
     
     // Try to fetch event name for convenience
@@ -144,7 +145,8 @@ export async function POST(req: Request) {
       paid, 
       remaining, 
       status,
-      showAmount: body.showAmount !== false
+      showAmount: body.showAmount !== false,
+      showUnPaidStatus: body.showUnPaidStatus === true
     };
     
     const insertResult = await mongoCreateBooking(bookingData);

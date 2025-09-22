@@ -568,8 +568,8 @@ export default async function Ticket({ params }: any) {
               <div className="bg-slate-50 rounded-lg p-3">
                 <p className="text-xs text-slate-500">Amount</p>
                 <p className="font-semibold text-slate-900">₹{Number(booking.total || 0)}</p>
-{/*                 {booking?.status === 'PENDING' && typeof booking?.remaining === 'number' && (
-                  <p className="text-sm text-amber-700 mt-1">Remaining: ₹{booking.remaining}</p>
+                {/* {booking?.showUnPaidStatus === true && typeof booking?.remaining === 'number' && booking.remaining > 0 && (
+                  <p className="text-sm text-amber-700 mt-1">Remaining: ₹{Number(booking.remaining).toFixed(0)}</p>
                 )} */}
               </div>
             )}

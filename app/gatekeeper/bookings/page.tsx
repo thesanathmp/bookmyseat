@@ -14,6 +14,7 @@ interface Booking {
   paid: number;
   remaining: number;
   status: string;
+  showUnPaidStatus: boolean;
   createdAt: string;
 }
 
@@ -91,13 +92,22 @@ function GateKeeperBookingsContent() {
       <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
         <div className="px-4 py-6 sm:px-0">
           <div className="mb-6">
-            <input
-              type="text"
-              placeholder="Search by booking ID, name, or phone..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-            />
+            <div className="relative max-w-md">
+              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                <svg className="h-4 w-4 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+              </div>
+              <input
+                type="text"
+                placeholder="Filter bookings..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="block w-full rounded-full border border-gray-300 bg-white py-2 pl-9 pr-3 text-sm placeholder-gray-400 shadow-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
+                aria-label="Filter bookings"
+              />
+            </div>
           </div>
 
           <div className="bg-white shadow overflow-hidden sm:rounded-md">
@@ -136,6 +146,9 @@ function GateKeeperBookingsContent() {
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                         <div>Total: ₹{booking.total}</div>
                         <div className="text-xs text-gray-500">Paid: ₹{booking.paid} | Remaining: ₹{booking.remaining}</div>
+                        {booking.showUnPaidStatus && booking.remaining > 0 && (
+                          <div className="text-xs text-red-600 font-medium mt-1">⚠️ Unpaid Amount</div>
+                        )}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${booking.status === 'PAID' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
