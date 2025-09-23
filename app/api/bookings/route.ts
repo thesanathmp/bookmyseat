@@ -77,10 +77,16 @@ export async function POST(req: Request) {
     const remaining = body.remaining !== undefined ? Number(body.remaining) : (total - paid);
     const status = remaining <= 0 ? 'PAID' : 'PENDING'; // Consider overpayment as paid
     
-    // Try to fetch event name for convenience
+    // Verify organiser owns the event and try to fetch event name for convenience
     let eventName: string | undefined = undefined;
     try {
       const ev = await getEventById(body.eventId);
+      if (!ev) {
+        return NextResponse.json({ error: 'Event not found' }, { status: 404 });
+      }
+      if (ev.orgId && String(ev.orgId) !== String(verified.orgId || '')) {
+        return NextResponse.json({ error: 'Forbidden: event does not belong to organiser' }, { status: 403 });
+      }
       if (ev && (ev.name || ev.title)) eventName = ev.name || ev.title;
     } catch {}
 

@@ -46,9 +46,9 @@ async function createDefaultOrganiser() {
     const collection = db.collection('User'); // Use 'User' collection, not 'Organiser'
     // Organisers to ensure exist
     const organisers = [
-      { name: 'Sampath Kannanth', email: 'sampath@tititai.com' },
-      { name: 'Karthik Udupa', email: 'karthik@tititai.com' },
-      { name: 'Sunil Kannanth', email: 'sunil@titittai.com' }
+      { name: 'Sampath Kannanth', email: 'sampath@tititai.com', orgId: 'org_sampath' },
+      { name: 'Karthik Udupa', email: 'karthik@tititai.com', orgId: 'org_karthik' },
+      { name: 'Sunil Kannanth', email: 'sunil@titittai.com', orgId: 'org_sunil' }
     ];
 
     const hashedPassword = await bcrypt.hash('password@123', 10);
@@ -57,7 +57,17 @@ async function createDefaultOrganiser() {
     for (const org of organisers) {
       const existing = await collection.findOne({ email: org.email });
       if (existing) {
-        createdOrExisting.push(existing);
+        // Backfill orgId/role/status if missing/incorrect
+        const updates = {};
+        if (!existing.orgId && org.orgId) updates.orgId = org.orgId;
+        if (existing.role !== 'ORGANISER') updates.role = 'ORGANISER';
+        if (existing.status !== 'ACTIVE') updates.status = 'ACTIVE';
+        if (Object.keys(updates).length > 0) {
+          await collection.updateOne({ _id: existing._id }, { $set: updates });
+          createdOrExisting.push({ ...existing, ...updates });
+        } else {
+          createdOrExisting.push(existing);
+        }
         continue;
       }
       const doc = {
@@ -66,7 +76,7 @@ async function createDefaultOrganiser() {
         password: hashedPassword,
         role: 'ORGANISER',
         status: 'ACTIVE',
-        orgId: null,
+        orgId: org.orgId || ('org_' + org.email.replace(/[^a-z0-9]/gi, '_').toLowerCase()),
         createdAt: new Date()
       };
       const res = await collection.insertOne(doc);
@@ -84,7 +94,15 @@ async function createDefaultOrganiser() {
 
 async function initializeDatabase() {
   try {
-    await createDefaultOrganiser();
+    const users = await createDefaultOrganiser();
+    // Optional: backfill events' orgId if needed
+    const backfillClient = new MongoClient(process.env.DATABASE_URL);
+    await backfillClient.connect();
+    const db = backfillClient.db();
+    const Events = db.collection('Event');
+    // Example mapping by email → orgId if you have a convention; otherwise skip
+    // Here we do nothing automatic to avoid incorrect assignment.
+    await backfillClient.close();
   } catch (error) {
     console.error('Database initialization failed:', error);
     process.exit(1);

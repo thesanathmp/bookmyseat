@@ -14,6 +14,7 @@ function GateKeeperScanContent() {
   const [selectedCount, setSelectedCount] = useState(1);
   const [scannerKey, setScannerKey] = useState(0);
   const [scannerActive, setScannerActive] = useState(true);
+  const [mode, setMode] = useState<'scanner' | 'manual'>('scanner');
   const [eventName, setEventName] = useState('');
   const [venueName, setVenueName] = useState('');
   const [timeString, setTimeString] = useState('');
@@ -30,7 +31,10 @@ function GateKeeperScanContent() {
       router.push('/gatekeeper/login');
       return;
     }
-  }, [router]);
+    if (eventId) {
+      fetchEventMeta(String(eventId));
+    }
+  }, [router, eventId]);
 
   const normalizeScannedValue = (raw: string): { bookingId: string } => {
     const trimmed = (raw || '').trim();
@@ -62,17 +66,24 @@ function GateKeeperScanContent() {
 
     try {
       const { bookingId } = normalizeScannedValue(id);
+      const digitsOnly = /^\d+$/.test(bookingId);
+      const wasByOrderNumber = digitsOnly;
+      const body: any = {
+        eventId,
+        type: 'STATUS'
+      };
+      if (digitsOnly) {
+        body.bookingNumber = Number(bookingId);
+      } else {
+        body.bookingId = bookingId;
+      }
       const response = await fetch('/api/gatekeeper/scan', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${localStorage.getItem('gatekeeper_token')}`
         },
-        body: JSON.stringify({
-          bookingId,
-          eventId,
-          type: 'STATUS' // First fetch current status without recording entry
-        }),
+        body: JSON.stringify(body),
       });
 
       const data = await response.json();
@@ -89,10 +100,18 @@ function GateKeeperScanContent() {
       } else {
         // Handle specific error cases
         if (response.status === 404) {
-          setError('QR Code Mismatch: This ticket does not belong to this event');
+          if (wasByOrderNumber) {
+            setError('No order number available for this event');
+          } else {
+            setError('QR Code Mismatch: This ticket does not belong to this event');
+          }
         } else if (response.status === 400) {
           // Show server-provided error and any booking details if included
-          setError(data.error || 'Invalid QR Code: Please scan a valid ticket QR code');
+          if (wasByOrderNumber) {
+            setError('Error');
+          } else {
+            setError(data.error || 'Invalid QR Code: Please scan a valid ticket QR code');
+          }
           if (data.booking) {
             setScanResult({ booking: data.booking });
             setEntryStatus(null);
@@ -114,14 +133,33 @@ function GateKeeperScanContent() {
             setError('Ticket Already Scanned: This ticket has already been used for entry');
           }
         } else {
-          setError(data.error || 'Scan failed. Please try again.');
+          if (wasByOrderNumber) {
+            setError('Error');
+          } else {
+            setError(data.error || 'Scan failed. Please try again.');
+          }
         }
       }
     } catch (error) {
-      setError('Network error. Please try again.');
+      if (mode === 'manual') {
+        setError('Error');
+      } else {
+        setError('Network error. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
+  };
+
+  const [manualValue, setManualValue] = useState('');
+  const handleManualLookup = () => {
+    const trimmed = manualValue.trim();
+    if (!/^\d+$/.test(trimmed)) {
+      setError('Please enter a valid numeric order number');
+      return;
+    }
+    setError('');
+    processBookingId(trimmed);
   };
 
   const fetchEventMeta = async (id: string) => {
@@ -277,20 +315,64 @@ function GateKeeperScanContent() {
               </svg>
             </div>
             <h1 className="text-3xl font-bold text-gray-900 mb-2">Gate Scanner</h1>
+            {eventName && (
+                <p className="text-xl font-semibold text-gray-800 ml-4">Event: {eventName}</p>
+              )}
             <p className="text-gray-600">Scan QR codes to check in/out guests</p>
           </div>
 
 
-          {/* Scanner Card */}
-          <div className="bg-white shadow-lg rounded-lg p-6 mb-6">
-            <h2 className="text-lg font-medium text-gray-900 mb-4 text-center">Camera Scanner</h2>
-            {/* key forces remount to start fresh when clicking Scan Next */}
-            {scannerActive ? (
-              <QRScanner key={scannerKey} onScan={handleQRScan} />
-            ) : (
-              <div className="text-center text-gray-500 py-8">Scanner stopped. Use Scan Next to start again.</div>
-            )}
+          {/* Mode Toggle */}
+          <div className="bg-white shadow-sm rounded-lg p-2 mb-4 flex items-center justify-center gap-2">
+            <button
+              onClick={() => { setMode('scanner'); setScannerActive(true); setScannerKey(k => k + 1); }}
+              className={`${mode === 'scanner' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700'} px-4 py-2 rounded-md`}
+            >
+              QR Scan
+            </button>
+            <button
+              onClick={() => { setMode('manual'); setScannerActive(false); }}
+              className={`${mode === 'manual' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700'} px-4 py-2 rounded-md`}
+            >
+              Manual Entry
+            </button>
           </div>
+
+          {mode === 'manual' && (
+            <div className="bg-white shadow-lg rounded-lg p-6 mb-6">
+              <h2 className="text-lg font-medium text-gray-900 mb-4 text-center">Manual Lookup</h2>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={manualValue}
+                  onChange={(e) => setManualValue(e.target.value.replace(/\D/g, ''))}
+                  placeholder="Enter Order Number (e.g., 45)"
+                  className="flex-1 border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <button
+                  onClick={handleManualLookup}
+                  disabled={loading || !manualValue.trim()}
+                  className="whitespace-nowrap bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-400 text-white px-4 py-2 rounded-md"
+                >
+                  Lookup Ticket
+                </button>
+              </div>
+              <p className="text-xs text-gray-500 mt-2">Enter only the numeric order number assigned to the booking.</p>
+            </div>
+          )}
+
+          {mode === 'scanner' && (
+            <div className="bg-white shadow-lg rounded-lg p-6 mb-6">
+              <h2 className="text-lg font-medium text-gray-900 mb-4 text-center">Camera Scanner</h2>
+              {scannerActive ? (
+                <QRScanner key={scannerKey} onScan={handleQRScan} />
+              ) : (
+                <div className="text-center text-gray-500 py-8">Scanner stopped. Use Scan Next to start again.</div>
+              )}
+            </div>
+          )}
 
           {/* Error Display */}
           {error && (
@@ -303,9 +385,11 @@ function GateKeeperScanContent() {
                 </div>
                 <div>
                   <strong className="block">
-                    {error.includes('QR Code Mismatch') ? 'QR Code Mismatch' : 
-                     error.includes('Invalid QR Code') ? 'Invalid QR Code' :
-                     error.includes('Already Scanned') ? 'Ticket Already Used' : 'Scan Failed'}
+                    {mode === 'manual' ? 'Error' : (
+                      error.includes('QR Code Mismatch') ? 'QR Code Mismatch' : 
+                      error.includes('Invalid QR Code') ? 'Invalid QR Code' :
+                      error.includes('Already Scanned') ? 'Ticket Already Used' : 'Scan Failed'
+                    )}
                   </strong>
                   <p className="text-sm">{error}</p>
                 </div>
@@ -344,6 +428,10 @@ function GateKeeperScanContent() {
                     <label className="block text-sm font-medium text-gray-500 mb-1">Booking ID</label>
                     <p className="text-lg text-gray-900 font-mono">{scanResult.booking.bookingId}</p>
                   </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-500 mb-1">Order Number</label>
+                  <p className="text-lg text-gray-900">{scanResult.booking.bookingNumber ?? '—'}</p>
+                </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-500 mb-1">Customer Name</label>
                     <p className="text-lg text-gray-900">{scanResult.booking.name}</p>
@@ -497,8 +585,16 @@ function GateKeeperScanContent() {
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
             <h3 className="text-sm font-medium text-blue-800 mb-2">Instructions</h3>
             <ul className="text-sm text-blue-700 space-y-1">
-              <li>• Position QR code within the camera frame to scan</li>
-              <li>• Allow camera access when prompted</li>
+              {mode === 'scanner' ? (
+                <>
+                  <li>• Position QR code within the camera frame to scan</li>
+                  <li>• Allow camera access when prompted</li>
+                </>
+              ) : (
+                <>
+                  <li>• Enter the numeric Order Number only</li>
+                </>
+              )}
               <li>• Only tickets for this event will be accepted</li>
               <li>• Use "Entered" button when all guests are present</li>
               <li>• Use "Partial Entered" with number selector for partial groups</li>

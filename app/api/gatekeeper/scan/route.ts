@@ -10,7 +10,7 @@ const client = new MongoClient(dbUrl);
 
 export async function POST(request: NextRequest) {
   try {
-    const { bookingId, eventId, type, entryCount } = await request.json();
+    const { bookingId, bookingNumber, eventId, type, entryCount } = await request.json();
     const authHeader = request.headers.get('authorization');
     
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -38,9 +38,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!bookingId || !eventId || !type) {
+    if ((!bookingId && (bookingNumber === undefined || bookingNumber === null)) || !eventId || !type) {
       return NextResponse.json(
-        { error: 'Booking ID, event ID, and scan type are required' },
+        { error: 'Booking identifier (bookingId or bookingNumber), event ID, and scan type are required' },
         { status: 400 }
       );
     }
@@ -48,14 +48,28 @@ export async function POST(request: NextRequest) {
     await client.connect();
     const db = client.db('bookmyseat');
 
-    // Find the booking by bookingId only to avoid mismatches due to ObjectId vs string
-    const booking = await db.collection('Booking').findOne({
-      bookingId
-    });
+    // Resolve booking either by bookingId or by bookingNumber scoped to the event
+    let booking: any = null;
+    if (bookingId) {
+      booking = await db.collection('Booking').findOne({ bookingId });
+    } else {
+      // bookingNumber path: ensure we constrain by eventId (string or ObjectId)
+      const eventIdVariants: any[] = [String(eventId)];
+      try { eventIdVariants.push(new ObjectId(String(eventId))); } catch {}
+      // bookingNumber could be string in DB in some old docs; try both numeric and string
+      const bookingNumberVariants: any[] = [Number(bookingNumber)];
+      if (String(bookingNumber) !== String(Number(bookingNumber))) {
+        bookingNumberVariants.push(String(bookingNumber));
+      }
+      booking = await db.collection('Booking').findOne({
+        eventId: { $in: eventIdVariants },
+        bookingNumber: { $in: bookingNumberVariants }
+      });
+    }
 
     if (!booking) {
       return NextResponse.json(
-        { error: 'Invalid booking ID or booking not found for this event' },
+        { error: 'Invalid booking or booking not found for this event' },
         { status: 404 }
       );
     }
@@ -74,7 +88,7 @@ export async function POST(request: NextRequest) {
 
     // Get all existing scans for this booking
     const existingScans = await db.collection('Scan').find({
-      bookingId,
+      bookingId: booking.bookingId,
       eventId,
       type: 'IN'
     }).toArray();
@@ -99,6 +113,7 @@ export async function POST(request: NextRequest) {
         message: 'Status fetched successfully',
         booking: {
           bookingId: booking.bookingId,
+          bookingNumber: (booking as any).bookingNumber,
           name: booking.name,
           phone: booking.phone,
           seats: booking.seats,
@@ -161,6 +176,7 @@ export async function POST(request: NextRequest) {
       message: `${type === 'IN' ? 'Entry' : 'Exit'} recorded successfully`,
       booking: {
         bookingId: booking.bookingId,
+        bookingNumber: (booking as any).bookingNumber,
         name: booking.name,
         phone: booking.phone,
         seats: booking.seats,
