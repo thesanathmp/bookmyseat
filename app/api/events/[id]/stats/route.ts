@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { PrismaClient } from '@prisma/client';
 import jwt from 'jsonwebtoken';
+import { getEventById } from '@/lib/mongodb-direct';
 
 const prisma = new PrismaClient();
 
@@ -30,6 +31,18 @@ export async function GET(
           { error: 'Access denied to this event' },
           { status: 403 }
         );
+      }
+      // Verify organiser only accesses their own event
+      if (decoded.role === 'ORGANISER') {
+        try {
+          const ev = await getEventById(eventId);
+          if (ev && ev.orgId && String(ev.orgId) !== String(decoded.orgId || '')) {
+            return NextResponse.json(
+              { error: 'Forbidden: event does not belong to organiser' },
+              { status: 403 }
+            );
+          }
+        } catch {}
       }
     } catch (error) {
       return NextResponse.json(

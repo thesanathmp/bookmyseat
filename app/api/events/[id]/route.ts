@@ -10,17 +10,30 @@ if (!dbUrl) {
 }
 const client = new MongoClient(dbUrl);
 
-export async function GET(_req: Request, { params }: { params: { id: string }}) {
+export async function GET(req: Request, { params }: { params: { id: string }}) {
   try {
+    // Organiser scope: if organiser token provided, enforce orgId ownership
+    const hdr = req.headers.get('authorization') || '';
+    const token = hdr.startsWith('Bearer ') ? hdr.slice(7) : '';
+    const decoded = token ? verifyToken(token) : null;
+
     // Try Mongo first
     try {
       const ev = await getEventById(params.id);
-      if (ev) return NextResponse.json(ev);
+      if (ev) {
+        if (decoded && decoded.role === 'ORGANISER' && ev.orgId && String(ev.orgId) !== String(decoded.orgId || '')) {
+          return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
+        return NextResponse.json(ev);
+      }
     } catch {}
 
     // Fallback to Prisma
     const pe = await prisma.event.findUnique({ where: { id: params.id } });
     if (!pe) return NextResponse.json({ error: 'Event not found' }, { status: 404 });
+    if (decoded && decoded.role === 'ORGANISER' && (pe as any).orgId && String((pe as any).orgId) !== String(decoded.orgId || '')) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
     return NextResponse.json(pe);
   } catch (error: any) {
     return NextResponse.json({ error: 'Failed to fetch event', message: error?.message || 'Unknown error' }, { status: 500 });
