@@ -106,7 +106,8 @@ export async function POST(request: NextRequest) {
           paid: paidAmount,
           remaining: remainingAmount,
           status: booking.status,
-          showAmount: (booking as any).showAmount !== false
+          showAmount: (booking as any).showAmount !== false,
+          showUnPaidStatus: (booking as any).showUnPaidStatus === true
         },
         entryStatus: {
           status: statusValue,
@@ -167,7 +168,8 @@ export async function POST(request: NextRequest) {
         paid: paidAmount,
         remaining: remainingAmount,
         status: booking.status,
-        showAmount: (booking as any).showAmount !== false
+        showAmount: (booking as any).showAmount !== false,
+        showUnPaidStatus: (booking as any).showUnPaidStatus === true
       },
       scan: {
         id: scanResults[0].insertedId.toString(),

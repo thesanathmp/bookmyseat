@@ -2,10 +2,11 @@
 "use client";
 export const dynamic = 'force-dynamic';
 import { Suspense } from 'react';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import SeatMap from '@/components/SeatMap';
 import WhatsAppShareButton from '@/components/WhatsAppShareButton';
+import { toPng } from 'html-to-image';
 
 function MakeBookingContent() {
   const [events, setEvents] = useState<any[]>([]);
@@ -22,6 +23,14 @@ function MakeBookingContent() {
   const [phoneError, setPhoneError] = useState('');
   const [paid, setPaid] = useState('');
   const [paidError, setPaidError] = useState('');
+  const [remaining, setRemaining] = useState('');
+  const [remainingError, setRemainingError] = useState('');
+  const [showUnPaidStatus, setShowUnPaidStatus] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editingBooking, setEditingBooking] = useState<any>(null);
+  const [editTotal, setEditTotal] = useState('');
+  const [editRemaining, setEditRemaining] = useState('');
+  const [editShowUnPaidStatus, setEditShowUnPaidStatus] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showSuccess, setShowSuccess] = useState(false);
@@ -35,7 +44,26 @@ function MakeBookingContent() {
   const [showAmount, setShowAmount] = useState(true);
   const [headerAlignments, setHeaderAlignments] = useState<('left' | 'center' | 'right')[]>([]);
   const [rightOffset, setRightOffset] = useState(0);
+  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  // Removed category filter from make booking page
   const searchParams = useSearchParams();
+  const seatMapRef = useRef<HTMLDivElement | null>(null);
+
+  const downloadSeatMapImage = async () => {
+    try {
+      const node = seatMapRef.current;
+      if (!node) return;
+      const dataUrl = await toPng(node, { background: '#ffffff', cacheBust: true, pixelRatio: 2 });
+      const link = document.createElement('a');
+      const ts = new Date();
+      const tsStr = `${ts.getFullYear()}-${String(ts.getMonth()+1).padStart(2,'0')}-${String(ts.getDate()).padStart(2,'0')}_${String(ts.getHours()).padStart(2,'0')}${String(ts.getMinutes()).padStart(2,'0')}`;
+      link.download = `seatmap-${eventName || 'event'}-${tsStr}.png`;
+      link.href = dataUrl;
+      link.click();
+    } catch (e) {
+      alert('Failed to export seat map image');
+    }
+  };
 
   useEffect(() => {
     async function loadEvents() {
@@ -218,27 +246,15 @@ function MakeBookingContent() {
     'First Class'
   ], []);
 
-  // Sorted bookings list by category (then by createdAt desc)
+  // Sorted bookings list by newest first (createdAt descending)
   const sortedBookingsByCategory = useMemo(() => {
     const list = Array.isArray(allBookings) ? [...allBookings] : [];
-    const indexOfPref = (cat: string): number => {
-      const idx = preferredCategoryOrder.indexOf(cat);
-      return idx === -1 ? Number.MAX_SAFE_INTEGER : idx;
-    };
     return list.sort((a: any, b: any) => {
-      const ca = getBookingCategory(a);
-      const cb = getBookingCategory(b);
-      const pa = indexOfPref(ca);
-      const pb = indexOfPref(cb);
-      if (pa !== pb) return pa - pb;
-      // Fallback alphabetical by category
-      if (ca && cb && ca !== cb) return ca.localeCompare(cb);
-      // Fallback by createdAt desc
       const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
       const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
       return tb - ta;
     });
-  }, [allBookings, preferredCategoryOrder]);
+  }, [allBookings]);
 
   // Map each seat id (e.g., "A1") to its booking for quick lookup
   const seatIdToBooking = useMemo(() => {
@@ -254,6 +270,33 @@ function MakeBookingContent() {
     });
     return map;
   }, [allBookings]);
+
+  // Unique categories present in current bookings list (sorted by preferred order then alphabetically)
+  const availableCategories = useMemo(() => {
+    const categories = new Set<string>();
+    (Array.isArray(allBookings) ? allBookings : []).forEach((b: any) => {
+      const cat = getBookingCategory(b);
+      if (cat) categories.add(cat);
+    });
+    const list = Array.from(categories);
+    const prefIndex = (c: string) => {
+      const i = preferredCategoryOrder.indexOf(c);
+      return i === -1 ? Number.MAX_SAFE_INTEGER : i;
+    };
+    return list.sort((a, b) => {
+      const pa = prefIndex(a);
+      const pb = prefIndex(b);
+      if (pa !== pb) return pa - pb;
+      return a.localeCompare(b);
+    });
+  }, [allBookings, preferredCategoryOrder]);
+
+  // Category filter for bookings modal
+  const filteredBookings = useMemo(() => {
+    const base = sortedBookingsByCategory;
+    if (!selectedCategory || selectedCategory === 'ALL') return base;
+    return base.filter((b: any) => getBookingCategory(b) === selectedCategory);
+  }, [sortedBookingsByCategory, selectedCategory]);
 
   const toggle = (id: string) => setSelected(prev => {
     if (prev.includes(id)) {
@@ -420,9 +463,10 @@ function MakeBookingContent() {
     // Use the same category-wise sorting as the table
     const data = Array.isArray(list) ? [...list] : [];
     const rows = [
-      ['Booking ID','Name','Phone','Seats','Seat Category','Paid','Remaining','Created At'],
+      ['Booking ID','Order No','Name','Phone','Seats','Seat Category','Paid','Remaining','Created At'],
       ...sortedBookingsByCategory.map((b: any) => [
         b.bookingId || b.id || '',
+        (typeof b.bookingNumber === 'number' ? b.bookingNumber : ''),
         b.name || '',
         b.phone || '',
         (b.seats || []).join(' '),
@@ -479,23 +523,21 @@ function MakeBookingContent() {
   }
 
   function exportBookingsExcel(list: any[]) {
-    // Switch to CSV (UTF-8 with BOM) for macOS/Windows compatibility
-    const headers = ['Booking ID','Name','Phone','Seats','Seat Category','Paid','Created At'];
-    const escapeCsv = (v: any) => {
-      const s = (v ?? '').toString();
-      if (s.includes('"') || s.includes(',') || s.includes('\n')) return '"' + s.replace(/"/g,'""') + '"';
-      return s;
-    };
+    // CSV (UTF-8 with BOM) with all cells wrapped as text for left alignment
+    const headers = ['Booking ID','Order No','Name','Phone','Seats','Seat Category','Paid','Remaining','Created At'];
+    const wrapAsText = (v: any) => `"\u200E${String(v ?? '').replace(/"/g,'""')}"`;
     const rows = (Array.isArray(list) ? list : sortedBookingsByCategory).map((b: any) => [
       b.bookingId || b.id || '',
+      (typeof b.bookingNumber === 'number' ? b.bookingNumber : ''),
       b.name || '',
       b.phone || '',
       (b.seats || []).join(' '),
       formatSeatCategoriesOnly(b.seats || []),
       b.paid ?? '',
+      (b.remaining ?? ((b.total ?? 0) - (b.paid ?? 0))),
       b.createdAt ? formatCreatedDisplay(b.createdAt) : ''
     ]);
-    const csv = [headers].concat(rows).map(r => r.map(escapeCsv).join(',')).join('\r\n');
+    const csv = [headers, ...rows].map(r => r.map(wrapAsText).join(',')).join('\r\n');
     const bom = '\uFEFF';
     const blob = new Blob([bom + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -653,7 +695,17 @@ function MakeBookingContent() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ eventId, name, phone: phoneValidation.cleanPhone, seats: selected, total, paid: paidValidation.cleanAmount, showAmount })
+        body: JSON.stringify({ 
+          eventId, 
+          name, 
+          phone: phoneValidation.cleanPhone, 
+          seats: selected, 
+          total, 
+          paid: paidValidation.cleanAmount, 
+          remaining: remaining ? parseFloat(remaining) : undefined,
+          showAmount,
+          showUnPaidStatus 
+        })
       });
 
       if (response.ok) {
@@ -666,6 +718,9 @@ function MakeBookingContent() {
         setPhoneError('');
         setPaid('');
         setPaidError('');
+        setRemaining('');
+        setRemainingError('');
+        setShowUnPaidStatus(false);
         setSelected([]);
         // Refresh all booking data so UI reflects new state immediately
         try {
@@ -802,12 +857,88 @@ function MakeBookingContent() {
     }
   }
 
+  async function deleteBooking(bookingId: string) {
+    const confirmDelete = confirm(`Delete booking ${bookingId}? This will permanently remove the booking and free the seats.`);
+    if (!confirmDelete) return;
+    
+    try {
+      const token = localStorage.getItem('orgToken');
+      if (!token) {
+        alert('No authentication token found');
+        return;
+      }
+      
+      const res = await fetch(`/api/bookings/${bookingId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      
+      if (res.ok) {
+        alert('Booking deleted successfully');
+        // Refresh the bookings list and seat map
+        loadEventData();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err?.error || 'Failed to delete booking');
+      }
+    } catch (e) {
+      alert('Failed to delete booking');
+    }
+  }
+
+  function editBooking(booking: any) {
+    setEditingBooking(booking);
+    setEditTotal(booking.total?.toString() || '');
+    setEditRemaining(booking.remaining?.toString() || '');
+    setEditShowUnPaidStatus(booking.showUnPaidStatus || false);
+    setShowBookings(false);
+    setShowEditModal(true);
+  }
+
+  async function saveBookingEdit() {
+    if (!editingBooking) return;
+    
+    try {
+      const token = localStorage.getItem('orgToken');
+      if (!token) {
+        alert('No authentication token found');
+        return;
+      }
+      
+      const res = await fetch(`/api/bookings/${editingBooking.bookingId}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          total: parseFloat(editTotal) || editingBooking.total,
+          remaining: parseFloat(editRemaining) || 0,
+          showUnPaidStatus: editShowUnPaidStatus
+        })
+      });
+      
+      if (res.ok) {
+        alert('Booking updated successfully');
+        setShowEditModal(false);
+        setEditingBooking(null);
+        // Refresh the bookings list
+        loadEventData();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err?.error || 'Failed to update booking');
+      }
+    } catch (e) {
+      alert('Failed to update booking');
+    }
+  }
+
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 p-8">
       <div className="max-w-6xl mx-auto">
         {/* Header */}
         <div className="bg-white/90 backdrop-blur rounded-3xl p-6 shadow-xl ring-1 ring-slate-200 mb-6">
-          <div className="flex items-start justify-between mb-5">
+            <div className="flex items-start justify-between mb-5">
             <div>
               <div className="flex items-center gap-3 mb-2">
                 <a
@@ -827,10 +958,11 @@ function MakeBookingContent() {
                 <p className="mt-1 text-sm text-slate-700"><span className="font-semibold">Event:</span> {eventName}</p>
               )}
             </div>
-            <div className="flex gap-2">
+            <div className="flex gap-2 items-center">
               <button className="px-3 py-2 rounded-lg border text-slate-700 hover:bg-slate-50" onClick={()=>setShowStats(true)}>View Category Stats</button>
               <button className="px-3 py-2 rounded-lg border text-slate-700 hover:bg-slate-50" onClick={()=>{loadEventData(); setShowBookings(true);}}>View All Bookings</button>
               <button className="px-3 py-2 rounded-lg border text-slate-700 hover:bg-slate-50" onClick={()=>{loadEventData(); setShowSeatsByRow(true);}}>View Seats by Row</button>
+              {/* Category Filter removed from make booking header */}
             </div>
           </div>
           
@@ -858,7 +990,15 @@ function MakeBookingContent() {
             {eventId && auditorium.length > 0 ? (
               <div>
                 {/* Zoom Controls */}
-                <div className="flex items-center justify-end mb-3 gap-2">
+                <div className="flex items-center justify-between mb-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={downloadSeatMapImage}
+                    className="px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50"
+                    title="Download seat map as PNG"
+                  >
+                    Download Seat Map
+                  </button>
                   <span className="text-sm text-slate-600 mr-2">Zoom:</span>
                   <button
                     type="button"
@@ -886,7 +1026,7 @@ function MakeBookingContent() {
                     Reset
                   </button>
                 </div>
-                <div>
+                <div ref={seatMapRef}>
                   <SeatMap 
                     rows={auditorium} 
                     booked={booked} 
@@ -1021,20 +1161,47 @@ function MakeBookingContent() {
                   {paidError && (
                     <p className="mt-1 text-sm text-red-600">{paidError}</p>
                   )}
+                  <div className="mt-2">
+                    <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={showAmount}
+                        onChange={(e) => setShowAmount(e.target.checked)}
+                      />
+                      <span>Show amount on ticket/scan</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Remaining Amount (Optional)</label>
+                  <input
+                    type="number"
+                    value={remaining}
+                    onChange={(e) => setRemaining(e.target.value)}
+                    className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none ${
+                      remainingError ? 'border-red-300 focus:ring-red-500' : 'border-gray-300'
+                    }`}
+                    placeholder="Enter remaining amount (optional)"
+                    min="0"
+                    step="0.01"
+                  />
+                  {remainingError && (
+                    <p className="mt-1 text-sm text-red-600">{remainingError}</p>
+                  )}
+                  <div className="mt-2">
+                    <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={showUnPaidStatus}
+                        onChange={(e) => setShowUnPaidStatus(e.target.checked)}
+                      />
+                      <span>Show unpaid status to gatekeeper</span>
+                    </label>
+                  </div>
                 </div>
               </div>
 
-              {/* Show Amount toggle */}
-              <div className="flex items-center justify-between">
-                <label className="inline-flex items-center gap-2 text-sm text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={showAmount}
-                    onChange={(e) => setShowAmount(e.target.checked)}
-                  />
-                  <span>Show amount on ticket/scan</span>
-                </label>
-              </div>
 
               <div className="flex justify-end">
                 <button
@@ -1109,16 +1276,100 @@ function MakeBookingContent() {
                 
                 <button
                   onClick={createNewBooking}
-                  className="w-full bg-gray-500 hover:bg-gray-600 text-white font-medium py-3 px-4 rounded-lg transition-colors duration-200"
+                  className="w-full bg-gray-500 hover:bg-gray-600 text-white font-medium py-3 px-4 rounded-lg transition-colors duration-200 inline-flex items-center justify-center gap-2"
                 >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                  </svg>
                   Create Another Booking
                 </button>
 
                 <button
                   onClick={cancelLastBooking}
-                  className="w-full bg-red-500 hover:bg-red-600 text-white font-medium py-3 px-4 rounded-lg transition-colors duration-200"
+                  className="w-full bg-red-500 hover:bg-red-600 text-white font-medium py-3 px-4 rounded-lg transition-colors duration-200 inline-flex items-center justify-center gap-2"
                 >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  </svg>
                   Cancel This Booking
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Edit Booking Modal */}
+        {showEditModal && editingBooking && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 relative">
+              <button
+                onClick={() => setShowEditModal(false)}
+                aria-label="Close"
+                className="absolute top-3 right-3 p-2 rounded-full hover:bg-gray-100 text-gray-500 hover:text-gray-700"
+                title="Close"
+              >
+                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+              
+              <div className="text-center mb-6">
+                <h3 className="text-xl font-semibold text-gray-900">Edit Booking</h3>
+                <p className="text-gray-600">Booking ID: {editingBooking.bookingId}</p>
+              </div>
+              
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Total Amount</label>
+                  <input
+                    type="number"
+                    value={editTotal}
+                    onChange={(e) => setEditTotal(e.target.value)}
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none"
+                    placeholder="Enter total amount"
+                    min="0"
+                    step="0.01"
+                  />
+                </div>
+                
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Remaining Amount</label>
+                  <input
+                    type="number"
+                    value={editRemaining}
+                    onChange={(e) => setEditRemaining(e.target.value)}
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none"
+                    placeholder="Enter remaining amount"
+                    min="0"
+                    step="0.01"
+                  />
+                </div>
+                
+                <div className="flex items-center justify-between">
+                  <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={editShowUnPaidStatus}
+                      onChange={(e) => setEditShowUnPaidStatus(e.target.checked)}
+                    />
+                    <span>Show unpaid status to gatekeeper</span>
+                  </label>
+                </div>
+              </div>
+              
+              <div className="flex gap-3 mt-6">
+                <button
+                  onClick={() => setShowEditModal(false)}
+                  className="flex-1 px-4 py-3 bg-gray-500 hover:bg-gray-600 text-white font-medium rounded-lg transition-colors duration-200"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={saveBookingEdit}
+                  className="flex-1 px-4 py-3 bg-blue-500 hover:bg-blue-600 text-white font-medium rounded-lg transition-colors duration-200"
+                >
+                  Save Changes
                 </button>
               </div>
             </div>
@@ -1188,10 +1439,21 @@ function MakeBookingContent() {
       {showBookings && (
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={()=>setShowBookings(false)}>
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl p-6" onClick={(e)=>e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-semibold">Bookings{eventName ? ` for ${eventName}` : ''}</h3>
-              <div className="flex gap-2">
-                <button className="px-3 py-1 border rounded bg-green-600 text-white hover:bg-green-700" onClick={()=>exportBookingsExcel(allBookings)}>Download Excel</button>
+                <div className="flex gap-2 items-center">
+                <select
+                  value={selectedCategory}
+                  onChange={(e) => setSelectedCategory(e.target.value)}
+                  className="rounded-full border border-gray-300 bg-white py-1.5 px-3 text-sm shadow-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
+                  aria-label="Filter by seat category"
+                >
+                  <option value="ALL">All Categories</option>
+                  {availableCategories.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+                <button className="px-3 py-1 border rounded bg-green-600 text-white hover:bg-green-700" onClick={()=>exportBookingsExcel(filteredBookings)}>Download CSV</button>
                 <button className="px-3 py-1 border rounded" onClick={()=>setShowBookings(false)}>Close</button>
               </div>
             </div>
@@ -1200,27 +1462,65 @@ function MakeBookingContent() {
                 <table className="min-w-full text-sm">
                 <thead className="text-left text-slate-600">
                   <tr>
-                    <th className="py-2 pr-4">Booking ID</th>
-                    <th className="py-2 pr-4">Name</th>
-                    <th className="py-2 pr-4">Phone</th>
-                    <th className="py-2 pr-4">Seats</th>
-                    <th className="py-2 pr-4">Seat Category</th>
-                    <th className="py-2 pr-4">Paid</th>
-                    {/* <th className="py-2 pr-4">Remaining</th> */}
-                    <th className="py-2 pr-4">Created</th>
+                    <th className="py-2 pr-4 whitespace-nowrap text-left">Booking ID</th>
+                    <th className="py-2 pr-4 whitespace-nowrap text-left">Order No</th>
+                    <th className="py-2 pr-4 text-left">Name</th>
+                    <th className="py-2 pr-4 whitespace-nowrap text-left">Phone</th>
+                    <th className="py-2 pr-4 text-left">Seats</th>
+                    <th className="py-2 pr-4 text-left">Seat Category</th>
+                    <th className="py-2 pr-4 whitespace-nowrap text-left">Paid</th>
+                    <th className="py-2 pr-4 whitespace-nowrap text-left">Remaining</th>
+                    <th className="py-2 pr-4 whitespace-nowrap text-left">Created</th>
+                    <th className="py-2 pl-2 text-left">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {sortedBookingsByCategory.map((b: any) => (
+                  {filteredBookings.map((b: any) => (
                     <tr key={b.bookingId || b.id} className="border-t">
-                      <td className="py-2 pr-4">{b.bookingId || b.id}</td>
-                      <td className="py-2 pr-4">{b.name ?? '-'}</td>
-                      <td className="py-2 pr-4">{b.phone ?? '-'}</td>
-                      <td className="py-2 pr-4">{(b.seats || []).join(', ')}</td>
-                      <td className="py-2 pr-4">{formatSeatCategoriesOnly(b.seats || [])}</td>
-                      <td className="py-2 pr-4">{b.paid ?? '-'}</td>
-                      {/* <td className="py-2 pr-4">{b.remaining ?? ((b.total ?? 0) - (b.paid ?? 0))}</td> */}
-                      <td className="py-2 pr-4">{b.createdAt ? formatCreatedDisplay(b.createdAt) : '-'}</td>
+                      <td className="py-2 pr-4 whitespace-nowrap text-left">{b.bookingId || b.id}</td>
+                      <td className="py-2 pr-4 whitespace-nowrap text-left">{typeof b.bookingNumber === 'number' ? b.bookingNumber : '-'}</td>
+                      <td className="py-2 pr-4 text-left">{b.name ?? '-'}</td>
+                      <td className="py-2 pr-4 whitespace-nowrap text-left">{b.phone ?? '-'}</td>
+                      <td className="py-2 pr-4 max-w-[140px] truncate text-left">{(b.seats || []).join(', ')}</td>
+                      <td className="py-2 pr-4 max-w-[160px] truncate text-left">{formatSeatCategoriesOnly(b.seats || [])}</td>
+                      <td className="py-2 pr-4 whitespace-nowrap text-left">{b.paid ?? '-'}</td>
+                      <td className="py-2 pr-4 whitespace-nowrap text-left">{(b.remaining ?? ((b.total ?? 0) - (b.paid ?? 0)))}</td>
+                      <td className="py-2 pr-4 whitespace-nowrap text-left">{b.createdAt ? formatCreatedDisplay(b.createdAt) : '-'}</td>
+                      <td className="py-2 pr-4 text-left">
+                        <div className="flex gap-1">
+                          <button
+                            onClick={() => window.open(`/ticket/${b.bookingId || b.id}`, '_blank')}
+                            className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 text-xs font-medium px-2 py-1 rounded hover:bg-blue-50 transition-colors"
+                            title="View Ticket"
+                          >
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                            </svg>
+                            View
+                          </button>
+                          <button
+                            onClick={() => editBooking(b)}
+                            className="inline-flex items-center gap-1 text-green-600 hover:text-green-800 text-xs font-medium px-2 py-1 rounded hover:bg-green-50 transition-colors"
+                            title="Edit Booking"
+                          >
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                            </svg>
+                            Edit
+                          </button>
+                          <button
+                            onClick={() => deleteBooking(b.bookingId || b.id)}
+                            className="inline-flex items-center gap-1 text-red-600 hover:text-red-800 text-xs font-medium px-2 py-1 rounded hover:bg-red-50 transition-colors"
+                            title="Delete Booking"
+                          >
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                            Delete
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

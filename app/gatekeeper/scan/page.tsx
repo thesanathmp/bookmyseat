@@ -396,16 +396,12 @@ function GateKeeperScanContent() {
                       <p className="text-lg text-gray-900">₹{Number(scanResult.booking.total || 0).toFixed(0)}</p>
                     </div>
                   )}
-                  <div>
-                    {/* {scanResult.booking.status === 'PENDING' ? (
-                      <>
-                        <label className="block text-sm font-semibold text-red-600 mb-1">Remaining Amount</label>
-                        <p className="text-lg font-semibold text-red-700">₹{(() => { const total = Number(scanResult.booking.total || 0); const paid = Number(scanResult.booking.paid || 0); const remPaise = Math.max(0, Math.round(total*100) - Math.round(paid*100)); return (remPaise/100).toFixed(0); })()}</p>
-                      </>
-                    ) : (
-                      <div className="h-0 md:h-auto" />
-                    )} */}
-                  </div>
+                  {scanResult.booking.showUnPaidStatus && scanResult.booking.remaining > 0 && (
+                    <div>
+                      <label className="block text-sm font-semibold text-red-600 mb-1">Remaining Amount</label>
+                      <p className="text-lg font-semibold text-red-700">₹{Number(scanResult.booking.remaining || 0).toFixed(0)}</p>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
