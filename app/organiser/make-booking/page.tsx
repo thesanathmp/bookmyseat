@@ -764,7 +764,7 @@ function MakeBookingContent() {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-        <span className="ml-3 text-gray-600">Loading events...</span>
+        <span className="ml-3 text-gray-600">Loading bookings...</span>
       </div>
     );
   }
@@ -934,42 +934,43 @@ function MakeBookingContent() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 p-8">
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 p-2 sm:p-4 md:p-8">
       <div className="max-w-6xl mx-auto">
         {/* Header */}
-        <div className="bg-white/90 backdrop-blur rounded-3xl p-6 shadow-xl ring-1 ring-slate-200 mb-6">
-            <div className="flex items-start justify-between mb-5">
-            <div>
-              <div className="flex items-center gap-3 mb-2">
+        <div className="bg-white/90 backdrop-blur rounded-3xl p-4 sm:p-6 shadow-xl ring-1 ring-slate-200 mb-4 sm:mb-6">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between mb-4 sm:mb-5 gap-3">
+            <div className="flex-1">
+              <div className="flex items-center gap-2 sm:gap-3 mb-2">
                 <a
                   href="/organiser/events"
-                  className="inline-flex items-center px-3 py-2 font-medium text-red-500 text-2xl hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors duration-200"
+                  className="inline-flex items-center px-2 sm:px-3 py-1.5 sm:py-2 font-medium text-red-500 text-xl sm:text-2xl hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors duration-200"
                   title="Back to Events"
                 >
-                  <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className="w-3 h-3 sm:w-4 sm:h-4 mr-1 sm:mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
                   </svg>
-                  Back to Events
+                  <span className="hidden sm:inline">Back to Events</span>
+                  <span className="sm:hidden">Back</span>
                 </a>
               </div>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900">Make Booking</h1>
-              <p className="text-sm text-slate-500">Select seats and create bookings for your customers</p>
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Make Booking</h1>
+              <p className="text-xs sm:text-sm text-slate-500">Select seats and create bookings for your customers</p>
               {eventName && (
-                <p className="mt-1 text-sm text-slate-700"><span className="font-semibold">Event:</span> {eventName}</p>
+                <p className="mt-1 text-xs sm:text-sm text-slate-700"><span className="font-semibold">Event:</span> {eventName}</p>
               )}
             </div>
-            <div className="flex gap-2 items-center">
-              <button className="px-3 py-2 rounded-lg border text-slate-700 hover:bg-slate-50" onClick={()=>setShowStats(true)}>View Category Stats</button>
-              <button className="px-3 py-2 rounded-lg border text-slate-700 hover:bg-slate-50" onClick={()=>{loadEventData(); setShowBookings(true);}}>View All Bookings</button>
-              <button className="px-3 py-2 rounded-lg border text-slate-700 hover:bg-slate-50" onClick={()=>{loadEventData(); setShowSeatsByRow(true);}}>View Seats by Row</button>
+            <div className="flex flex-wrap gap-2 items-center">
+              <button className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg border text-slate-700 hover:bg-slate-50 text-sm" onClick={()=>setShowStats(true)}>View Category Stats</button>
+              <button className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg border text-slate-700 hover:bg-slate-50 text-sm" onClick={()=>{loadEventData(); setShowBookings(true);}}>View All Bookings</button>
+              <button className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg border text-slate-700 hover:bg-slate-50 text-sm" onClick={()=>{loadEventData(); setShowSeatsByRow(true);}}>View Seats by Row</button>
               {/* Category Filter removed from make booking header */}
             </div>
           </div>
           
           <div className="max-w-md">
-            <label className="block text-sm font-medium text-gray-700 mb-2">Select Event</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1.5 sm:mb-2">Select Event</label>
             <select 
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none"
+              className="w-full px-3 sm:px-4 py-2.5 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none text-sm sm:text-base"
               value={eventId} 
               onChange={e => setEventId(e.target.value)}
             >
@@ -986,33 +987,33 @@ function MakeBookingContent() {
         {/* Main Content */}
         <div className="space-y-6">
           {/* Seat Map */}
-          <div className="bg-white/90 backdrop-blur rounded-3xl p-6 shadow-xl ring-1 ring-slate-200">
+          <div className="bg-white/90 backdrop-blur rounded-3xl p-4 sm:p-6 shadow-xl ring-1 ring-slate-200">
             {eventId && auditorium.length > 0 ? (
               <div>
                 {/* Zoom Controls */}
-                <div className="flex items-center justify-between mb-3 gap-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 gap-2">
                   <button
                     type="button"
                     onClick={downloadSeatMapImage}
-                    className="px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50"
+                    className="px-2.5 sm:px-3 py-1.5 rounded-md border text-slate-700 hover:bg-slate-50 text-sm"
                     title="Download seat map as PNG"
                   >
                     Download Seat Map
                   </button>
-                  <span className="text-sm text-slate-600 mr-2">Zoom:</span>
+                  <span className="text-xs sm:text-sm text-slate-600 sm:mr-2">Zoom:</span>
                   <button
                     type="button"
                     onClick={() => setZoom(z => Math.max(0.5, Math.round((z - 0.1) * 10) / 10))}
-                    className="px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50"
+                    className="px-2.5 sm:px-3 py-1.5 rounded-md border text-slate-700 hover:bg-slate-50 text-sm"
                     title="Zoom Out"
                   >
                     -
                   </button>
-                  <span className="text-sm w-14 text-center">{Math.round(zoom * 100)}%</span>
+                  <span className="text-xs sm:text-sm w-12 sm:w-14 text-center">{Math.round(zoom * 100)}%</span>
                   <button
                     type="button"
                     onClick={() => setZoom(z => Math.min(2, Math.round((z + 0.1) * 10) / 10))}
-                    className="px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50"
+                    className="px-2.5 sm:px-3 py-1.5 rounded-md border text-slate-700 hover:bg-slate-50 text-sm"
                     title="Zoom In"
                   >
                     +
@@ -1020,7 +1021,7 @@ function MakeBookingContent() {
                   <button
                     type="button"
                     onClick={() => setZoom(1)}
-                    className="px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50"
+                    className="px-2.5 sm:px-3 py-1.5 rounded-md border text-slate-700 hover:bg-slate-50 text-sm"
                     title="Reset Zoom"
                   >
                     Reset
@@ -1058,8 +1059,8 @@ function MakeBookingContent() {
           </div>
 
           {/* Booking Details Section */}
-          <div className="bg-white/90 backdrop-blur rounded-3xl p-6 shadow-xl ring-1 ring-slate-200">
-            <h2 className="text-xl font-bold text-slate-900 mb-4">Booking Details</h2>
+          <div className="bg-white/90 backdrop-blur rounded-3xl p-4 sm:p-6 shadow-xl ring-1 ring-slate-200">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 mb-3 sm:mb-4">Booking Details</h2>
             
                           {selected.length > 0 && (
                 <div className="mb-6 p-4 bg-blue-50 rounded-xl">
@@ -1115,24 +1116,24 @@ function MakeBookingContent() {
             <form onSubmit={createBooking} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Customer Name</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5 sm:mb-2">Customer Name</label>
                   <input
                     type="text"
                     value={name}
                     onChange={e => setName(e.target.value)}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none"
+                    className="w-full px-3 sm:px-4 py-2.5 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none text-sm sm:text-base"
                     placeholder="Enter customer name"
                     required
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Phone Number</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5 sm:mb-2">Phone Number</label>
                   <input
                     type="tel"
                     value={phone}
                     onChange={handlePhoneChange}
-                    className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none ${
+                    className={`w-full px-3 sm:px-4 py-2.5 sm:py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none text-sm sm:text-base ${
                       phoneError ? 'border-red-300 focus:ring-red-500' : 'border-gray-300'
                     }`}
                     placeholder="Enter 10-digit phone number"
@@ -1140,17 +1141,17 @@ function MakeBookingContent() {
                     required
                   />
                   {phoneError && (
-                    <p className="mt-1 text-sm text-red-600">{phoneError}</p>
+                    <p className="mt-1 text-xs sm:text-sm text-red-600">{phoneError}</p>
                   )}
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Amount Paid</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5 sm:mb-2">Amount Paid</label>
                   <input
                     type="number"
                     value={paid}
                     onChange={handlePaidChange}
-                    className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none ${
+                    className={`w-full px-3 sm:px-4 py-2.5 sm:py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none text-sm sm:text-base ${
                       paidError ? 'border-red-300 focus:ring-red-500' : 'border-gray-300'
                     }`}
                     placeholder="Enter amount paid"
@@ -1159,10 +1160,10 @@ function MakeBookingContent() {
                     required
                   />
                   {paidError && (
-                    <p className="mt-1 text-sm text-red-600">{paidError}</p>
+                    <p className="mt-1 text-xs sm:text-sm text-red-600">{paidError}</p>
                   )}
                   <div className="mt-2">
-                    <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+                    <label className="inline-flex items-center gap-2 text-xs sm:text-sm text-slate-700">
                       <input
                         type="checkbox"
                         checked={showAmount}
@@ -1174,12 +1175,12 @@ function MakeBookingContent() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Remaining Amount (Optional)</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5 sm:mb-2">Remaining Amount (Optional)</label>
                   <input
                     type="number"
                     value={remaining}
                     onChange={(e) => setRemaining(e.target.value)}
-                    className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none ${
+                    className={`w-full px-3 sm:px-4 py-2.5 sm:py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none text-sm sm:text-base ${
                       remainingError ? 'border-red-300 focus:ring-red-500' : 'border-gray-300'
                     }`}
                     placeholder="Enter remaining amount (optional)"
@@ -1187,10 +1188,10 @@ function MakeBookingContent() {
                     step="0.01"
                   />
                   {remainingError && (
-                    <p className="mt-1 text-sm text-red-600">{remainingError}</p>
+                    <p className="mt-1 text-xs sm:text-sm text-red-600">{remainingError}</p>
                   )}
                   <div className="mt-2">
-                    <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+                    <label className="inline-flex items-center gap-2 text-xs sm:text-sm text-slate-700">
                       <input
                         type="checkbox"
                         checked={showUnPaidStatus}
@@ -1203,11 +1204,11 @@ function MakeBookingContent() {
               </div>
 
 
-              <div className="flex justify-end">
+              <div className="flex flex-col sm:flex-row justify-end">
                 <button
                   type="submit"
                   disabled={selected.length === 0 || loading}
-                  className="px-8 py-3 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors duration-200 font-semibold"
+                  className="w-full sm:w-auto px-6 sm:px-8 py-2.5 sm:py-3 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors duration-200 font-semibold"
                 >
                   {loading ? 'Creating Booking...' : 'Create Booking'}
                 </button>

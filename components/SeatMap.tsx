@@ -27,6 +27,7 @@ export default function SeatMap({ rows, booked, groups, selected, onToggle, curv
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const [lineMetrics, setLineMetrics] = useState<{ width: number; left: number }>({ width: 0, left: 0 });
+  const [isMobile, setIsMobile] = useState(false);
   useEffect(() => {
     const el = scrollRef.current;
     const contentEl = contentRef.current;
@@ -44,6 +45,14 @@ export default function SeatMap({ rows, booked, groups, selected, onToggle, curv
       window.removeEventListener('resize', update);
     };
   }, [rows]);
+
+  // Track viewport to tweak label offsets on mobile like in visual editor
+  useEffect(() => {
+    const checkIsMobile = () => setIsMobile(typeof window !== 'undefined' && window.innerWidth < 768);
+    checkIsMobile();
+    window.addEventListener('resize', checkIsMobile);
+    return () => window.removeEventListener('resize', checkIsMobile);
+  }, []);
   
   // Use smaller, compact sizes with better spacing
   const getSeatSize = () => {
@@ -338,7 +347,7 @@ export default function SeatMap({ rows, booked, groups, selected, onToggle, curv
           >
             <span
               className="text-xs md:text-sm font-bold text-slate-700 select-none"
-              style={blockIdx === 1 ? { transform: 'translateX(-54px)' } : undefined}
+              style={blockIdx === 1 ? { transform: `translateX(${isMobile ? '-36px' : '-54px'})` } : undefined}
             >
               {r.label}
             </span>
@@ -385,7 +394,7 @@ export default function SeatMap({ rows, booked, groups, selected, onToggle, curv
         <div className="p-4">
           {/* Stage */}
           <div className="text-center mb-4">
-            <div className="mx-auto w-40 h-4 rounded-t-lg bg-amber-300 mb-2"></div>
+            <div className="mx-auto w-32 h-4 rounded-t-lg bg-amber-300 mb-2"></div>
             <div className="text-sm font-semibold text-slate-700 uppercase">Stage</div>
           </div>
           
