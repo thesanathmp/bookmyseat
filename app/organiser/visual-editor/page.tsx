@@ -107,7 +107,20 @@ export default function Page() {
   const [zoom, setZoom] = useState(1);
   const [headerAlignments, setHeaderAlignments] = useState<('left' | 'center' | 'right')[]>([]);
   const [rightOffset, setRightOffset] = useState(70);
+  const [isMobile, setIsMobile] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Check if device is mobile
+  React.useEffect(() => {
+    const checkIsMobile = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    
+    checkIsMobile();
+    window.addEventListener('resize', checkIsMobile);
+    return () => window.removeEventListener('resize', checkIsMobile);
+  }, []);
+
   function getColumnsArray(r: SeatRow): number[] {
     if (r.sections?.columns && r.sections.columns.length > 0) return r.sections.columns;
     if (r.sections && (r.sections.left || r.sections.center || r.sections.right)) {
@@ -119,8 +132,8 @@ export default function Page() {
     const blocks: React.JSX.Element[] = [];
     let seatCounter = 1;
     const columns = getColumnsArray(r);
-    const SEAT = 28; // px
-    const GAP = 8;   // px
+    const SEAT = 28; // px - original desktop size
+    const GAP = 8;   // px - original desktop size
     const categoryAllowed = preferredCategories.length === 0 || (r.category ? preferredCategories.includes(r.category) : true);
     
     columns.forEach((count, blockIdx) => {
@@ -143,7 +156,9 @@ export default function Page() {
           >
             <span
               className="text-xs md:text-sm font-bold text-slate-700 select-none"
-              style={blockIdx === 1 ? { transform: 'translateX(-54px)' } : undefined}
+              style={blockIdx === 1 ? { 
+                transform: `translateX(${isMobile ? '-36px' : '-54px'})`
+              } : undefined}
             >
               {r.label}
             </span>
@@ -480,80 +495,91 @@ export default function Page() {
       .custom-scrollbar::-webkit-scrollbar-thumb:hover {
         background: #059669;
       }
+      
+      /* Responsive translateX for row labels */
+      @media (min-width: 768px) {
+        [style*="--translate-x-mobile"] {
+          transform: translateX(var(--translate-x-desktop)) !important;
+        }
+      }
     `}</style>
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 p-8">
-      <div className="max-w-6xl mx-auto grid grid-cols-12 gap-6">
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 p-2 sm:p-4 md:p-6 lg:p-8">
+      <div className="max-w-6xl mx-auto"> 
         {/* Editor Column */}
         
-        <div className="col-span-12 lg:col-span-8 lg:col-start-3 bg-white/90 backdrop-blur rounded-3xl p-6 shadow-xl ring-1 ring-slate-200">
-          <div className="flex items-start justify-between mb-5">
-            <div>
-              <div className="flex items-center gap-3 mb-2">
+        <div className="bg-white/90 backdrop-blur rounded-xl sm:rounded-2xl lg:rounded-3xl p-3 sm:p-4 md:p-6 shadow-xl ring-1 ring-slate-200">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between mb-4 sm:mb-5 gap-3 sm:gap-0">
+            <div className="flex-1">
+              <div className="flex items-center gap-2 sm:gap-3 mb-2">
                 <a
                   href="/organiser/events"
-                  className="inline-flex items-center px-3 py-2 font-medium text-red-500 text-2xl hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors duration-200"
+                  className="inline-flex items-center px-2 sm:px-3 py-1.5 sm:py-2 font-medium text-red-500 text-lg sm:text-xl lg:text-2xl hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors duration-200"
                   title="Back to Events"
                 >
-                  <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className="w-3 h-3 sm:w-4 sm:h-4 mr-1 sm:mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
                   </svg>
-                  Back to Events
+                  <span className="hidden xs:inline">Back to Events</span>
+                  <span className="xs:hidden">Back</span>
                 </a>
               </div>
-              <h2 className="text-2xl font-bold tracking-tight text-slate-900">Visual Seat Editor</h2>
-              <p className="text-sm text-slate-500">Add rows, set categories and preview your layout.</p>
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Visual Seat Editor</h2>
+              <p className="text-xs sm:text-sm text-slate-500">Add rows, set categories and preview your layout.</p>
             </div>
-            <div className="flex gap-2">
-              <button className="px-3 py-2 rounded-lg bg-cyan-500 text-white hover:bg-cyan-400 transition-colors inline-flex items-center gap-2" onClick={addRow} title="Add Row" aria-label="Add Row">
-                <IconPlus className="w-4 h-4" />
+            <div className="flex flex-wrap gap-1.5 sm:gap-2">
+              <button className="px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-cyan-500 text-white hover:bg-cyan-400 transition-colors inline-flex items-center gap-1 sm:gap-2 text-sm" onClick={addRow} title="Add Row" aria-label="Add Row">
+                <IconPlus className="w-3 h-3 sm:w-4 sm:h-4" />
                 <span className="hidden sm:inline">Add Row</span>
+                <span className="sm:hidden">Add</span>
               </button>
-              <button className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 transition-colors inline-flex items-center gap-2" onClick={handleImportClick} title="Import JSON" aria-label="Import JSON">
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <button className="px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 transition-colors inline-flex items-center gap-1 sm:gap-2 text-sm" onClick={handleImportClick} title="Import JSON" aria-label="Import JSON">
+                <svg className="w-3 h-3 sm:w-4 sm:h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   <path d="M12 3v12" /><path d="M8 11l4 4 4-4" /><path d="M20 21H4" />
                 </svg>
                 <span className="hidden sm:inline">Import JSON</span>
+                <span className="sm:hidden">Import</span>
               </button>
-              <button className="px-3 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-lime-300 transition-colors inline-flex items-center gap-2" onClick={()=>setShowPreview(true)} title="Preview" aria-label="Preview">
-                <IconEye className="w-4 h-4" />
+              <button className="px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-lime-300 transition-colors inline-flex items-center gap-1 sm:gap-2 text-sm" onClick={()=>setShowPreview(true)} title="Preview" aria-label="Preview">
+                <IconEye className="w-3 h-3 sm:w-4 sm:h-4" />
                 <span className="hidden sm:inline">Preview</span>
+                <span className="sm:hidden">View</span>
               </button>
             </div>
           </div>
 
           {/* Section Alignment Control */}
-          <div className="mb-5 p-4 border rounded-xl bg-blue-50">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="font-semibold text-slate-700"> Main Section Alignment</span>
+          <div className="mb-4 sm:mb-5 p-3 sm:p-4 border rounded-xl bg-blue-50">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+              <span className="font-semibold text-slate-700 text-sm sm:text-base">Main Section Alignment</span>
               <select
                 value={sectionAlignment}
                 onChange={(e) => setSectionAlignment(e.target.value as 'left' | 'center' | 'right')}
-                className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none"
+                className="px-2 sm:px-3 py-1.5 sm:py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none text-sm w-full sm:w-auto"
               >
                 <option value="left">Left Align</option>
                 <option value="center">Center Align</option>
                 <option value="right">Right Align</option>
               </select>
-              <span className="text-sm text-slate-600">Controls how sections are aligned in the layout</span>
+              <span className="text-xs sm:text-sm text-slate-600">Controls how sections are aligned in the layout</span>
             </div>
             {/* Preference multi-select (dropdown + checkboxes) */}
-            <div className="mt-4">
-              <div className="flex items-center gap-3 mb-2">
-                <span className="font-semibold text-slate-700">Preference</span>
-                <div className="relative">
+            <div className="mt-3 sm:mt-4">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 mb-2">
+                <span className="font-semibold text-slate-700 text-sm sm:text-base">Preference</span>
+                <div className="relative w-full sm:w-auto">
                   <button
                     onClick={()=>setShowPreferenceDropdown(prev=>!prev)}
-                    className="px-3 py-2 border border-gray-300 rounded-lg bg-white hover:bg-gray-50 transition-colors inline-flex items-center gap-2"
+                    className="w-full sm:w-auto px-2 sm:px-3 py-1.5 sm:py-2 border border-gray-300 rounded-lg bg-white hover:bg-gray-50 transition-colors inline-flex items-center justify-between gap-2 text-sm"
                   >
                     <span>{preferredCategories.length === 0 ? 'All Categories' : `${preferredCategories.length} Selected`}</span>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg className="w-3 h-3 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                     </svg>
                   </button>
                   {showPreferenceDropdown && (
-                    <div className="absolute top-full left-0 mt-1 w-64 bg-white border border-gray-300 rounded-lg shadow-lg z-10 p-3">
+                    <div className="absolute top-full left-0 right-0 sm:right-auto mt-1 w-full sm:w-64 bg-white border border-gray-300 rounded-lg shadow-lg z-10 p-2 sm:p-3">
                       <div className="mb-2">
-                        <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
+                        <label className="inline-flex items-center gap-2 text-xs sm:text-sm cursor-pointer">
                           <input
                             type="checkbox"
                             checked={preferredCategories.length === 0}
@@ -565,10 +591,10 @@ export default function Page() {
                           <span>All Categories</span>
                         </label>
                       </div>
-                      <div className="space-y-1">
+                      <div className="space-y-1 max-h-32 overflow-y-auto">
                         {Array.from(new Set([...(categories.map(c=>c.name)), ...rows.map(r=>r.category||'').filter(Boolean) as string[]]))
                           .map((name)=> (
-                          <label key={name} className="flex items-center gap-2 text-sm cursor-pointer hover:bg-gray-50 p-1 rounded">
+                          <label key={name} className="flex items-center gap-2 text-xs sm:text-sm cursor-pointer hover:bg-gray-50 p-1 rounded">
                             <input
                               type="checkbox"
                               checked={preferredCategories.length===0 ? true : preferredCategories.includes(name)}
@@ -598,56 +624,59 @@ export default function Page() {
           
 
           {/* Manage price categories */}
-          <div className="mb-5 p-4 border rounded-xl bg-slate-50">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="font-semibold text-slate-700">Price Categories</span>
-              <input
-                className="px-3 py-2 border rounded-lg w-44 focus:outline-none focus:ring-2 focus:ring-slate-300"
-                placeholder="Add category"
-                value={newCategory}
-                onChange={(e)=>setNewCategory(e.target.value)}
-              />
-              <input
-                className="px-3 py-2 border rounded-lg w-24 focus:outline-none focus:ring-2 focus:ring-slate-300"
-                placeholder="Price"
-                type="number"
-                value={newPrice}
-                onChange={(e)=>setNewPrice(e.target.value)}
-              />
-              <button
-                className="px-3 py-2 rounded-lg bg-cyan-500 text-white hover:bg-cyan-400 transition-colors inline-flex items-center gap-2"
-                onClick={()=>{
-                  const name = newCategory.trim();
-                  const price = Number(newPrice);
-                  if (!name || isNaN(price)) return;
-                  setCategories(prev => prev.some(c => c.name === name) ? prev : [...prev, {name, price}]);
-                  setNewCategory('');
-                  setNewPrice('');
-                }}
-                title="Add Category"
-                aria-label="Add Category"
-              >
-                <IconPlus className="w-4 h-4" />
-                <span className="hidden sm:inline">Add</span>
-              </button>
+          <div className="mb-4 sm:mb-5 p-3 sm:p-4 border rounded-xl bg-slate-50">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center gap-2 sm:gap-3">
+              <span className="font-semibold text-slate-700 text-sm sm:text-base">Price Categories</span>
+              <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 w-full sm:w-auto">
+                <input
+                  className="px-2 sm:px-3 py-1.5 sm:py-2 border rounded-lg w-full sm:w-44 focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm"
+                  placeholder="Add category"
+                  value={newCategory}
+                  onChange={(e)=>setNewCategory(e.target.value)}
+                />
+                <input
+                  className="px-2 sm:px-3 py-1.5 sm:py-2 border rounded-lg w-full sm:w-24 focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm"
+                  placeholder="Price"
+                  type="number"
+                  value={newPrice}
+                  onChange={(e)=>setNewPrice(e.target.value)}
+                />
+                <button
+                  className="px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-cyan-500 text-white hover:bg-cyan-400 transition-colors inline-flex items-center justify-center gap-1 sm:gap-2 text-sm w-full sm:w-auto"
+                  onClick={()=>{
+                    const name = newCategory.trim();
+                    const price = Number(newPrice);
+                    if (!name || isNaN(price)) return;
+                    setCategories(prev => prev.some(c => c.name === name) ? prev : [...prev, {name, price}]);
+                    setNewCategory('');
+                    setNewPrice('');
+                  }}
+                  title="Add Category"
+                  aria-label="Add Category"
+                >
+                  <IconPlus className="w-3 h-3 sm:w-4 sm:h-4" />
+                  <span className="hidden sm:inline">Add</span>
+                  <span className="sm:hidden">Add Category</span>
+                </button>
+              </div>
             </div>
             {categories.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-3 flex flex-wrap gap-1.5 sm:gap-2">
                 {categories.map((cat) => (
-                  <span key={cat.name} className="inline-flex items-center gap-2 px-2.5 py-1 text-xs font-medium border rounded-full bg-white text-slate-700">
+                  <span key={cat.name} className="inline-flex items-center gap-1 sm:gap-2 px-2 sm:px-2.5 py-1 text-xs font-medium border rounded-full bg-white text-slate-700">
                     <span className="inline-flex items-center gap-1">
-                      <span className="inline-block px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">₹{cat.price}</span>
-                      {cat.name}
+                      <span className="inline-block px-1 sm:px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs">₹{cat.price}</span>
+                      <span className="text-xs">{cat.name}</span>
                     </span>
                     <button
-                      className="text-red-500 hover:text-red-600 inline-flex items-center"
+                      className="text-red-500 hover:text-red-600 inline-flex items-center p-0.5"
                       title={`Remove ${cat.name}`}
                       onClick={()=>{
                         setCategories(prev => prev.filter(c => c.name !== cat.name));
                         // If any row uses a removed category, keep the value on the row; it will still show in the select as fallback option
                       }}
                     >
-                      <IconX />
+                      <IconX className="w-3 h-3" />
                     </button>
                   </span>
                 ))}
@@ -656,12 +685,12 @@ export default function Page() {
           </div>
 
           {/* Global Header Alignment Controls */}
-          <div className="mb-5 p-4 border rounded-xl bg-slate-50">
-            <div className="flex items-center justify-between mb-3">
-              <span className="font-semibold text-slate-700">Header Alignment</span>
+          <div className="mb-4 sm:mb-5 p-3 sm:p-4 border rounded-xl bg-slate-50">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 gap-1 sm:gap-0">
+              <span className="font-semibold text-slate-700 text-sm sm:text-base">Header Alignment</span>
               <span className="text-xs text-slate-500">Price category position per column</span>
             </div>
-            <div className="flex flex-wrap gap-3 items-center">
+            <div className="flex flex-wrap gap-2 sm:gap-3 items-center">
               {(() => {
                 // Get the maximum number of columns across all rows
                 const maxColumns = Math.max(0, ...rows.map(r => {
@@ -670,7 +699,7 @@ export default function Page() {
                 }));
                 
                 if (maxColumns === 0) {
-                  return <span className="text-sm text-slate-500">Add sections to rows to configure header alignment</span>;
+                  return <span className="text-xs sm:text-sm text-slate-500">Add sections to rows to configure header alignment</span>;
                 }
                 
                 return Array.from({ length: maxColumns }, (_, idx) => {
@@ -679,14 +708,14 @@ export default function Page() {
                     return null;
                   }
                   return (
-                    <div key={`header-${idx}`} className="flex items-center gap-2">
-                      <span className="text-sm font-medium text-slate-600">Column {idx + 1}</span>
+                    <div key={`header-${idx}`} className="flex flex-col sm:flex-row items-start sm:items-center gap-1 sm:gap-2 w-full sm:w-auto">
+                      <span className="text-xs sm:text-sm font-medium text-slate-600">Column {idx + 1}</span>
                       <select
                         value={getHeaderAlignment(idx)}
                         onChange={(e)=>{
                           setHeaderAlignment(idx, e.target.value as 'left'|'center'|'right');
                         }}
-                        className="px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-slate-300"
+                        className="px-2 sm:px-3 py-1.5 sm:py-2 border rounded-lg text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-slate-300 w-full sm:w-auto"
                       >
                         <option value="left">Left</option>
                         <option value="center">Center</option>
@@ -700,18 +729,18 @@ export default function Page() {
           </div>
 
           {/* Right Offset Control */}
-          <div className="mb-5 p-4 border rounded-xl bg-slate-50">
-            <div className="flex items-center justify-between mb-3">
-              <span className="font-semibold text-slate-700">Right Column Offset</span>
+          <div className="mb-4 sm:mb-5 p-3 sm:p-4 border rounded-xl bg-slate-50">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 gap-1 sm:gap-0">
+              <span className="font-semibold text-slate-700 text-sm sm:text-base">Right Column Offset</span>
               <span className="text-xs text-slate-500">Adjust horizontal position of right column headers</span>
             </div>
-            <div className="flex items-center gap-3">
-              <label className="text-sm text-slate-600">Offset (pixels):</label>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+              <label className="text-xs sm:text-sm text-slate-600">Offset (pixels):</label>
               <input
                 type="number"
                 value={rightOffset}
                 onChange={(e) => setRightOffset(Number(e.target.value) || 0)}
-                className="w-24 px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300"
+                className="w-20 sm:w-24 px-2 sm:px-3 py-1.5 sm:py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm"
                 min="0"
                 max="200"
               />
@@ -731,45 +760,59 @@ export default function Page() {
                   onDragStart={(e)=>onDragStart(e, rowIndex)}
                   onDragOver={(e)=>onDragOver(e, rowIndex)}
                   onDrop={(e)=>onDrop(e, rowIndex)}
-                  className={`p-4 rounded-xl border border-slate-200 ${selectedRowIndex===rowIndex ? 'ring-2 ring-slate-300' : 'hover:shadow-md'} bg-white flex flex-col gap-3 transition-shadow`}
+                  className={`p-3 sm:p-4 rounded-xl border border-slate-200 ${selectedRowIndex===rowIndex ? 'ring-2 ring-slate-300' : 'hover:shadow-md'} bg-white flex flex-col gap-3 transition-shadow`}
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 bg-slate-100 rounded-lg flex items-center justify-center font-bold">{row.label}</div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 sm:gap-3">
+                      <div className="w-8 h-8 sm:w-10 sm:h-10 bg-slate-100 rounded-lg flex items-center justify-center font-bold text-sm sm:text-base">{row.label}</div>
                       <div>
-                        <div className="font-semibold">Row {row.label}</div>
-                        <div className="text-sm text-slate-500">Category: {row.category || 'None selected'}</div>
+                        <div className="font-semibold text-sm sm:text-base">Row {row.label}</div>
+                        <div className="text-xs sm:text-sm text-slate-500">Category: {row.category || 'None selected'}</div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <input type="number" min={0} value={row.totalSeats} onChange={(e)=>setSeatCount(rowIndex, Number(e.target.value))} className="w-24 px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300" />
-                      <select value={row.category} onChange={(e)=>{ const sel = e.target.value; const cat = categories.find(c=>c.name===sel); updateRow(rowIndex, { category: sel, price: cat?.price }); }} className="px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300">
-                        <option value="">Select category...</option>
-                        {/* Ensure current row category is selectable even if not in the managed list */}
-                        {row.category && !categories.some(c => c.name === row.category) && (
-                          <option value={row.category}>{row.category}</option>
-                        )}
-                        {categories.map((cat)=> (
-                          <option key={cat.name} value={cat.name}>{cat.name} - ₹{cat.price}</option>
-                        ))}
-                      </select>
-                      <button className="px-2.5 py-1.5 text-sm text-red-600 hover:bg-red-50 rounded-lg inline-flex items-center gap-2" onClick={()=>removeRow(rowIndex)} title="Delete Row" aria-label="Delete Row">
-                        <IconTrash className="w-4 h-4" />
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 w-full sm:w-auto">
+                      <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                        <input 
+                          type="number" 
+                          min={0} 
+                          value={row.totalSeats} 
+                          onChange={(e)=>setSeatCount(rowIndex, Number(e.target.value))} 
+                          className="w-full sm:w-24 px-2 sm:px-3 py-1.5 sm:py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm" 
+                          placeholder="Seats"
+                        />
+                        <select 
+                          value={row.category} 
+                          onChange={(e)=>{ const sel = e.target.value; const cat = categories.find(c=>c.name===sel); updateRow(rowIndex, { category: sel, price: cat?.price }); }} 
+                          className="w-full sm:w-auto px-2 sm:px-3 py-1.5 sm:py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm"
+                        >
+                          <option value="">Select category...</option>
+                          {/* Ensure current row category is selectable even if not in the managed list */}
+                          {row.category && !categories.some(c => c.name === row.category) && (
+                            <option value={row.category}>{row.category}</option>
+                          )}
+                          {categories.map((cat)=> (
+                            <option key={cat.name} value={cat.name}>{cat.name} - ₹{cat.price}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <button className="px-2 sm:px-2.5 py-1.5 text-xs sm:text-sm text-red-600 hover:bg-red-50 rounded-lg inline-flex items-center gap-1 sm:gap-2 w-full sm:w-auto justify-center" onClick={()=>removeRow(rowIndex)} title="Delete Row" aria-label="Delete Row">
+                        <IconTrash className="w-3 h-3 sm:w-4 sm:h-4" />
                         <span className="hidden sm:inline">Delete</span>
+                        <span className="sm:hidden">Delete Row</span>
                       </button>
                     </div>
                   </div>
 
                   {/* Seat quick toggle */}
                   <div className="overflow-x-auto">
-                    <div className={`flex gap-1.5 items-center py-2 ${sectionAlignment === 'left' ? 'justify-start' : sectionAlignment === 'right' ? 'justify-end' : 'justify-center'}`}>
+                    <div className={`flex gap-1 sm:gap-1.5 items-center py-2 min-w-max ${sectionAlignment === 'left' ? 'justify-start' : sectionAlignment === 'right' ? 'justify-end' : 'justify-center'}`}>
                       {Array.from({ length: row.totalSeats }).map((_, seatIdx) => {
                         const seatNo = seatIdx + 1;
                         const rowCategoryAllowed = preferredCategories.length === 0 || (row.category ? preferredCategories.includes(row.category) : true);
                         const disabled = (row.disabledSeats?.includes(seatNo) || false) || !rowCategoryAllowed;
                         return (
-                          <button key={seatNo} onClick={()=>toggleSeatDisabled(rowIndex, seatNo)} disabled={!rowCategoryAllowed} className={`w-8 h-8 rounded-md border flex items-center justify-center text-[11px] font-bold transition-colors ${disabled ? 'bg-gray-200 text-gray-600 border-gray-300' : 'bg-emerald-500 text-white hover:bg-emerald-600 border-emerald-600'}`} title={`Seat ${seatNo}`}>
+                          <button key={seatNo} onClick={()=>toggleSeatDisabled(rowIndex, seatNo)} disabled={!rowCategoryAllowed} className={`w-6 h-6 sm:w-8 sm:h-8 rounded-md border flex items-center justify-center text-[10px] sm:text-[11px] font-bold transition-colors touch-manipulation ${disabled ? 'bg-gray-200 text-gray-600 border-gray-300' : 'bg-emerald-500 text-white hover:bg-emerald-600 border-emerald-600'}`} title={`Seat ${seatNo}`}>
                             {seatNo}
                           </button>
                         );
@@ -778,63 +821,67 @@ export default function Page() {
                   </div>
 
                   {/* Sections editor (multi-section) */}
-                  <div className="flex flex-col gap-2 text-sm">
-                    <div className="flex items-center justify-between">
+                  <div className="flex flex-col gap-2 text-xs sm:text-sm">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <span className="font-medium">Sections</span>
                       <button
-                        className="px-2.5 py-1.5 border rounded-lg hover:bg-slate-50 inline-flex items-center gap-2"
+                        className="px-2 sm:px-2.5 py-1.5 border rounded-lg hover:bg-slate-50 inline-flex items-center gap-1 sm:gap-2 text-xs sm:text-sm w-full sm:w-auto justify-center"
                         onClick={()=>{
                           const current = row.sections?.columns || [];
                           ensureColumnsTotal(rowIndex, [...current, 0]);
                         }}
                       >
-                        <IconPlus className="w-4 h-4" />
+                        <IconPlus className="w-3 h-3 sm:w-4 sm:h-4" />
                         <span className="hidden sm:inline">Add Section</span>
+                        <span className="sm:hidden">Add Section</span>
                       </button>
                     </div>
 
                     {row.sections?.columns && row.sections.columns.length > 0 ? (
-                      <div className="flex flex-wrap gap-2 items-center">
+                      <div className="flex flex-wrap gap-1.5 sm:gap-2 items-center">
                         {row.sections.columns.map((val:number, ci:number) => (
-                          <div key={ci} className="flex items-center gap-1">
-                            <span className="text-xs text-slate-500">S{ci+1}</span>
-                            <input
-                              type="number"
-                              value={val}
-                              min={0}
-                              onChange={(e)=>{
-                                const next = [...(row.sections?.columns||[])];
-                                next[ci] = Number(e.target.value);
-                                ensureColumnsTotal(rowIndex, next);
-                              }}
-                              className="w-24 px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300"
-                            />
-                            <select
-                              value={row.sections?.alignments?.[ci] || 'center'}
-                              onChange={(e)=>{
-                                const nextAlign = [...(row.sections?.alignments||[])];
-                                nextAlign[ci] = e.target.value as 'left'|'center'|'right';
-                                setRows(prev => prev.map((r,i)=> i===rowIndex ? { ...r, sections: { ...(r.sections||{}), columns: row.sections?.columns, alignments: nextAlign } } : r));
-                              }}
-                              className="px-2 py-1 border rounded-lg text-xs"
-                            >
-                              <option value="left">Left</option>
-                              <option value="center">Center</option>
-                              <option value="right">Right</option>
-                            </select>
-                            <button
-                              className="px-2.5 py-1.5 text-red-600 hover:bg-red-50 rounded-lg inline-flex items-center"
-                              onClick={()=>{
-                                const next = (row.sections?.columns||[]).filter((_:any,idx:number)=>idx!==ci);
-                                // Also remove matching alignment index
-                                const nextAlign = (row.sections?.alignments||[]).filter((_:any,idx:number)=>idx!==ci);
-                                setRows(prev => prev.map((r,i)=> i===rowIndex ? { ...r, sections: { ...(r.sections||{}), columns: next, alignments: nextAlign } } : r));
-                                ensureColumnsTotal(rowIndex, next);
-                              }}
-                              title="Remove section"
-                            >
-                              <IconX className="w-4 h-4" />
-                            </button>
+                          <div key={ci} className="flex flex-col sm:flex-row items-start sm:items-center gap-1 sm:gap-1 p-2 border rounded-lg bg-slate-50">
+                            <span className="text-xs text-slate-500 font-medium">S{ci+1}</span>
+                            <div className="flex flex-col sm:flex-row gap-1 sm:gap-1">
+                              <input
+                                type="number"
+                                value={val}
+                                min={0}
+                                onChange={(e)=>{
+                                  const next = [...(row.sections?.columns||[])];
+                                  next[ci] = Number(e.target.value);
+                                  ensureColumnsTotal(rowIndex, next);
+                                }}
+                                className="w-16 sm:w-20 px-2 py-1 border rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300 text-xs"
+                                placeholder="Seats"
+                              />
+                              <select
+                                value={row.sections?.alignments?.[ci] || 'center'}
+                                onChange={(e)=>{
+                                  const nextAlign = [...(row.sections?.alignments||[])];
+                                  nextAlign[ci] = e.target.value as 'left'|'center'|'right';
+                                  setRows(prev => prev.map((r,i)=> i===rowIndex ? { ...r, sections: { ...(r.sections||{}), columns: row.sections?.columns, alignments: nextAlign } } : r));
+                                }}
+                                className="px-2 py-1 border rounded-lg text-xs w-16 sm:w-20"
+                              >
+                                <option value="left">Left</option>
+                                <option value="center">Center</option>
+                                <option value="right">Right</option>
+                              </select>
+                              <button
+                                className="px-1.5 py-1 text-red-600 hover:bg-red-50 rounded-lg inline-flex items-center text-xs"
+                                onClick={()=>{
+                                  const next = (row.sections?.columns||[]).filter((_:any,idx:number)=>idx!==ci);
+                                  // Also remove matching alignment index
+                                  const nextAlign = (row.sections?.alignments||[]).filter((_:any,idx:number)=>idx!==ci);
+                                  setRows(prev => prev.map((r,i)=> i===rowIndex ? { ...r, sections: { ...(r.sections||{}), columns: next, alignments: nextAlign } } : r));
+                                  ensureColumnsTotal(rowIndex, next);
+                                }}
+                                title="Remove section"
+                              >
+                                <IconX className="w-3 h-3" />
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -849,24 +896,27 @@ export default function Page() {
           </div>
 
           {/* Create Venue Section (moved to bottom) */}
-          <div className="mt-5 p-4 border rounded-xl bg-slate-50">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="font-semibold text-slate-700">Create Venue</span>
-              <input
-                className="px-3 py-2 border rounded-lg w-64 focus:outline-none focus:ring-2 focus:ring-slate-300"
-                placeholder="Enter auditorium name"
-                value={auditoriumName}
-                onChange={(e)=>setAuditoriumName(e.target.value)}
-              />
-              <button
-                className="px-4 py-2 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 transition-colors inline-flex items-center gap-2"
-                onClick={createAuditorium}
-                title="Create Venue"
-                aria-label="Create Venue"
-              >
-                <IconPlus className="w-4 h-4" />
-                <span className="hidden sm:inline">Create Venue</span>
-              </button>
+          <div className="mt-4 sm:mt-5 p-3 sm:p-4 border rounded-xl bg-slate-50">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center gap-2 sm:gap-3">
+              <span className="font-semibold text-slate-700 text-sm sm:text-base">Create Venue</span>
+              <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 w-full sm:w-auto">
+                <input
+                  className="px-2 sm:px-3 py-1.5 sm:py-2 border rounded-lg w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm"
+                  placeholder="Enter auditorium name"
+                  value={auditoriumName}
+                  onChange={(e)=>setAuditoriumName(e.target.value)}
+                />
+                <button
+                  className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 transition-colors inline-flex items-center justify-center gap-1 sm:gap-2 text-sm w-full sm:w-auto"
+                  onClick={createAuditorium}
+                  title="Create Venue"
+                  aria-label="Create Venue"
+                >
+                  <IconPlus className="w-3 h-3 sm:w-4 sm:h-4" />
+                  <span className="hidden sm:inline">Create Venue</span>
+                  <span className="sm:hidden">Create Venue</span>
+                </button>
+              </div>
             </div>
             <div className="mt-2 text-xs text-slate-500">
               Save your seat layout and price categories as a new auditorium venue.
@@ -882,46 +932,48 @@ export default function Page() {
     {showPreview && (
       <>
         <style dangerouslySetInnerHTML={{ __html: scrollbarStyles }} />
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={()=>setShowPreview(false)}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full h-full max-h-[95vh] overflow-y-auto" onClick={(e)=>e.stopPropagation()}>
-          <div className="flex items-center justify-between p-4 border-b">
-            <h3 className="text-lg font-semibold">Layout Preview</h3>
-            <button className="px-3 py-1 border rounded" onClick={()=>setShowPreview(false)}>Close</button>
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-2 sm:p-4" onClick={()=>setShowPreview(false)}>
+          <div className="bg-white rounded-xl sm:rounded-2xl shadow-2xl w-full h-full max-h-[95vh] overflow-y-auto" onClick={(e)=>e.stopPropagation()}>
+          <div className="flex items-center justify-between p-3 sm:p-4 border-b">
+            <h3 className="text-base sm:text-lg font-semibold">Layout Preview</h3>
+            <button className="px-2 sm:px-3 py-1 sm:py-1.5 border rounded text-sm" onClick={()=>setShowPreview(false)}>Close</button>
           </div>
-          <div className="p-4">
-            <div className="text-center mb-4">
-              <div className="mx-auto w-40 h-4 rounded-t-lg bg-amber-300 mb-2"></div>
-              <div className="text-sm font-semibold text-slate-700 uppercase">Stage</div>
+          <div className="p-2 sm:p-4">
+            <div className="text-center mb-3 sm:mb-4">
+              <div className="mx-auto w-32 sm:w-40 h-3 sm:h-4 rounded-t-lg bg-amber-300 mb-2"></div>
+              <div className="text-xs sm:text-sm font-semibold text-slate-700 uppercase">Stage</div>
             </div>
             
             {/* Zoom Controls */}
-            <div className="flex items-center justify-end mb-3 gap-2">
-              <span className="text-sm text-slate-600 mr-2">Zoom:</span>
-              <button
-                type="button"
-                onClick={() => setZoom(z => Math.max(0.5, Math.round((z - 0.1) * 10) / 10))}
-                className="px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50"
-                title="Zoom Out"
-              >
-                -
-              </button>
-              <span className="text-sm w-14 text-center">{Math.round(zoom * 100)}%</span>
-              <button
-                type="button"
-                onClick={() => setZoom(z => Math.min(2, Math.round((z + 0.1) * 10) / 10))}
-                className="px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50"
-                title="Zoom In"
-              >
-                +
-              </button>
-              <button
-                type="button"
-                onClick={() => setZoom(1)}
-                className="px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50"
-                title="Reset Zoom"
-              >
-                Reset
-              </button>
+            <div className="flex flex-col sm:flex-row items-center justify-end mb-3 gap-2">
+              <span className="text-xs sm:text-sm text-slate-600">Zoom:</span>
+              <div className="flex items-center gap-1 sm:gap-2">
+                <button
+                  type="button"
+                  onClick={() => setZoom(z => Math.max(0.5, Math.round((z - 0.1) * 10) / 10))}
+                  className="px-2 sm:px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50 text-sm"
+                  title="Zoom Out"
+                >
+                  -
+                </button>
+                <span className="text-xs sm:text-sm w-12 sm:w-14 text-center">{Math.round(zoom * 100)}%</span>
+                <button
+                  type="button"
+                  onClick={() => setZoom(z => Math.min(2, Math.round((z + 0.1) * 10) / 10))}
+                  className="px-2 sm:px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50 text-sm"
+                  title="Zoom In"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZoom(1)}
+                  className="px-2 sm:px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50 text-sm"
+                  title="Reset Zoom"
+                >
+                  Reset
+                </button>
+              </div>
             </div>
             
             <div className="overflow-x-auto custom-scrollbar w-full">

@@ -44,10 +44,15 @@ export default function GateKeeperManagement() {
   const fetchEvents = async () => {
     try {
       // This would need to be implemented - get organiser's events
-      const response = await fetch('/api/organiser/events');
+      const token = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : '';
+      const response = await fetch('/api/organiser/events', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
       if (response.ok) {
         const data = await response.json();
         setEvents(data.events || []);
+      } else if (response.status === 401) {
+        setError('Unauthorized. Please login again.');
       }
     } catch (error) {
       
@@ -59,10 +64,15 @@ export default function GateKeeperManagement() {
     
     setLoading(true);
     try {
-      const response = await fetch(`/api/organiser/gatekeepers?eventId=${selectedEventId}`);
+      const token = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : '';
+      const response = await fetch(`/api/organiser/gatekeepers?eventId=${selectedEventId}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
       if (response.ok) {
         const data = await response.json();
         setGateKeepers(data.gateKeepers || []);
+      } else if (response.status === 401) {
+        setError('Unauthorized. Please login again.');
       }
     } catch (error) {
       
@@ -94,10 +104,12 @@ export default function GateKeeperManagement() {
     }
 
     try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : '';
       const response = await fetch('/api/organiser/gatekeepers', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         body: JSON.stringify({
           ...newGateKeeper,
@@ -114,6 +126,10 @@ export default function GateKeeperManagement() {
         setShowCreateForm(false);
         fetchGateKeepers();
       } else {
+        if (response.status === 401) {
+          setError('Unauthorized. Please login again.');
+          return;
+        }
         setError(data.error || 'Failed to create gate keeper');
       }
     } catch (error) {
@@ -129,10 +145,12 @@ export default function GateKeeperManagement() {
     }
 
     try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : '';
       const response = await fetch(`/api/organiser/gatekeepers/${gateKeeperId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         body: JSON.stringify({
           status,
@@ -145,6 +163,10 @@ export default function GateKeeperManagement() {
         fetchGateKeepers();
       } else {
         const data = await response.json();
+        if (response.status === 401) {
+          setError('Unauthorized. Please login again.');
+          return;
+        }
         setError(data.error || 'Failed to update gate keeper');
       }
     } catch (error) {
@@ -163,10 +185,12 @@ export default function GateKeeperManagement() {
     }
 
     try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : '';
       const response = await fetch(`/api/organiser/gatekeepers/${gateKeeperId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         body: JSON.stringify({
           password: newPassword,
@@ -178,6 +202,10 @@ export default function GateKeeperManagement() {
         setSuccess('Password updated successfully');
       } else {
         const data = await response.json();
+        if (response.status === 401) {
+          setError('Unauthorized. Please login again.');
+          return;
+        }
         setError(data.error || 'Failed to update password');
       }
     } catch (error) {

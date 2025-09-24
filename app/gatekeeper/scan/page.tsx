@@ -429,7 +429,7 @@ function GateKeeperScanContent() {
                     <p className="text-lg text-gray-900 font-mono">{scanResult.booking.bookingId}</p>
                   </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-500 mb-1">Order Number</label>
+                  <label className="block text-sm font-medium text-gray-500 mb-1">Ticket Order Number</label>
                   <p className="text-lg text-gray-900">{scanResult.booking.bookingNumber ?? '—'}</p>
                 </div>
                   <div>
