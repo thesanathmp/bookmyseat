@@ -3,8 +3,17 @@ import './globals.css';
 import Image from 'next/image';
 export const metadata = {
   title: 'tititai - Stage, Screen & Beyond',
+  description: 'BookMySeat - Event Management Platform',
   icons: {
-    icon: '/app-icon.png',
+    icon: [
+      { url: '/favicon.ico', sizes: 'any' },
+      { url: '/app-icon.png', sizes: '32x32', type: 'image/png' },
+      { url: '/app-icon.png', sizes: '16x16', type: 'image/png' },
+    ],
+    apple: [
+      { url: '/app-icon.png', sizes: '180x180', type: 'image/png' },
+    ],
+    shortcut: '/favicon.ico',
   }
 };
 export default function RootLayout({ children }: { children: React.ReactNode }) {

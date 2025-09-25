@@ -37,6 +37,7 @@ model Event {
   date         DateTime
   auditoriumId String   @db.ObjectId
   orgId        String?
+  isDeleted    Boolean  @default(false)
   createdAt    DateTime @default(now())
 }
 

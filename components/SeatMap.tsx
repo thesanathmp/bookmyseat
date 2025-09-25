@@ -20,7 +20,7 @@ const scrollbarStyles = `
   }
 `;
 
-export default function SeatMap({ rows, booked, groups, selected, onToggle, curved = false, sectioned = false, zoom = 1, headerAlignments = [], rightOffset = 0 }: any) {
+export default function SeatMap({ rows, booked, blocked = [], groups, selected, onToggle, curved = false, sectioned = false, zoom = 1, headerAlignments = [], rightOffset = 0, interactionMode = 'book', highlight = [] }: any) {
   // Calculate optimal seat size based on total seats
   const maxSeatsInRow = Math.max(...rows.map((r: any) => r.totalSeats));
   // Track scroll container to compute full-width divider line independent of viewport
@@ -111,8 +111,8 @@ export default function SeatMap({ rows, booked, groups, selected, onToggle, curv
   // Common row content width to align all rows (simple and sectioned)
   const commonRowAreaWidthPx = gridTotalWidthPx > 0 ? gridTotalWidthPx + 32 : 0;
   
-  const getSeatColor = (id: string, isBooked: boolean, isSelected: boolean, category?: string) => {
-    if (isBooked) return 'bg-gray-400 text-gray-700 cursor-not-allowed border-gray-500';
+  const getSeatColor = (id: string, isBooked: boolean, isSelected: boolean, category?: string, isBlocked?: boolean) => {
+    if (isBooked) return 'bg-red-500 text-white cursor-not-allowed border-red-600';
     if (isSelected) return 'bg-blue-600 text-green-600 border-green-500 shadow-lg ring-2 ring-blue-300';
     
     // Check for seat groups first
@@ -165,14 +165,16 @@ export default function SeatMap({ rows, booked, groups, selected, onToggle, curv
           const id = `${row.label}${seatNumber}`;
           const isBooked = booked?.includes(id);
           const isSelected = selected?.includes(id);
+          const isBlocked = blocked?.includes(id);
           if (isBooked) console.log('Seat booked:', id, 'Booked array:', booked);
           const grp = groups?.find((g: any) => g.seats?.includes(id));
+          const isBlockMode = interactionMode === 'block';
           
           return (
             <button
               key={id}
-              title={grp ? `${grp.name} - ₹${grp.price}` : `${row.category || 'Regular'} - Seat ${id}`}
-              disabled={isBooked}
+              title={isBlocked ? `Seat ${id} (Disabled)` : (grp ? `${grp.name} - ₹${grp.price}` : `${row.category || 'Regular'} - Seat ${id}`)}
+              disabled={isBooked || (!isBlockMode && isBlocked)}
               onClick={() => onToggle(id)}
               style={{
                 width: seatSize.width,
@@ -183,8 +185,8 @@ export default function SeatMap({ rows, booked, groups, selected, onToggle, curv
               }}
               className={`
                 rounded font-bold transition-all duration-300 border-2 shadow-md relative overflow-hidden flex items-center justify-center
-                ${getSeatColor(id, isBooked, isSelected, row.category)}
-                ${!isBooked ? 'hover:border-slate-400 hover:shadow-lg hover:-translate-y-1' : 'opacity-80'}
+                ${isBlocked ? (isBlockMode ? 'bg-gray-300 text-gray-700 border-gray-400' : 'bg-gray-300 text-gray-700 border-gray-400 cursor-not-allowed') : getSeatColor(id, isBooked, isSelected, row.category)}
+                ${!isBooked && (!isBlocked || isBlockMode) ? 'hover:border-slate-400 hover:shadow-lg hover:-translate-y-1' : 'opacity-80'}
                 ${isSelected ? 'scale-110 z-10' : ''}
                 ${maxSeatsInRow > 30 ? '' : 'hover:scale-110'}
               `}
@@ -192,7 +194,7 @@ export default function SeatMap({ rows, booked, groups, selected, onToggle, curv
               <span className="relative z-10 leading-none">
                 {seatNumber}
               </span>
-              {!isBooked && (
+              {!isBooked && (!isBlocked || isBlockMode) && (
                 <div className="absolute inset-0 bg-gradient-to-br from-white/20 to-transparent opacity-0 hover:opacity-100 transition-opacity duration-300"></div>
               )}
             </button>
@@ -237,13 +239,15 @@ export default function SeatMap({ rows, booked, groups, selected, onToggle, curv
                     const id = `${row.label}${currentSeatNumber}`;
                     const isBooked = booked?.includes(id);
                     const isSelected = selected?.includes(id);
+                    const isBlocked = blocked?.includes(id);
                     const grp = groups?.find((g: any) => g.seats?.includes(id));
+                    const isBlockMode = interactionMode === 'block';
                     
                     return (
                       <button
                         key={id}
-                        title={grp ? `${grp.name} - ₹${grp.price}` : `${row.category || 'Regular'} - Seat ${id}`}
-                        disabled={isBooked}
+                        title={isBlocked ? `Seat ${id} (Disabled)` : (grp ? `${grp.name} - ₹${grp.price}` : `${row.category || 'Regular'} - Seat ${id}`)}
+                        disabled={isBooked || (!isBlockMode && isBlocked)}
                         onClick={() => onToggle(id)}
                         style={{
                           width: seatSize.width,
@@ -254,15 +258,15 @@ export default function SeatMap({ rows, booked, groups, selected, onToggle, curv
                         }}
                         className={`
                           rounded font-bold transition-all duration-300 border-2 shadow-md relative overflow-hidden flex items-center justify-center
-                          ${getSeatColor(id, isBooked, isSelected, row.category)}
-                          ${!isBooked ? 'hover:border-slate-400 hover:shadow-lg' : 'opacity-80'}
+                          ${isBlocked ? (isBlockMode ? 'bg-gray-300 text-gray-700 border-gray-400' : 'bg-gray-300 text-gray-700 border-gray-400 cursor-not-allowed') : getSeatColor(id, isBooked, isSelected, row.category)}
+                          ${!isBooked && (!isBlocked || isBlockMode) ? 'hover:border-slate-400 hover:shadow-lg' : 'opacity-80'}
                           ${isSelected ? 'z-10' : ''}
                         `}
                       >
                         <span className="relative z-10 leading-none">
                           {currentSeatNumber}
                         </span>
-                        {!isBooked && (
+                        {!isBooked && (!isBlocked || isBlockMode) && (
                           <div className="absolute inset-0 bg-gradient-to-br from-white/20 to-transparent opacity-0 hover:opacity-100 transition-opacity duration-300"></div>
                         )}
                       </button>
@@ -317,7 +321,9 @@ export default function SeatMap({ rows, booked, groups, selected, onToggle, curv
         const id = `${r.label}${no}`;
         const isBooked = booked?.includes(id);
         const isSelected = selected?.includes(id);
-        const disabled = r.disabledSeats?.includes(no) || false;
+        const isBlocked = blocked?.includes(id);
+        const isBlockMode = interactionMode === 'block';
+        const disabled = (r.disabledSeats?.includes(no) || false) || (!isBlockMode && isBlocked);
         
         return (
           <button
@@ -327,11 +333,11 @@ export default function SeatMap({ rows, booked, groups, selected, onToggle, curv
             className={`
               w-7 h-7 rounded flex items-center justify-center text-[11px] font-bold border-2 transition-all duration-200
               ${disabled ? 'bg-gray-300 text-gray-700 border-gray-400 cursor-not-allowed' : 
-                isBooked ? 'bg-red-500 text-gray-700 border-gray-500 cursor-not-allowed' :
+                isBooked ? 'bg-red-500 text-white border-red-600 cursor-not-allowed' :
                 isSelected ? 'bg-blue-600 text-white border-blue-700 shadow-lg ring-2 ring-blue-300' :
-                'bg-white text-gray-600 border-green-500 hover:bg-green-50 hover:border-green-600 cursor-pointer'}
+                (isBlocked ? 'bg-gray-300 text-gray-700 border-gray-400' : 'bg-white text-gray-600 border-green-500 hover:bg-green-50 hover:border-green-600 cursor-pointer')}
             `}
-            title={disabled ? `Seat ${no} (Disabled)` : isBooked ? `Seat ${no} (Booked)` : `Seat ${no}`}
+            title={disabled ? `Seat ${no} (Disabled)` : isBooked ? `Seat ${no} (Booked)` : (isBlocked ? `Seat ${no} (Disabled)` : `Seat ${no}`)}
           >
             {no}
           </button>

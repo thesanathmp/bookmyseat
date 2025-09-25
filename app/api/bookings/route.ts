@@ -2,7 +2,7 @@
 import { NextResponse } from 'next/server';
 // import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
-import { createBooking as mongoCreateBooking, checkExistingBookings, listRecentBookings, getEventById } from '@/lib/mongodb-direct';
+import { createBooking as mongoCreateBooking, checkExistingBookings, listRecentBookings, getEventById, getBlockedSeats } from '@/lib/mongodb-direct';
 import { MongoClient } from 'mongodb';
 
 // Force dynamic rendering
@@ -70,6 +70,17 @@ export async function POST(req: Request) {
     } catch (error:any) {
       // Ignore duplicate check errors and proceed
     }
+
+    // Blocked seats check
+    try {
+      const blocked = await getBlockedSeats(body.eventId);
+      const req = Array.isArray(body.seats) ? body.seats : [];
+      const blockedSet = new Set(blocked || []);
+      const intersects = req.some((s: string) => blockedSet.has(s));
+      if (intersects) {
+        return NextResponse.json({ error: 'Some seats are blocked' }, { status: 409 });
+      }
+    } catch {}
     
     const total = Number(body.total);
     const paid = Number(body.paid || 0);

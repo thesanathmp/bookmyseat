@@ -6,7 +6,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import SeatMap from '@/components/SeatMap';
 import WhatsAppShareButton from '@/components/WhatsAppShareButton';
-import { toPng } from 'html-to-image';
+// @ts-ignore - html2canvas types not available
+import html2canvas from 'html2canvas';
 
 function MakeBookingContent() {
   const [events, setEvents] = useState<any[]>([]);
@@ -16,8 +17,11 @@ function MakeBookingContent() {
   const [auditoriumMeta, setAuditoriumMeta] = useState<any>(null);
   const [groups, setGroups] = useState<any[]>([]);
   const [booked, setBooked] = useState<string[]>([]);
+  const [blocked, setBlocked] = useState<string[]>([]);
   const [allBookings, setAllBookings] = useState<any[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
+  const [blockMode, setBlockMode] = useState(false);
+  const [blockSelection, setBlockSelection] = useState<string[]>([]);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [phoneError, setPhoneError] = useState('');
@@ -50,18 +54,62 @@ function MakeBookingContent() {
   const seatMapRef = useRef<HTMLDivElement | null>(null);
 
   const downloadSeatMapImage = async () => {
+    const node = seatMapRef.current;
+    if (!node) return;
+
+    const previousZoom = zoom;
     try {
-      const node = seatMapRef.current;
-      if (!node) return;
-      const dataUrl = await toPng(node, { background: '#ffffff', cacheBust: true, pixelRatio: 2 });
+      // Ensure intrinsic sizing
+      setZoom(1);
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+
+      // Clone into an offscreen container to avoid viewport clipping/overlays
+      const offscreen = document.createElement('div');
+      offscreen.style.position = 'fixed';
+      offscreen.style.left = '-10000px';
+      offscreen.style.top = '0';
+      offscreen.style.background = '#ffffff';
+      offscreen.style.zIndex = '-1';
+
+      const clone = node.cloneNode(true) as HTMLElement;
+      // Remove any transforms that depend on runtime zoom
+      (clone as HTMLElement).style.transform = 'none';
+      (clone as HTMLElement).style.position = 'static';
+      offscreen.appendChild(clone);
+      document.body.appendChild(offscreen);
+
+      // Allow layout
+      await new Promise(requestAnimationFrame);
+
+      const fullWidth = Math.max(clone.scrollWidth, clone.clientWidth);
+      const fullHeight = Math.max(clone.scrollHeight, clone.clientHeight);
+
+      const canvas = await html2canvas(clone, {
+        backgroundColor: '#ffffff',
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        width: fullWidth,
+        height: fullHeight,
+        logging: false
+      });
+
+      const dataUrl = canvas.toDataURL('image/png', 1.0);
       const link = document.createElement('a');
       const ts = new Date();
       const tsStr = `${ts.getFullYear()}-${String(ts.getMonth()+1).padStart(2,'0')}-${String(ts.getDate()).padStart(2,'0')}_${String(ts.getHours()).padStart(2,'0')}${String(ts.getMinutes()).padStart(2,'0')}`;
       link.download = `seatmap-${eventName || 'event'}-${tsStr}.png`;
       link.href = dataUrl;
       link.click();
+
+      // Cleanup
+      document.body.removeChild(offscreen);
     } catch (e) {
-      alert('Failed to export seat map image');
+      console.error('Screenshot error:', e);
+      alert('Failed to export seat map image. Please try again.');
+    } finally {
+      setZoom(previousZoom);
     }
   };
 
@@ -166,6 +214,15 @@ function MakeBookingContent() {
         setBooked(bookedSeats);
       } else {
         
+      }
+
+      // Load blocked seats
+      const blockedRes = await fetch(`/api/events/${eventId}/blocks`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (blockedRes.ok) {
+        const data = await blockedRes.json();
+        setBlocked(Array.isArray(data?.seats) ? data.seats : []);
       }
     } catch (error) {
       
@@ -298,7 +355,12 @@ function MakeBookingContent() {
     return base.filter((b: any) => getBookingCategory(b) === selectedCategory);
   }, [sortedBookingsByCategory, selectedCategory]);
 
-  const toggle = (id: string) => setSelected(prev => {
+  const toggle = (id: string) => {
+    if (blockMode) {
+      setBlockSelection(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+      return;
+    }
+    setSelected(prev => {
     if (prev.includes(id)) {
       // If seat is already selected, remove it
       return prev.filter(x => x !== id);
@@ -320,8 +382,53 @@ function MakeBookingContent() {
         setShowCategoryWarning(true);
         return prev; // Do not change selection until user confirms
       }
-    }
-  });
+      }
+    });
+  };
+
+  async function applyBlockSeats() {
+    if (!eventId || blockSelection.length === 0) return;
+    try {
+      const token = localStorage.getItem('orgToken');
+      if (!token) return;
+      const res = await fetch(`/api/events/${eventId}/blocks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ seats: blockSelection })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setBlocked(Array.isArray(data?.seats) ? data.seats : []);
+        setBlockSelection([]);
+        setBlockMode(false);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err?.error || 'Failed to block seats');
+      }
+    } catch {}
+  }
+
+  async function applyUnblockSeats() {
+    if (!eventId || blockSelection.length === 0) return;
+    try {
+      const token = localStorage.getItem('orgToken');
+      if (!token) return;
+      const res = await fetch(`/api/events/${eventId}/blocks`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ seats: blockSelection })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setBlocked(Array.isArray(data?.seats) ? data.seats : []);
+        setBlockSelection([]);
+        setBlockMode(false);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err?.error || 'Failed to unblock seats');
+      }
+    } catch {}
+  }
 
   // Handle modal actions for cross-category selection
   const confirmStartFreshWithPendingSeat = () => {
@@ -991,54 +1098,68 @@ function MakeBookingContent() {
             {eventId && auditorium.length > 0 ? (
               <div>
                 {/* Zoom Controls */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 gap-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 gap-3">
                   <button
                     type="button"
                     onClick={downloadSeatMapImage}
-                    className="px-2.5 sm:px-3 py-1.5 rounded-md border text-slate-700 hover:bg-slate-50 text-sm"
-                    title="Download seat map as PNG"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-slate-700 hover:bg-slate-50 text-sm transition-colors duration-200"
+                    title="Download seat map as high-quality PNG"
                   >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
                     Download Seat Map
                   </button>
-                  <span className="text-xs sm:text-sm text-slate-600 sm:mr-2">Zoom:</span>
-                  <button
-                    type="button"
-                    onClick={() => setZoom(z => Math.max(0.5, Math.round((z - 0.1) * 10) / 10))}
-                    className="px-2.5 sm:px-3 py-1.5 rounded-md border text-slate-700 hover:bg-slate-50 text-sm"
-                    title="Zoom Out"
-                  >
-                    -
-                  </button>
-                  <span className="text-xs sm:text-sm w-12 sm:w-14 text-center">{Math.round(zoom * 100)}%</span>
-                  <button
-                    type="button"
-                    onClick={() => setZoom(z => Math.min(2, Math.round((z + 0.1) * 10) / 10))}
-                    className="px-2.5 sm:px-3 py-1.5 rounded-md border text-slate-700 hover:bg-slate-50 text-sm"
-                    title="Zoom In"
-                  >
-                    +
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setZoom(1)}
-                    className="px-2.5 sm:px-3 py-1.5 rounded-md border text-slate-700 hover:bg-slate-50 text-sm"
-                    title="Reset Zoom"
-                  >
-                    Reset
-                  </button>
+
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                    <span className="text-xs sm:text-sm text-slate-600">Zoom</span>
+                    <div className="inline-flex items-stretch rounded-md border overflow-hidden">
+                      <button
+                        type="button"
+                        aria-label="Zoom out"
+                        onClick={() => setZoom(z => Math.max(0.5, Math.round((z - 0.1) * 10) / 10))}
+                        className="px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
+                        title="Zoom Out"
+                      >
+                        −
+                      </button>
+                      <span className="px-3 py-1.5 text-sm min-w-[3.5rem] text-center select-none bg-white">
+                        {Math.round(zoom * 100)}%
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Zoom in"
+                        onClick={() => setZoom(z => Math.min(2, Math.round((z + 0.1) * 10) / 10))}
+                        className="px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
+                        title="Zoom In"
+                      >
+                        +
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setZoom(1)}
+                      className="px-3 py-1.5 rounded-md border text-slate-700 hover:bg-slate-50 text-sm"
+                      title="Reset Zoom"
+                    >
+                      Reset
+                    </button>
+                  </div>
                 </div>
-                <div ref={seatMapRef}>
+                <div ref={seatMapRef} data-seatmap="true">
                   <SeatMap 
                     rows={auditorium} 
-                    booked={booked} 
+                    booked={booked}
+                    blocked={blocked}
                     groups={groups} 
-                    selected={selected} 
+                    selected={blockMode ? blockSelection : selected} 
                     onToggle={toggle}
                     curved={auditoriumMeta?.curved || false}
                     sectioned={auditoriumMeta?.layoutType === 'sectioned'}
                     zoom={zoom}
                     headerAlignments={headerAlignments}
                     rightOffset={rightOffset}
+                    interactionMode={blockMode ? 'block' : 'book'}
                   />
                 </div>
               </div>
@@ -1058,9 +1179,43 @@ function MakeBookingContent() {
             )}
           </div>
 
-          {/* Booking Details Section */}
+          {/* Booking / Block Controls Section */}
           <div className="bg-white/90 backdrop-blur rounded-3xl p-4 sm:p-6 shadow-xl ring-1 ring-slate-200">
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900 mb-3 sm:mb-4">Booking Details</h2>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 sm:mb-4">
+              <h2 className="text-lg sm:text-xl font-bold text-slate-900">Booking Details</h2>
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-slate-700">Block/Unblock</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={blockMode}
+                    onClick={()=>{ setBlockMode(v => { const next = !v; if (!next) setBlockSelection([]); return next; }); }}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 ${blockMode ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                    aria-label="Toggle block mode"
+                  >
+                    <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200 ${blockMode ? 'translate-x-5' : 'translate-x-1'}`} />
+                  </button>
+                </div>
+                {blockMode && (
+                  <div className="flex items-center gap-2">
+                    <button className="px-3 py-1.5 rounded bg-slate-600 text-white hover:bg-slate-700" onClick={applyBlockSeats} disabled={blockSelection.length===0}>Block selected</button>
+                    <button className="px-3 py-1.5 rounded bg-slate-100 text-slate-800 border hover:bg-slate-200" onClick={applyUnblockSeats} disabled={blockSelection.length===0}>Unblock selected</button>
+                  </div>
+                )}
+              </div>
+            </div>
+            {blockMode && (
+              <div className="mb-4 p-3 rounded bg-slate-50 border text-sm text-slate-700">
+                <div className="flex flex-wrap gap-2 mb-2">
+                  <span className="font-semibold">Selected seats to {blockSelection.some(s=>blocked.includes(s)) ? 'unblock' : 'block'}:</span>
+                  {blockSelection.length === 0 ? <span>None</span> : blockSelection.map(s => <span key={s} className="px-2 py-0.5 rounded bg-slate-200">{s}</span>)}
+                </div>
+              </div>
+            )}
+            {!blockMode && (
+            <>
+            <h2 className="sr-only">Booking Details</h2>
             
                           {selected.length > 0 && (
                 <div className="mb-6 p-4 bg-blue-50 rounded-xl">
@@ -1214,6 +1369,8 @@ function MakeBookingContent() {
                 </button>
               </div>
             </form>
+            </>
+            )}
           </div>
         </div>
 

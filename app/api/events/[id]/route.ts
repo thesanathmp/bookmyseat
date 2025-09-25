@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getEventById } from '@/lib/mongodb-direct';
+import { getEventById, softDeleteEvent } from '@/lib/mongodb-direct';
 import { MongoClient, ObjectId } from 'mongodb';
 import { verifyToken } from '@/lib/auth';
 
@@ -46,24 +46,32 @@ export async function DELETE(req: Request, { params }: { params: { id: string }}
     if (!hdr) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const token = hdr.startsWith('Bearer ') ? hdr.slice(7) : '';
     
-    // For now, skip JWT verification due to Edge Runtime issues
+    // Verify token and check if user is authorized
+    const decoded = verifyToken(token);
+    if (!decoded || decoded.role !== 'ORGANISER' || !decoded.orgId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
 
-    await client.connect();
-    const db = client.db();
-    const Event = db.collection('Event');
-    const id = params.id;
-    const query = (() => {
-      try { return { _id: new ObjectId(id) }; } catch { return { _id: id as any }; }
-    })();
-    const res = await Event.deleteOne(query);
-    if (res.deletedCount === 0) {
+    // Get event to check ownership
+    const event = await getEventById(params.id);
+    if (!event) {
       return NextResponse.json({ error: 'Event not found' }, { status: 404 });
     }
+
+    // Check if user owns this event
+    if (event.orgId && String(event.orgId) !== String(decoded.orgId)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    // Perform soft delete
+    const result = await softDeleteEvent(params.id);
+    if (result.matchedCount === 0) {
+      return NextResponse.json({ error: 'Event not found' }, { status: 404 });
+    }
+    
     return NextResponse.json({ success: true });
   } catch (e: any) {
     return NextResponse.json({ error: 'Failed to delete event', message: e?.message }, { status: 500 });
-  } finally {
-    try { await client.close(); } catch {}
   }
 }
 
