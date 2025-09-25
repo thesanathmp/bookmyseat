@@ -6,6 +6,8 @@ import React, { useEffect, useState } from "react";
 export default function EventsPage() {
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [eventToDelete, setEventToDelete] = useState<any>(null);
   
   function handleSignOut() {
     try {
@@ -14,6 +16,44 @@ export default function EventsPage() {
     } catch {}
     location.href = '/';
   }
+
+  const handleDeleteClick = (event: any) => {
+    setEventToDelete(event);
+    setShowDeleteModal(true);
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!eventToDelete) return;
+    
+    try {
+      const t = localStorage.getItem('orgToken');
+      if (!t) {
+        alert('Not authenticated');
+        return;
+      }
+      
+      const res = await fetch(`/api/events/${eventToDelete._id || eventToDelete.id}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${t}` }
+      });
+      
+      if (res.ok) {
+        setItems(prev => prev.filter(it => (it._id || it.id) !== (eventToDelete._id || eventToDelete.id)));
+        setShowDeleteModal(false);
+        setEventToDelete(null);
+      } else {
+        const er = await res.json().catch(() => ({}));
+        alert(er.error || 'Failed to delete event');
+      }
+    } catch (e) {
+      alert('Failed to delete event');
+    }
+  };
+
+  const handleDeleteCancel = () => {
+    setShowDeleteModal(false);
+    setEventToDelete(null);
+  };
 
   useEffect(() => {
     async function load() {
@@ -304,37 +344,15 @@ export default function EventsPage() {
                         >
                           Book Seats
                         </a>
-                        {/* <button
-                          onClick={async () => {
-                            if (!confirm('Delete this event? This cannot be undone.')) return;
-                            try {
-                              const t = localStorage.getItem('orgToken');
-                              if (!t) {
-                                alert('Not authenticated');
-                                return;
-                              }
-                              const res = await fetch(`/api/events/${event._id || event.id}`, {
-                                method: 'DELETE',
-                                headers: { 'Authorization': `Bearer ${t}` }
-                              });
-                              if (res.ok) {
-                                setItems(prev => prev.filter(it => (it._id || it.id) !== (event._id || event.id)));
-                              } else {
-                                const er = await res.json().catch(() => ({}));
-                                alert(er.error || 'Failed to delete event');
-                              }
-                            } catch (e) {
-                              // error
-                              alert('Failed to delete event');
-                            }
-                          }}
+                        <button
+                          onClick={() => handleDeleteClick(event)}
                           className="bg-red-50 hover:bg-red-100 text-red-700 text-sm font-medium py-2 px-3 rounded-lg transition-colors duration-200 flex items-center gap-1"
                         >
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 7h12M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2m-8 0l1 12a2 2 0 002 2h4a2 2 0 002-2l1-12" />
                           </svg>
                           Delete
-                        </button> */}
+                        </button>
                       </div>
                     </div>
                   );
@@ -344,6 +362,43 @@ export default function EventsPage() {
           </div>
         </div>
       </div>
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
+            <div className="flex items-center mb-4">
+              <div className="flex-shrink-0 w-10 h-10 mx-auto bg-red-100 rounded-full flex items-center justify-center">
+                <svg className="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                </svg>
+              </div>
+            </div>
+            <div className="text-center">
+              <h3 className="text-lg font-medium text-gray-900 mb-2">
+                Delete Event
+              </h3>
+              <p className="text-sm text-gray-500 mb-6">
+                Are you sure you want to delete "{eventToDelete?.name}"? This action cannot be undone.
+              </p>
+              <div className="flex space-x-3">
+                <button
+                  onClick={handleDeleteCancel}
+                  className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-800 font-medium py-2 px-4 rounded-lg transition-colors duration-200"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleDeleteConfirm}
+                  className="flex-1 bg-red-600 hover:bg-red-700 text-white font-medium py-2 px-4 rounded-lg transition-colors duration-200"
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

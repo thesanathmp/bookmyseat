@@ -69,7 +69,7 @@ export async function getEvents(orgId: string | null = null) {
     await client.connect();
     const db = client.db();
     const collection = db.collection('Event');
-    const filter: any = orgId ? { orgId } : {};
+    const filter: any = orgId ? { orgId, isDeleted: { $ne: true } } : { isDeleted: { $ne: true } };
     return await collection.find(filter).sort({ date: -1 }).toArray();
   } catch (error) {
     // MongoDB Error
@@ -84,8 +84,34 @@ export async function createEvent(eventData: any) {
     const collection = db.collection('Event');
     const result = await collection.insertOne({
       ...eventData,
+      isDeleted: false,
       createdAt: new Date()
     });
+    return result;
+  } catch (error) {
+    // MongoDB Error
+    throw error;
+  }
+}
+
+export async function softDeleteEvent(eventId: string) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection('Event');
+    
+    // Try ObjectId lookup first
+    let query: any;
+    try {
+      query = { _id: new ObjectId(eventId) };
+    } catch {
+      query = { _id: eventId as any };
+    }
+    
+    const result = await collection.updateOne(query, { 
+      $set: { isDeleted: true } 
+    });
+    
     return result;
   } catch (error) {
     // MongoDB Error
@@ -216,6 +242,67 @@ export async function getEventById(eventId: string) {
     return doc;
   } catch (error) {
     // MongoDB Error
+    throw error;
+  }
+}
+
+// Seat blocking helpers (per-event)
+export async function getBlockedSeats(eventId: string): Promise<string[]> {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection('SeatBlock');
+    const now = new Date();
+    const doc = await collection.findOne({ eventId }, { projection: { seats: 1, expiresAt: 1 } });
+    const seats: string[] = Array.isArray((doc as any)?.seats) ? (doc as any).seats : [];
+    // If expired, treat as empty (cleanup deferred)
+    if (doc && (doc as any).expiresAt && new Date((doc as any).expiresAt) < now) {
+      return [];
+    }
+    return seats;
+  } catch (error) {
+    throw error;
+  }
+}
+
+export async function addBlockedSeats(params: { eventId: string; seats: string[]; createdBy?: string; reason?: string; expiresAt?: Date | null }) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection('SeatBlock');
+    const { eventId, seats, createdBy, reason, expiresAt } = params;
+    const cleanSeats = Array.from(new Set((Array.isArray(seats) ? seats : []).filter(Boolean)));
+    if (cleanSeats.length === 0) return await getBlockedSeats(eventId);
+    const now = new Date();
+    await collection.updateOne(
+      { eventId },
+      {
+        $setOnInsert: { createdAt: now },
+        $set: { updatedAt: now, createdBy: createdBy || undefined, reason: reason || undefined, expiresAt: expiresAt || undefined },
+        $addToSet: { seats: { $each: cleanSeats } }
+      },
+      { upsert: true }
+    );
+    return await getBlockedSeats(eventId);
+  } catch (error) {
+    throw error;
+  }
+}
+
+export async function removeBlockedSeats(eventId: string, seats: string[]) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection('SeatBlock');
+    const cleanSeats = Array.from(new Set((Array.isArray(seats) ? seats : []).filter(Boolean)));
+    if (cleanSeats.length === 0) return await getBlockedSeats(eventId);
+    const now = new Date();
+    await collection.updateOne(
+      { eventId },
+      { $set: { updatedAt: now }, $pull: { seats: { $in: cleanSeats } } }
+    );
+    return await getBlockedSeats(eventId);
+  } catch (error) {
     throw error;
   }
 }
