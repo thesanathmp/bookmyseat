@@ -27,6 +27,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </div>
             
           </header>
+          {/* Global auth-expired modal listener */}
+          {typeof window !== 'undefined' ? require('@/components/AuthExpiredModal').default() : null}
           {children}
         </div>
       </body>

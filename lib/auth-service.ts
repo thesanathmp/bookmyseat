@@ -194,7 +194,15 @@ class AuthService {
     // If token is expired, try to refresh
     if (response.status === 401) {
       try {
-        await this.refreshToken();
+        const refresh = await this.refreshToken();
+        if (!refresh || !refresh.token) {
+          // Dispatch global auth-expired event for UI to handle (e.g., show modal)
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('auth:expired'));
+          }
+          this.logout();
+          return response;
+        }
         const newToken = this.getCurrentToken();
         
         if (newToken) {
@@ -210,8 +218,10 @@ class AuthService {
           });
         }
       } catch (error) {
-        // Token refresh failed
-        // Redirect to login or handle as needed
+        // Token refresh failed; notify UI and logout
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('auth:expired'));
+        }
         this.logout();
       }
     }
