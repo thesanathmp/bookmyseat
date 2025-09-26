@@ -49,6 +49,7 @@ function MakeBookingContent() {
   const [headerAlignments, setHeaderAlignments] = useState<('left' | 'center' | 'right')[]>([]);
   const [rightOffset, setRightOffset] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [searchTerm, setSearchTerm] = useState('');
   // Removed category filter from make booking page
   const searchParams = useSearchParams();
   const seatMapRef = useRef<HTMLDivElement | null>(null);
@@ -348,12 +349,27 @@ function MakeBookingContent() {
     });
   }, [allBookings, preferredCategoryOrder]);
 
-  // Category filter for bookings modal
+  // Category filter and search filter for bookings modal
   const filteredBookings = useMemo(() => {
-    const base = sortedBookingsByCategory;
-    if (!selectedCategory || selectedCategory === 'ALL') return base;
-    return base.filter((b: any) => getBookingCategory(b) === selectedCategory);
-  }, [sortedBookingsByCategory, selectedCategory]);
+    let base = sortedBookingsByCategory;
+    
+    // Apply category filter
+    if (selectedCategory && selectedCategory !== 'ALL') {
+      base = base.filter((b: any) => getBookingCategory(b) === selectedCategory);
+    }
+    
+    // Apply search filter
+    if (searchTerm.trim()) {
+      const term = searchTerm.toLowerCase();
+      base = base.filter((b: any) => 
+        (b.name && b.name.toLowerCase().includes(term)) ||
+        (b.bookingId && b.bookingId.toLowerCase().includes(term)) ||
+        (b.phone && b.phone.includes(term))
+      );
+    }
+    
+    return base;
+  }, [sortedBookingsByCategory, selectedCategory, searchTerm]);
 
   const toggle = (id: string) => {
     if (blockMode) {
@@ -1615,6 +1631,24 @@ function MakeBookingContent() {
                 <button className="px-3 py-1 border rounded" onClick={()=>setShowBookings(false)}>Close</button>
               </div>
             </div>
+            <div className="mb-4">
+              <div className="relative max-w-md">
+                <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                  <svg className="h-4 w-4 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="11" cy="11" r="8" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
+                </div>
+                <input
+                  type="text"
+                  placeholder="Search by name, booking ID, or phone..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="block w-full rounded-full border border-gray-300 bg-white py-2 pl-9 pr-3 text-sm placeholder-gray-400 shadow-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
+                  aria-label="Search bookings"
+                />
+              </div>
+            </div>
             <div className="max-h-[70vh] overflow-y-auto pr-1">
               <div className="overflow-x-auto">
                 <table className="min-w-full text-sm">
@@ -1683,6 +1717,14 @@ function MakeBookingContent() {
                   ))}
                 </tbody>
                 </table>
+                {filteredBookings.length === 0 && (
+                  <div className="text-center py-8 text-gray-500">
+                    {searchTerm.trim() || selectedCategory !== 'ALL' 
+                      ? 'No bookings found' 
+                      : 'No bookings found for this event.'
+                    }
+                  </div>
+                )}
               </div>
             </div>
           </div>

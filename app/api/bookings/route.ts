@@ -2,7 +2,7 @@
 import { NextResponse } from 'next/server';
 // import { prisma } from '@/lib/prisma';
 import { verifyToken } from '@/lib/auth';
-import { createBooking as mongoCreateBooking, checkExistingBookings, listRecentBookings, getEventById, getBlockedSeats } from '@/lib/mongodb-direct';
+import { createBooking as mongoCreateBooking, checkExistingBookings, listRecentBookings, getEventById, getBlockedSeats, listSeatGroupsByEventId } from '@/lib/mongodb-direct';
 import { MongoClient } from 'mongodb';
 
 // Force dynamic rendering
@@ -176,15 +176,126 @@ export async function POST(req: Request) {
       // Otherwise, use APP_BASE_URL if provided; if not, attempt to build absolute from headers
       const hdrHost = req.headers.get('x-forwarded-host') || req.headers.get('host') || '';
       const hdrProto = req.headers.get('x-forwarded-proto') || 'http';
-      const isLocalHost = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(hdrHost);
       const envBase = process.env.APP_BASE_URL || '';
       const headerBase = hdrHost ? `${hdrProto}://${hdrHost}` : '';
-      const appBase = isLocalHost ? '' : (envBase || headerBase);
+      // Always prefer APP_BASE_URL; otherwise fall back to headerBase (works on localhost too)
+      const appBase = envBase || headerBase;
       const ticketUrl = appBase ? `${appBase}/ticket/${responseBooking.bookingId}` : `/ticket/${responseBooking.bookingId}`;
-      const message = [
+
+      const seatList = Array.isArray(responseBooking.seats) ? responseBooking.seats.join(', ') : '';
+      const seatCount = Array.isArray(responseBooking.seats) ? responseBooking.seats.length : 0;
+
+      // Helpers to resolve seat categories similar to ticket page
+      const normalizeSeatKey = (seatId: string): string => {
+        return String(seatId || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      };
+
+      const buildAbs = (p: string) => `${appBase}${p.startsWith('/') ? p : `/${p}`}`;
+
+      // Load seat groups (category mapping) for event
+      let seatToGroup: Record<string, string> = {};
+      try {
+        const groups = await listSeatGroupsByEventId(String(responseBooking.eventId || body.eventId));
+        if (Array.isArray(groups)) {
+          const map: Record<string, string> = {};
+          for (const g of groups) {
+            const name = g?.name || g?.category || 'Standard';
+            const seats: string[] = Array.isArray(g?.seats) ? g.seats : [];
+            for (const s of seats) {
+              if (!s) continue;
+              const k1 = String(s).trim().toUpperCase();
+              const k2 = normalizeSeatKey(s);
+              map[k1] = name;
+              map[k2] = name;
+            }
+          }
+          seatToGroup = map;
+        }
+      } catch {}
+
+      // Try to fetch auditorium rows to derive category by row when group not found
+      let auditoriumRows: any[] = [];
+      try {
+        const r = await fetch(buildAbs(`/api/events/${responseBooking.eventId || body.eventId}/auditorium`), { cache: 'no-store' });
+        if (r.ok) {
+          const aud = await r.json();
+          if (aud && Array.isArray(aud.rows)) auditoriumRows = aud.rows;
+        }
+      } catch {}
+
+      const labelOfRow = (row: any): string => {
+        const raw = String(row?.label || '').trim().toUpperCase();
+        if (!raw) return '';
+        const m = raw.match(/[A-Z]/);
+        return m ? m[0] : raw.charAt(0);
+      };
+
+      const categoryFromRow = (row: any): string | undefined => {
+        return (
+          row?.category || row?.categoryName || row?.groupName || row?.group || row?.priceCategory || row?.type || row?.name
+        );
+      };
+
+      const findRowCategoryBySeat = (seatId: string): string | undefined => {
+        const part = String(seatId || '').trim().toUpperCase();
+        const rowLetter = part.includes('-') ? part.split('-').pop()!.charAt(0) : part.charAt(0);
+        if (!rowLetter) return undefined;
+        // flat rows
+        const direct = auditoriumRows.find((row: any) => labelOfRow(row) === rowLetter);
+        if (direct) return categoryFromRow(direct);
+        // nested sections
+        for (const item of auditoriumRows) {
+          const sections = Array.isArray(item?.sections) ? item.sections : [];
+          for (const section of sections) {
+            const rows = Array.isArray(section?.rows) ? section.rows : [];
+            const found = rows.find((row: any) => labelOfRow(row) === rowLetter);
+            if (found) return categoryFromRow(found) || section?.category || section?.categoryName || section?.groupName || section?.group;
+          }
+        }
+        return undefined;
+      };
+
+      // Build unique category names across seats
+      let seatCategoryNames = 'Standard';
+      try {
+        const used = new Set<string>();
+        if (Array.isArray(responseBooking.seats)) {
+          for (const s of responseBooking.seats) {
+            const key = String(s).trim().toUpperCase();
+            const norm = normalizeSeatKey(s);
+            const byGroup = seatToGroup[key] || seatToGroup[norm];
+            const byRow = byGroup ? undefined : findRowCategoryBySeat(s);
+            const cat = byGroup || byRow || 'Standard';
+            used.add(cat);
+          }
+        }
+        if (used.size > 0) seatCategoryNames = Array.from(used).join(', ');
+      } catch {}
+
+      // Rich WhatsApp format
+      const whatsappMessage = [
+        `🎫 Thank you for booking the ticket through tititai (Stage, Screen & Beyond).`,
+        `Your Ticket Details`,
+        ``,
+        `🎭 Event: ${responseBooking.eventName || 'Event'}`,
+        `📋 Booking ID: ${responseBooking.bookingId}`,
+        `👤 Name: ${responseBooking.name}`,
+        `📞 Phone: ${responseBooking.phone || ''}`,
+        `🔢 Number of seats: ${seatCount}`,
+        `🎫 Seats: ${seatList}`,
+        `🎫 Seat category: ${seatCategoryNames}`,
+        ``,
+        `🔗 View your ticket: ${ticketUrl}`,
+        ``,
+        `📱 QR Code for entry:`,
+        `Please download and use the QR code image for entry.`
+      ].join('\n');
+
+      // Simple SMS format
+      const smsMessage = [
         `Booking ${responseBooking.bookingId}`,
         `${responseBooking.name}`,
-        `Seats: ${responseBooking.seats.join(', ')}`,
+        `Seats: ${seatList}`,
         `Remaining: ₹${responseBooking.remaining}`,
         `Ticket: ${ticketUrl}`
       ].join('\n');
@@ -192,8 +303,8 @@ export async function POST(req: Request) {
       const to = toE164Guess(responseBooking.phone);
       if (to) {
         // fire and forget; don't block response on external providers
-        sendViaTwilio({ to, body: message, channel: 'sms' }).catch(()=>{});
-        sendViaTwilio({ to, body: message, channel: 'whatsapp' }).catch(()=>{});
+        sendViaTwilio({ to, body: smsMessage, channel: 'sms' }).catch(()=>{});
+        sendViaTwilio({ to, body: whatsappMessage, channel: 'whatsapp' }).catch(()=>{});
       }
     } catch {}
 
