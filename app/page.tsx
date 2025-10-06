@@ -1,66 +1,169 @@
-'use client';
+"use client";
 
-import Link from 'next/link';
+import { useEffect, useMemo, useState } from "react";
+import EventCard, { type EventItem } from "../components/EventCard";
+import { DUMMY_EVENTS } from "../lib/dummy-events";
+import { CITY_COORDS } from "../lib/dummy-events";
+import { getUserCoordinates, haversineDistanceKm } from "../lib/geo";
+import { useRouter } from "next/navigation";
+
+type SortMode = "distance" | "date";
 
 export default function Home() {
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const [city, setCity] = useState<string>("");
+  const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [geoStatus, setGeoStatus] = useState<"pending" | "ok" | "unavailable">("pending");
+  const [sortMode, setSortMode] = useState<SortMode>("distance");
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const coords = await getUserCoordinates({ enableHighAccuracy: true, timeout: 5000, maximumAge: 60000 });
+      if (cancelled) return;
+      if (coords) {
+        setUserCoords(coords);
+        setGeoStatus("ok");
+      } else {
+        setGeoStatus("unavailable");
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const baseEvents: EventItem[] = useMemo(() => {
+    return DUMMY_EVENTS.map(e => ({
+      id: e.id,
+      name: e.name,
+      dateISO: e.dateISO,
+      venue: e.venue,
+      city: e.city,
+      bannerUrl: e.bannerUrl,
+      priceFrom: e.priceFrom,
+    }));
+  }, []);
+
+  const filteredAndSorted = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const selectedCityCoords = city && CITY_COORDS[city as keyof typeof CITY_COORDS] ? CITY_COORDS[city as keyof typeof CITY_COORDS] : null;
+    const refCoords = selectedCityCoords || userCoords;
+
+    const withDistance = baseEvents.map(e => {
+      const eventDummy = DUMMY_EVENTS.find(d => d.id === e.id)!;
+      const distanceKm = refCoords ? haversineDistanceKm(refCoords, eventDummy.coords) : undefined;
+      return { ...e, distanceKm } as EventItem;
+    });
+
+    const filtered = withDistance.filter(e => {
+      const matchesQuery = !q || e.name.toLowerCase().includes(q) || e.city.toLowerCase().includes(q) || e.venue.toLowerCase().includes(q);
+      const matchesCity = !city || e.city === city;
+      return matchesQuery && matchesCity;
+    });
+
+    const sorted = [...filtered].sort((a, b) => {
+      if (sortMode === "date") {
+        return new Date(a.dateISO).getTime() - new Date(b.dateISO).getTime();
+      }
+      // distance first, undefined at end
+      const da = typeof a.distanceKm === "number" ? a.distanceKm : Number.POSITIVE_INFINITY;
+      const db = typeof b.distanceKm === "number" ? b.distanceKm : Number.POSITIVE_INFINITY;
+      return da - db;
+    });
+
+    return sorted;
+  }, [baseEvents, query, city, userCoords, sortMode]);
+
+  function handleSelect(eventId: string) {
+    // Determine logged-in status based on known tokens used across roles
+    if (typeof window !== "undefined") {
+      const owner = localStorage.getItem("ownerToken");
+      const org = localStorage.getItem("orgToken");
+      const gate = localStorage.getItem("gatekeeper_token");
+      const isLoggedIn = Boolean(owner || org || gate);
+
+      if (isLoggedIn) {
+        router.push(`/organiser/make-booking?eventId=${encodeURIComponent(eventId)}`);
+      } else {
+        router.push(`/login?redirect=${encodeURIComponent(`/organiser/make-booking?eventId=${eventId}`)}`);
+      }
+    }
+  }
+
   return (
-    <div className="min-h-screen bg-gray-50 py-12">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className=" flex flex-col justify-center items-center mb-12">
-          <img src="/logo.png" alt="tititai" width="170" height="70" />
-          <p className="text-lg md:text-2xl sm:text-sm text-gray-600">Event Management & Ticket Booking System</p>
-        </div>
+    <div className="overflow-hidden flex items-center justify-center p-4 relative min-h-screen">
+      <div className="fixed inset-0 -z-10 bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-100 overflow-hidden">
+        <div className="absolute -top-40 -right-40 w-80 h-80 bg-gradient-to-br from-blue-400/20 to-indigo-600/20 rounded-full blur-3xl"></div>
+        <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-gradient-to-tr from-purple-400/20 to-blue-600/20 rounded-full blur-3xl"></div>
+        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-gradient-to-r from-cyan-400/10 to-blue-500/10 rounded-full blur-3xl"></div>
+      </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-6">
-          {/* Organizer Login */}
-          <div className="bg-white rounded-lg shadow-lg p-6 hover:shadow-xl transition-shadow">
-            <div className="text-center">
-              <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                </svg>
+      <div className="w-full max-w-6xl relative z-10">
+        <div className="bg-white/80 backdrop-blur-xl rounded-3xl shadow-lg border border-white/20 p-6 md:p-8 relative overflow-hidden">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-[#f09536]"></div>
+
+          <div className="flex flex-col md:flex-row md:items-center gap-4 mb-6">
+            <div className="flex items-center gap-3">
+              <div className="hidden md:block h-6 w-px bg-gray-200" />
+              <div className="text-sm text-gray-600 hidden md:block">
+                {geoStatus === "pending" && <span>Detecting your location…</span>}
+                {geoStatus === "unavailable" && <span>Location unavailable. Select a city.</span>}
+                {geoStatus === "ok" && <span>Discover events near you</span>}
               </div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-2">Organizer</h3>
-              <p className="text-gray-600 mb-4">Create events, manage bookings and gatekeepers</p>
-              <Link 
-                href="/organiser/login"
-                className="inline-block bg-green-600 hover:bg-green-700 text-white px-6 py-3 rounded-lg font-medium transition-colors"
+            </div>
+
+            <div className="flex-1" />
+
+          <div className="flex items-center gap-3 mb-2 md:mb-0">
+            <button
+              type="button"
+              onClick={() => router.push('/login')}
+              className="px-4 py-2 bg-[#f09536] hover:bg-[#f09536]/80 text-white font-semibold rounded-xl transition-all duration-300 shadow-lg hover:shadow-xl"
+            >
+              Sign In
+            </button>
+          </div>
+
+          <div className="flex flex-col md:flex-row gap-3 md:items-center w-full md:w-auto">
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search for events, artists, venues"
+                className="w-full md:w-80 px-4 py-2 bg-white/50 backdrop-blur-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#f09536] transition-all duration-300 outline-none placeholder-gray-400 text-gray-900"
+              />
+              <select
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                className="px-3 py-2 bg-white/50 backdrop-blur-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#f09536] transition-all duration-300 outline-none text-gray-900"
               >
-                Organizer Login
-              </Link>
+                <option value="">All cities</option>
+                {Object.keys(CITY_COORDS).map(c => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+              <select
+                value={sortMode}
+                onChange={(e) => setSortMode(e.target.value as SortMode)}
+                className="px-3 py-2 bg-white/50 backdrop-blur-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#f09536] transition-all duration-300 outline-none text-gray-900"
+              >
+                <option value="distance">Sort by distance</option>
+                <option value="date">Sort by date</option>
+              </select>
             </div>
           </div>
 
-          {/* Gatekeeper Login */}
-          <div className="bg-white rounded-lg shadow-lg p-6 hover:shadow-xl transition-shadow">
-            <div className="text-center">
-              <div className="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <svg className="w-8 h-8 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
-                </svg>
-              </div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-2">Gatekeeper</h3>
-              <p className="text-gray-600 mb-4">Scan tickets and manage event entry</p>
-              <Link 
-                href="/gatekeeper/login"
-                className="inline-block bg-purple-600 hover:bg-purple-700 text-white px-6 py-3 rounded-lg font-medium transition-colors"
-              >
-                Gatekeeper Login
-              </Link>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filteredAndSorted.map((e) => (
+              <EventCard key={e.id} event={e} onSelect={handleSelect} />
+            ))}
           </div>
+
+          {filteredAndSorted.length === 0 && (
+            <div className="mt-12 text-center text-gray-600">
+              No events found. Try clearing filters or selecting another city.
+            </div>
+          )}
         </div>
-
-        {/* Additional Info */}
-        {/* <div className="mt-12 text-center">
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-6">
-            <h3 className="text-lg font-semibold text-blue-900 mb-2">How to Get Started</h3>
-            <div className="text-sm text-blue-800 space-y-1">
-              <p>1. <strong>Organizer:</strong> Create events and manage gatekeepers</p>
-              <p>2. <strong>Gatekeeper:</strong> Use credentials provided by organizer to scan tickets</p>
-            </div>
-          </div>
-        </div> */}
       </div>
     </div>
   );
