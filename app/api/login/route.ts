@@ -1,7 +1,7 @@
 
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { comparePass, signToken, signRefreshToken, checkRateLimit } from '@/lib/auth';
+import { comparePass, signToken } from '@/lib/auth';
 
 export async function POST(req: Request) {
   try {
@@ -15,14 +15,6 @@ export async function POST(req: Request) {
       );
     }
     
-    // Rate limiting
-    const clientIP = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'unknown';
-    if (!checkRateLimit(`owner_login_${clientIP}`, 5, 15 * 60 * 1000)) {
-      return NextResponse.json(
-        { error: 'Too many login attempts. Please try again later.', code: 'RATE_LIMITED' },
-        { status: 429 }
-      );
-    }
     
     const user = await prisma.user.findUnique({ where: { email } });
     
@@ -36,27 +28,26 @@ export async function POST(req: Request) {
     // Generate tokens
     const tokenPayload = { id: String(user.id), role: 'OWNER' as const };
     const accessToken = signToken(tokenPayload);
-    const refreshToken = signRefreshToken(tokenPayload);
+    
     
     // Set secure httpOnly cookies
     const response = NextResponse.json({ 
       success: true,
       token: accessToken,
-      refreshToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        role: user.role
-      }
+      
+      user:  {
+        "id": user.id,
+        "email": user.email,
+        "name": user.name,
+        "role": user.role,
+        "status": user.status,
+        "mobile":user.mobile,
+        "orgId": user.orgId,
+        "createdAt": user.createdAt
+    }
     });
     
-    // Set refresh token as httpOnly cookie
-    response.cookies.set('refresh_token', refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
-    });
+   
     
     return response;
     
