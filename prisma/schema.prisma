@@ -15,6 +15,7 @@ model User {
   role      String // OWNER | ORGANISER | STAFF
   status    String   @default("PENDING") // PENDING | ACTIVE | DISABLED | REJECTED
   orgId     String?
+  mobile    String   @unique
   createdAt DateTime @default(now())
 }
 

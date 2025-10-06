@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyToken, verifyRefreshToken, JWTPayload } from '@/lib/auth';
+import { JWTPayload } from '@/lib/auth';
+import { error } from 'console';
+import { verify } from './lib/verifytoken';
+import { cookies } from 'next/headers';
 
 // Define protected routes and their required roles
 const protectedRoutes = {
@@ -31,20 +34,21 @@ const protectedApiRoutes = [
   '/api/gatekeeper/scan',
   '/api/events',
   '/api/bookings',
-  '/api/auditoriums'
+  '/api/auditoriums',
+  '/api/owner/organiser'
 ];
 
 function isPublicRoute(pathname: string): boolean {
-  return publicRoutes.some(route => 
-    pathname === route || 
+  return publicRoutes.some(route =>
+    pathname === route ||
     pathname.startsWith(route + '/') ||
     pathname.startsWith('/ticket/')
   );
 }
 
 function isProtectedApiRoute(pathname: string): boolean {
-  return protectedApiRoutes.some(route => 
-    pathname.startsWith(route) && 
+  return protectedApiRoutes.some(route =>
+    pathname.startsWith(route) &&
     !pathname.includes('/login') &&
     !pathname.includes('/test') &&
     !pathname.includes('/direct')
@@ -56,7 +60,7 @@ function getRequiredRole(pathname: string): string[] | null {
   if (pathname.endsWith('/login')) {
     return null;
   }
-  
+
   for (const [route, roles] of Object.entries(protectedRoutes)) {
     if (pathname.startsWith(route)) {
       return roles;
@@ -66,29 +70,45 @@ function getRequiredRole(pathname: string): string[] | null {
 }
 
 function extractTokenFromRequest(request: NextRequest): string | null {
-  const authHeader = request.headers.get('authorization');
+  const cookieStore = cookies();
+  let authHeader = "";
+  const platform = request.headers.get('via');
+  if (platform == "1") {
+    authHeader = request.headers.get('authorization');
+  } else {
+    authHeader = cookieStore.get("auth_token")?.value;
+  }
+
+
+
+  console.log(authHeader);
+
   if (authHeader && authHeader.startsWith('Bearer ')) {
     return authHeader.substring(7);
   }
-  
+
   // Check for tokens in cookies (for web routes)
-  const authTokenCookie = request.cookies.get('auth_token');
-  const refreshTokenCookie = request.cookies.get('refresh_token');
-  
+  // const authTokenCookie = request.cookies.get('auth_token');
+  // const refreshTokenCookie = request.cookies.get('refresh_token');
+
   // Return refresh token if available (we can verify it later)
-  return authTokenCookie?.value || refreshTokenCookie?.value || null;
+  return authHeader;
+  // authTokenCookie?.value || refreshTokenCookie?.value || null;
 }
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  
+
+
   // Skip middleware for static files and API routes that are public
   if (isPublicRoute(pathname)) {
+    console.log("I am inside isPublicRoute");
     return NextResponse.next();
   }
-  
+
   // Handle API route authentication
   if (isProtectedApiRoute(pathname)) {
+    console.log("I am inside isProtectedApiRoute");
     // Allow public GET access for event metadata and auditorium lookups used by tickets
     if (request.method === 'GET') {
       if (pathname.startsWith('/api/events/') && !pathname.endsWith('/scans')) {
@@ -101,27 +121,49 @@ export function middleware(request: NextRequest) {
         return NextResponse.next();
       }
     }
+    console.log("I am inside extractTokenFromRequest");
     const token = extractTokenFromRequest(request);
-    
+
     if (!token) {
       return NextResponse.json(
         { error: 'Authentication required', code: 'MISSING_TOKEN' },
         { status: 401 }
       );
     }
-    
-    // For now, skip JWT verification due to Edge Runtime issues
-    // TODO: Implement proper token verification when Edge Runtime supports crypto
-    // The API handlers will do their own verification
-    
+    const payload = await verify(token);
+    const headers = new Headers(request.headers);
+    headers.set("user-id", payload["id"]);
+    headers.set("user-role", payload["role"]);
+
+
+    console.log(payload);
+    if (payload == "expired") {
+      return NextResponse.json(
+        { error: 'Expired Token', code: 'EXPIRED_TOKEN' },
+        { status: 401 }
+      );
+    } else if (payload == "invalid") {
+      return NextResponse.json(
+        { error: 'Invalid Token', code: 'INVALID_TOKEN' },
+        { status: 401 }
+      );
+    }
+
+    console.log("My Token" + token);
+
+return NextResponse.rewrite(request.url, {
+      request: { headers },
+    });
+
+
     return NextResponse.next();
   }
-  
+
   // Handle page route authentication
   const requiredRoles = getRequiredRole(pathname);
   if (requiredRoles) {
     const token = extractTokenFromRequest(request);
-    
+
     if (!token) {
       // Redirect to appropriate login page
       if (pathname.startsWith('/owner')) {
@@ -133,14 +175,14 @@ export function middleware(request: NextRequest) {
       }
       return NextResponse.redirect(new URL('/', request.url));
     }
-    
+
     // For now, just check if token exists (we'll do proper verification in the page)
     // TODO: Add proper JWT verification here when Edge Runtime supports it
     // For now, we'll rely on the page components to verify tokens
-    
+
     return NextResponse.next();
   }
-  
+
   return NextResponse.next();
 }
 
