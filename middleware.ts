@@ -22,9 +22,11 @@ const publicRoutes = [
   '/api/events/test',
   '/ticket',
   // Login pages
-  '/organiser/login',
+  '/login',
   '/owner/login',
-  '/gatekeeper/login'
+  '/gatekeeper/login',
+  // TEMP: Allow owner dashboard without auth
+  '/owner/dashboard'
 ];
 
 // API routes that require authentication
@@ -169,7 +171,7 @@ return NextResponse.rewrite(request.url, {
       if (pathname.startsWith('/owner')) {
         return NextResponse.redirect(new URL('/owner/login', request.url));
       } else if (pathname.startsWith('/organiser')) {
-        return NextResponse.redirect(new URL('/organiser/login', request.url));
+        return NextResponse.redirect(new URL('/login', request.url));
       } else if (pathname.startsWith('/gatekeeper')) {
         return NextResponse.redirect(new URL('/gatekeeper/login', request.url));
       }
