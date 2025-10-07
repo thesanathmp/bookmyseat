@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
             ]
         });
 
-       
+
 
         // Hash the password before storing it in the database
         const hashedPassword = await bcrypt.hash(password, 12);
@@ -44,8 +44,8 @@ export async function POST(req: NextRequest) {
             // Count existing users to generate a simple unique orgId
             let count = await db.collection("User").countDocuments();
 
-            const current_userid=req.headers.get("user-id");
-            const current_userrole=req.headers.get("user-role");
+            const current_userid = req.headers.get("user-id");
+            const current_userrole = req.headers.get("user-role");
 
             // Insert new organiser into the User collection
             const newuser = await db.collection("User").insertOne({
@@ -56,9 +56,9 @@ export async function POST(req: NextRequest) {
                 role: "ORGANISER",            // role set to ORGANISER
                 status: "ACTIVE",             // default status
                 orgId: "org_organiser_" + count, // generate orgId based on count
-                createdBy:{
-                    "user_id":current_userid,
-                    "user_role":current_userrole
+                createdBy: {
+                    "user_id": current_userid,
+                    "user_role": current_userrole
                 },
                 createdAt: new Date()         // current timestamp
             });
@@ -79,18 +79,18 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
     try {
-       
+
 
         // Connect to MongoDB
         const client = await clientPromise;
         const db = client.db("bookmyseat");
 
-       
+
 
         // Check if a user with same email or mobile already exists
-        const user = await db.collection("User").find({role:"ORGANISER"}).toArray();
+        const user = await db.collection("User").find({ role: "ORGANISER" }).toArray();
 
-        
+
 
         // If user already exists, return a message
         if (!user) {
@@ -98,11 +98,11 @@ export async function GET(req: NextRequest) {
                 message: "No User Found.",
             }, { status: 200 });
         } else if (user) {
-            
+
 
             // Return success response
             return NextResponse.json({
-               user
+                user
             }, { status: 200 });
         }
     } catch (error) {

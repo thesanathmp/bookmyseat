@@ -135,10 +135,10 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
                     role: "ORGANISER",            // role set to ORGANISER
                     status: status,             // default status
                     orgId: user.orgId,           // generate orgId based on count
-                     createdBy:{
-                    "user_id":current_userid,
-                    "user_role":current_userrole
-                },
+                    createdBy: {
+                        "user_id": current_userid,
+                        "user_role": current_userrole
+                    },
                     createdAt: user.createdAt,
                     updatedAt: new Date()       // current timestamp
                 }

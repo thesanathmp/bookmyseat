@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getEventById, softDeleteEvent } from '@/lib/mongodb-direct';
+import { createEvent, getEventById, getEvents, softDeleteEvent, updateEvent } from '@/lib/mongodb-direct';
 import { MongoClient, ObjectId } from 'mongodb';
-import { verifyToken } from '@/lib/auth';
+import path from 'path';
+import { unlink, writeFile } from 'fs/promises';
+
 
 const dbUrl = process.env.DATABASE_URL as string;
 if (!dbUrl) {
@@ -10,45 +12,124 @@ if (!dbUrl) {
 }
 const client = new MongoClient(dbUrl);
 
-export async function GET(req: Request, { params }: { params: { id: string }}) {
+export async function GET(req: Request, { params }: { params: { id: string } }) {
   try {
-    // Organiser scope: if organiser token provided, enforce orgId ownership
-    const hdr = req.headers.get('authorization') || '';
-    const token = hdr.startsWith('Bearer ') ? hdr.slice(7) : '';
-    const decoded = token ? verifyToken(token) : null;
+    const { id } = params;
+    const current_userid = req.headers.get("user-id");
+    const current_userrole = req.headers.get("user-role");
 
-    // Try Mongo first
-    try {
-      const ev = await getEventById(params.id);
-      if (ev) {
-        if (decoded && decoded.role === 'ORGANISER' && ev.orgId && String(ev.orgId) !== String(decoded.orgId || '')) {
-          return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-        }
-        return NextResponse.json(ev);
-      }
-    } catch {}
 
-    // Fallback to Prisma
-    const pe = await prisma.event.findUnique({ where: { id: params.id } });
-    if (!pe) return NextResponse.json({ error: 'Event not found' }, { status: 404 });
-    if (decoded && decoded.role === 'ORGANISER' && (pe as any).orgId && String((pe as any).orgId) !== String(decoded.orgId || '')) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
-    return NextResponse.json(pe);
-  } catch (error: any) {
-    return NextResponse.json({ error: 'Failed to fetch event', message: error?.message || 'Unknown error' }, { status: 500 });
+    // Get events for this organiser
+    const list = await getEvents(id);
+
+
+
+    return NextResponse.json(list);
+  } catch (error) {
+    return NextResponse.json({ error: 'Failed to fetch events' }, { status: 500 });
   }
 }
 
-export async function DELETE(req: Request, { params }: { params: { id: string }}) {
+
+
+
+export async function PUT(req: Request, { params }: { params: { id: string } }) {
   try {
-    const hdr = req.headers.get('authorization');
-    if (!hdr) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const token = hdr.startsWith('Bearer ') ? hdr.slice(7) : '';
-    
-    // Verify token and check if user is authorized
-    const decoded = verifyToken(token);
-    if (!decoded || decoded.role !== 'ORGANISER' || !decoded.orgId) {
+    const id = params.id;
+    const current_userid = req.headers.get("user-id");
+    const current_userrole = req.headers.get("user-role");
+
+    // ✅ Authorization check
+    if (!["ORGANISER", "OWNER"].includes(current_userrole || "")) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const formData = await req.formData();
+
+    const name = formData.get("name")?.toString();
+    const date = formData.get("date")?.toString();
+    const auditoriumId = formData.get("auditoriumId")?.toString();
+    const description = formData.get("description")?.toString() || "";
+    const subscription = formData.get("subscription");
+    const foodItem = formData.get("foodItem");
+    const locationUrl = formData.get("locationUrl")?.toString();
+    const file = formData.get("image") as File | null;
+
+    if (!name || !date || !auditoriumId) {
+      return NextResponse.json(
+        { error: "Missing required fields" },
+        { status: 400 }
+      );
+    }
+
+    //  Get existing event for old image cleanup
+    const existingEvent = await getEventById(id);
+    let imagePath = existingEvent?.image || null;
+
+    //  Handle new image upload
+    if (file) {
+      const bytes = await file.arrayBuffer();
+      const buffer = Buffer.from(bytes);
+
+      const ext = path.extname(file.name) || ".png";
+      const fileName = `${Date.now()}_event_poster${ext}`;
+      const uploadDir = path.join(process.cwd(), "public", "uploads", "events");
+
+      const newImagePath = path.join(uploadDir, fileName);
+      await writeFile(newImagePath, buffer);
+      imagePath = `/uploads/events/${fileName}`;
+
+      //  Delete old image safely
+      if (existingEvent?.image) {
+        try {
+          const oldImagePath = path.join(process.cwd(), "public", existingEvent.image);
+          await unlink(oldImagePath);
+
+        } catch (err) {
+          console.warn(" Could not delete old image:", err);
+        }
+      }
+    }
+
+    //  Updated data
+    const eventData = {
+      name,
+      date: new Date(date),
+      auditoriumId,
+      image: imagePath,
+      subscription,
+      foodItem,
+      description,
+      locationUrl,
+      createdBy: {
+        user_id: current_userid,
+        user_role: current_userrole,
+      },
+      updatedAt: new Date(),
+    };
+
+    //  Update DB
+    const result = await updateEvent(eventData, id);
+
+    return NextResponse.json({
+      id,
+      ...eventData,
+    });
+  } catch (error: any) {
+    console.error(" Error updating event:", error);
+    return NextResponse.json(
+      { error: "Failed to update event", details: error.message },
+      { status: 500 }
+    );
+  }
+}
+
+
+export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+  try {
+    const current_userid = req.headers.get("user-id");
+    const current_userrole = req.headers.get("user-role");
+    if (current_userrole != 'ORGANISER' && current_userrole != 'OWNER') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
@@ -58,18 +139,15 @@ export async function DELETE(req: Request, { params }: { params: { id: string }}
       return NextResponse.json({ error: 'Event not found' }, { status: 404 });
     }
 
-    // Check if user owns this event
-    if (event.orgId && String(event.orgId) !== String(decoded.orgId)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+
 
     // Perform soft delete
     const result = await softDeleteEvent(params.id);
     if (result.matchedCount === 0) {
       return NextResponse.json({ error: 'Event not found' }, { status: 404 });
     }
-    
-    return NextResponse.json({ success: true });
+
+    return NextResponse.json({ success: true, message: "Event Deleted Successfully." });
   } catch (e: any) {
     return NextResponse.json({ error: 'Failed to delete event', message: e?.message }, { status: 500 });
   }

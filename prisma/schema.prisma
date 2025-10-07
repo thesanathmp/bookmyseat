@@ -33,14 +33,56 @@ model Auditorium {
 }
 
 model Event {
-  id           String   @id @default(auto()) @map("_id") @db.ObjectId
-  name         String
-  date         DateTime
-  auditoriumId String   @db.ObjectId
-  orgId        String?
-  isDeleted    Boolean  @default(false)
-  createdAt    DateTime @default(now())
+  id                String   @id @default(auto()) @map("_id") @db.ObjectId
+  name              String
+  date              DateTime
+  auditoriumId      String   @db.ObjectId
+  orgId             String?
+  image             String
+  subscription      Boolean  @default(false)
+  subscriptioncount Int      @default(0)
+  intrestcount      Int      @default(0)
+  foodItem          Boolean  @default(false)
+  description       String?
+  locationUrl       String?
+  isApproved        Boolean @default(false)
+  isPriority        Boolean @default(false)
+  priorityId        String
+  createdBy         CreatedBy
+  isDeleted         Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 }
+
+model Posts {
+  id                String   @id @default(auto()) @map("_id") @db.ObjectId
+  eventId           String
+  image             String
+  description       String?
+  createdBy         CreatedBy
+  isDeleted         Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model Food {
+  id                String   @id @default(auto()) @map("_id") @db.ObjectId
+  name              String
+  category          String
+  image             String
+  description       String?
+  price             String
+  createdBy         CreatedBy
+  isDeleted         Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+type CreatedBy {
+  user_id   String
+  user_role String
+}
+
 
 // Removed legacy PriceCategory model (pricing handled via SeatGroup or row price)
 
