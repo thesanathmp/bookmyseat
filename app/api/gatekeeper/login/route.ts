@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { MongoClient, ObjectId } from 'mongodb';
 import bcrypt from 'bcryptjs';
-import { signToken, signRefreshToken, checkRateLimit } from '@/lib/auth';
+import { signToken, } from '@/lib/auth';
 
 const dbUrl = process.env.DATABASE_URL as string;
 if (!dbUrl) {
@@ -21,14 +21,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Rate limiting
-    const clientIP = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
-    if (!checkRateLimit(`gatekeeper_login_${clientIP}`, 5, 15 * 60 * 1000)) {
-      return NextResponse.json(
-        { error: 'Too many login attempts. Please try again later.', code: 'RATE_LIMITED' },
-        { status: 429 }
-      );
-    }
+    
 
     await client.connect();
     const db = client.db('bookmyseat');
@@ -74,13 +67,13 @@ export async function POST(request: NextRequest) {
     };
     
     const accessToken = signToken(tokenPayload, '8h'); // Gatekeeper work shift duration
-    const refreshToken = signRefreshToken(tokenPayload);
+    
 
     // Set secure httpOnly cookies
     const response = NextResponse.json({
       success: true,
       token: accessToken,
-      refreshToken,
+     
       gateKeeper: {
         id: gateKeeper._id.toString(),
         username: gateKeeper.username,
@@ -95,14 +88,7 @@ export async function POST(request: NextRequest) {
       }
     });
 
-    // Set refresh token as httpOnly cookie
-    response.cookies.set('refresh_token', refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
-    });
-
+   
     return response;
 
   } catch (error) {

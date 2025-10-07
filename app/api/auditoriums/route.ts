@@ -1,18 +1,15 @@
 
 import { NextResponse } from 'next/server';
-import { verifyToken } from '@/lib/auth';
+import { verify } from '@/lib/verifytoken';
 // import { prisma } from '@/lib/prisma';
 import { createAuditorium as mongoCreateAuditorium, getAuditoriums as mongoGetAuditoriums } from '@/lib/mongodb-direct';
 
 export async function POST(req: Request) {
   try {
-    // Read token from Authorization or x-auth-token
-    const hdr = req.headers.get('authorization') || '';
-    const xhdr = req.headers.get('x-auth-token') || '';
-    const token = hdr && hdr.startsWith('Bearer ') ? hdr.slice(7) : (xhdr || '');
 
-    const verified: any = token ? verifyToken(token) : null;
-    if (!verified || verified.role !== 'ORGANISER') {
+    const current_userrole = req.headers.get("user-role");
+    const current_userid = req.headers.get("user-id");
+    if (current_userrole != 'OWNER') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
@@ -20,21 +17,17 @@ export async function POST(req: Request) {
     const { name, rows, layoutType, curved, priceCategories, headerAlignments, rightOffset } = body;
 
     if (!name || !rows || !Array.isArray(rows)) {
-      return NextResponse.json({ 
+      return NextResponse.json({
         error: 'Invalid data: name and rows are required',
         received: { name: !!name, rows: Array.isArray(rows) }
       }, { status: 400 });
     }
 
-    // Require orgId from verified token
-    const orgId = (verified && verified.orgId) ? verified.orgId : null;
-    if (!orgId) {
-      return NextResponse.json({ error: 'Missing orgId in token' }, { status: 400 });
-    }
+
 
     const auditoriumData = {
       name,
-      orgId,
+
       layoutType: layoutType || 'sectioned',
       curved: layoutType === 'sectioned' ? true : !!curved,
       rows,
@@ -43,12 +36,19 @@ export async function POST(req: Request) {
       rightOffset: rightOffset || 0
     };
 
-    const result = await mongoCreateAuditorium(auditoriumData);
+    const result = await mongoCreateAuditorium(auditoriumData, current_userid, current_userrole);
 
-    return NextResponse.json({ 
+    return NextResponse.json({
+      message: {
+        "status": "success",
+        "message": "Auditorium Created Successfully."
+      },
       id: result.insertedId,
       name: auditoriumData.name,
-      orgId: auditoriumData.orgId,
+      createdBy: {
+        "user_id": current_userid,
+        "user_role": current_userrole
+      },
       layoutType: auditoriumData.layoutType,
       curved: auditoriumData.curved,
       rows: auditoriumData.rows,

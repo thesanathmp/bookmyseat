@@ -6,21 +6,68 @@ if (!uri) {
 }
 const client = new MongoClient(uri);
 
-export async function createAuditorium(auditoriumData: any) {
+export async function createAuditorium(auditoriumData: any, current_userid: string, current_userrole: string) {
   try {
     await client.connect();
     const db = client.db();
     const collection = db.collection('Auditorium');
-    
+
     const result = await collection.insertOne({
       ...auditoriumData,
+      createdBy: {
+        "user_id": current_userid,
+        "user_role": current_userrole
+      },
       createdAt: new Date(),
-      updatedAt: new Date()
+
     });
-    
+
     return result;
   } catch (error) {
     // MongoDB Error
+    throw error;
+  }
+}
+
+export async function updateAuditorium(
+  auditoriumData: any,
+  current_userid: string,
+  current_userrole: string,
+  id: string
+) {
+  try {
+
+
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection('Auditorium');
+
+
+
+    // Convert string to ObjectId safely
+    const objectId = new ObjectId(id);
+
+
+
+    const result = await collection.updateOne(
+      { _id: objectId },
+      {
+        $set: {
+          ...auditoriumData,
+
+          updatedAt: new Date(),
+          createdBy: {
+            user_id: current_userid,
+            user_role: current_userrole,
+          },
+        },
+      },
+
+    );
+
+    return result;
+  } catch (error) {
+    console.error(" Error in updateAuditorium:", error);
     throw error;
   }
 }
@@ -30,7 +77,7 @@ export async function getAuditoriums() {
     await client.connect();
     const db = client.db();
     const collection = db.collection('Auditorium');
-    
+
     return await collection.find({}).sort({ createdAt: -1 }).toArray();
   } catch (error) {
     // MongoDB Error
@@ -43,12 +90,12 @@ export async function getAuditoriumById(auditoriumId: string) {
     await client.connect();
     const db = client.db();
     const collection = db.collection('Auditorium');
-    
+
     let doc = null as any;
     // Try ObjectId lookup
     try {
       doc = await collection.findOne({ _id: new ObjectId(auditoriumId) });
-    } catch {}
+    } catch { }
     // Try string _id lookup
     if (!doc) {
       doc = await collection.findOne({ _id: auditoriumId as any });
@@ -64,13 +111,70 @@ export async function getAuditoriumById(auditoriumId: string) {
   }
 }
 
-export async function getEvents(orgId: string | null = null) {
+
+export async function deleteAuditorium(auditoriumId: string) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Event');
-    const filter: any = orgId ? { orgId, isDeleted: { $ne: true } } : { isDeleted: { $ne: true } };
-    return await collection.find(filter).sort({ date: -1 }).toArray();
+    const collection = db.collection('Auditorium');
+
+    let doc = null as any;
+    // Try ObjectId lookup
+    try {
+      doc = await collection.findOneAndDelete({ _id: new ObjectId(auditoriumId) });
+    } catch { }
+    // Try string _id lookup
+    if (!doc) {
+      doc = await collection.findOneAndDelete({ _id: auditoriumId as any });
+    }
+    // Try plain id field (in case data was migrated differently)
+    if (!doc) {
+      doc = await collection.findOneAndDelete({ id: auditoriumId as any });
+    }
+    return doc;
+  } catch (error) {
+    // MongoDB Error
+    throw error;
+  }
+}
+
+export async function getEvents(id: string) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection("Event");
+    let result;
+    if (id == "null") {
+      result = await collection
+        .find()  // filter directly here
+        .sort({ date: -1 })                  // sort by most recent
+        .toArray();
+    } if (id == "priority") {
+      result = await collection
+        .find({
+          isApproved: true,
+          isPriority: true,
+          isDeleted: false,
+        })
+        .sort({ priorityId: -1 })
+        .toArray();
+    } else if (id == "approve") {
+      result = await collection
+        .find({
+          isApproved: false,
+          isDeleted: false,
+          "createdBy.user_role": "ORGANISER"
+        })  // filter directly here
+        .sort({ date: -1 })                  // sort by most recent
+        .toArray();
+    } else {
+      result = await collection.findOne({
+        _id: new ObjectId(id),
+
+      });
+    }
+
+    return result;
   } catch (error) {
     // MongoDB Error
     throw error;
@@ -85,6 +189,9 @@ export async function createEvent(eventData: any) {
     const result = await collection.insertOne({
       ...eventData,
       isDeleted: false,
+      isApproved: false,
+      isPriority: false,
+      priorityId: 0,
       createdAt: new Date()
     });
     return result;
@@ -94,12 +201,95 @@ export async function createEvent(eventData: any) {
   }
 }
 
+
+
+export async function updateEvent(eventData: any, id: string) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection('Event');
+    const result = await collection.updateOne(
+      { _id: new ObjectId(id) },
+      {
+        $set:
+        {
+          ...eventData,
+          isDeleted: false,
+          createdAt: new Date()
+        }
+      });
+    return result;
+  } catch (error) {
+    // MongoDB Error
+    throw error;
+  }
+}
+
+export async function ownerEventApprove(id: string) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection('Event');
+    const result = await collection.updateOne(
+      { _id: new ObjectId(id) },
+      {
+        $set:
+        {
+          isApproved: true,
+          updatedAt: new Date()
+        }
+      });
+    return result;
+  } catch (error) {
+    // MongoDB Error
+    throw error;
+  }
+}
+
+
+
+export async function eventPriority(id: string) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection("Event");
+
+
+
+    const lastPriority = await collection
+      .find({ isApproved: true, isPriority: true })
+      .sort({ priorityId: -1 })
+      .limit(1)
+      .toArray();
+
+    const nextPriorityId = lastPriority.length > 0 ? lastPriority[0].priorityId + 1 : 1;
+
+
+    const result = await collection.updateOne(
+      { _id: new ObjectId(id) },
+      {
+        $set: {
+          isPriority: true,
+          priorityId: nextPriorityId,
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    return result;
+  } catch (error) {
+    console.error(" Error setting event priority:", error);
+    throw error;
+  }
+}
+
+
 export async function softDeleteEvent(eventId: string) {
   try {
     await client.connect();
     const db = client.db();
     const collection = db.collection('Event');
-    
+
     // Try ObjectId lookup first
     let query: any;
     try {
@@ -107,12 +297,307 @@ export async function softDeleteEvent(eventId: string) {
     } catch {
       query = { _id: eventId as any };
     }
-    
-    const result = await collection.updateOne(query, { 
-      $set: { isDeleted: true } 
+
+    const result = await collection.updateOne(query, {
+      $set: { isDeleted: true }
     });
-    
+
     return result;
+  } catch (error) {
+    // MongoDB Error
+    throw error;
+  }
+}
+
+export async function createPost(postData: any) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection('Posts');
+    const result = await collection.insertOne({
+      ...postData,
+      isDeleted: false,
+      createdAt: new Date()
+    });
+    return result;
+  } catch (error) {
+    // MongoDB Error
+    throw error;
+  }
+}
+
+
+
+export async function getPosts(id: string) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection("Posts");
+    let result;
+    if (id == "null") {
+      result = await collection
+        .find()  // filter directly here
+        .sort({ date: -1 })                  // sort by most recent
+        .toArray();
+    } else {
+      result = await collection.findOne({
+        _id: new ObjectId(id),
+
+      });
+    }
+
+    return result;
+  } catch (error) {
+    // MongoDB Error
+    throw error;
+  }
+}
+
+
+export async function createFoodItem(foodData: any) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection('Food');
+    const result = await collection.insertOne({
+      ...foodData,
+      isDeleted: false,
+      createdAt: new Date()
+    });
+    return result;
+  } catch (error) {
+    // MongoDB Error
+    throw error;
+  }
+}
+
+export async function getFoodItem(id: string) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection("Food");
+    let result;
+    if (id == "null") {
+      result = await collection
+        .find()  // filter directly here
+        .sort({ date: -1 })                  // sort by most recent
+        .toArray();
+    } else {
+      result = await collection.findOne({
+        _id: new ObjectId(id),
+
+      });
+    }
+
+    return result;
+  } catch (error) {
+    // MongoDB Error
+    throw error;
+  }
+}
+
+export async function updateFoodItem(updatedData: any, id: string) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection('Food');
+    const result = await collection.updateOne(
+      { _id: new ObjectId(id) },
+      {
+        $set: {
+          ...updatedData, isDeleted: false,
+          createdAt: new Date()
+        }
+      }
+    );
+    return result;
+  } catch (error) {
+    // MongoDB Error
+    throw error;
+  }
+}
+
+export async function deleteFoodItem(id: string) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection("Food");
+    let result;
+
+    result = await collection.findOneAndDelete({
+      _id: new ObjectId(id),
+
+    });
+
+
+    return result;
+  } catch (error) {
+    // MongoDB Error
+    throw error;
+  }
+}
+
+export async function getSubscriptionCount(eventId: string) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection('Event');
+
+    let doc = null as any;
+    // Try ObjectId lookup
+    try {
+      doc = await collection.findOne({ _id: new ObjectId(eventId) });
+    } catch { }
+
+    return doc["subscriptioncount"];
+  } catch (error) {
+    // MongoDB Error
+    throw error;
+  }
+}
+
+export async function newSubscription(eventId: string) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection('Event');
+
+    let doc = null as any;
+    // Try ObjectId lookup
+    try {
+      doc = await collection.findOne({ _id: new ObjectId(eventId) });
+    } catch { }
+
+    let count = parseInt(doc["subscriptioncount"]);
+    count = count + 1;
+
+    const newsubscriptioncount = await collection.findOneAndUpdate(
+      { _id: new ObjectId(eventId) },
+      {
+        $set: {
+          "subscriptioncount": count
+        }
+      }
+    );
+
+    const currentcount = getSubscriptionCount(eventId);
+    return currentcount;
+  } catch (error) {
+    // MongoDB Error
+    throw error;
+  }
+}
+
+export async function unSubscription(eventId: string) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection('Event');
+
+    let doc = null as any;
+    // Try ObjectId lookup
+    try {
+      doc = await collection.findOne({ _id: new ObjectId(eventId) });
+    } catch { }
+
+    let count = parseInt(doc["subscriptioncount"]);
+    count = count - 1;
+
+    const subscriptioncount = await collection.findOneAndUpdate(
+      { _id: new ObjectId(eventId) },
+      {
+        $set: {
+          "subscriptioncount": count
+        }
+      }
+    );
+    const currentcount = getSubscriptionCount(eventId);
+    return currentcount;
+  } catch (error) {
+    // MongoDB Error
+    throw error;
+  }
+}
+
+export async function getLikesCount(eventId: string) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection('Event');
+
+    let doc = null as any;
+    // Try ObjectId lookup
+    try {
+      doc = await collection.findOne({ _id: new ObjectId(eventId) });
+    } catch { }
+
+    return doc["intrestcount"];
+  } catch (error) {
+    // MongoDB Error
+    throw error;
+  }
+}
+
+export async function newLike(eventId: string) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection('Event');
+
+    let doc = null as any;
+    // Try ObjectId lookup
+    try {
+      doc = await collection.findOne({ _id: new ObjectId(eventId) });
+    } catch { }
+
+    let count = parseInt(doc["intrestcount"]);
+    count = count + 1;
+
+    const newlikecount = await collection.findOneAndUpdate(
+      { _id: new ObjectId(eventId) },
+      {
+        $set: {
+          "intrestcount": count
+        }
+      }
+    );
+
+    const currentcount = getLikesCount(eventId);
+    return currentcount;
+  } catch (error) {
+    // MongoDB Error
+    throw error;
+  }
+}
+
+export async function unLike(eventId: string) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection('Event');
+
+    let doc = null as any;
+    // Try ObjectId lookup
+    try {
+      doc = await collection.findOne({ _id: new ObjectId(eventId) });
+    } catch { }
+
+    let count = parseInt(doc["intrestcount"]);
+    if (count > 0) {
+      count = count - 1;
+    }
+
+
+    const likecount = await collection.findOneAndUpdate(
+      { _id: new ObjectId(eventId) },
+      {
+        $set: {
+          "intrestcount": count
+        }
+      }
+    );
+    const currentcount = getLikesCount(eventId);
+    return currentcount;
   } catch (error) {
     // MongoDB Error
     throw error;
@@ -124,12 +609,12 @@ export async function createBooking(bookingData: any) {
     await client.connect();
     const db = client.db();
     const collection = db.collection('Booking');
-    
+
     const result = await collection.insertOne({
       ...bookingData,
       createdAt: new Date()
     });
-    
+
     return result;
   } catch (error) {
     // MongoDB Error
@@ -142,13 +627,13 @@ export async function checkExistingBookings(eventId: string, seats: string[]) {
     await client.connect();
     const db = client.db();
     const collection = db.collection('Booking');
-    
+
     // Check if any of the seats are already booked for this event
     const existing = await collection.find({
       eventId: eventId,
       seats: { $in: seats }
     }).toArray();
-    
+
     return existing;
   } catch (error) {
     // MongoDB Error
@@ -200,10 +685,10 @@ export async function listBookingsByEventId(eventId: string) {
     await client.connect();
     const db = client.db();
     const collection = db.collection('Booking');
-    
+
     // Try both string and ObjectId formats
     let docs = await collection.find({ eventId }).toArray();
-    
+
     // If no results with string, try ObjectId
     if (docs.length === 0) {
       try {
@@ -213,7 +698,7 @@ export async function listBookingsByEventId(eventId: string) {
         // Could not convert to ObjectId, continue with empty results
       }
     }
-    
+
     return docs;
   } catch (error) {
     // MongoDB Error
@@ -230,7 +715,7 @@ export async function getEventById(eventId: string) {
     // Try ObjectId lookup
     try {
       doc = await collection.findOne({ _id: new ObjectId(eventId) });
-    } catch {}
+    } catch { }
     // Try string _id lookup
     if (!doc) {
       doc = await collection.findOne({ _id: eventId as any });
@@ -312,12 +797,12 @@ export async function createScan(scanData: any) {
     await client.connect();
     const db = client.db();
     const collection = db.collection('Scan');
-    
+
     const result = await collection.insertOne({
       ...scanData,
       createdAt: new Date()
     });
-    
+
     return result;
   } catch (error) {
     // MongoDB Error
@@ -362,12 +847,12 @@ export async function getLastScan(bookingId: string) {
     await client.connect();
     const db = client.db();
     const collection = db.collection('Scan');
-    
+
     const lastScan = await collection.findOne(
       { bookingId },
       { sort: { createdAt: -1 } }
     );
-    
+
     return lastScan;
   } catch (error) {
     // MongoDB Error
@@ -380,20 +865,20 @@ export async function createDefaultOrganiser() {
     await client.connect();
     const db = client.db();
     const collection = db.collection('Organiser');
-    
+
     // Check if default organiser already exists
     const existing = await collection.findOne({ email: 'organiser@example.com' });
     if (existing) {
       // Default organiser already exists
       return existing;
 
-      
+
     }
-    
+
     // Create default organiser
     const bcrypt = require('bcryptjs');
     const hashedPassword = await bcrypt.hash('admin123', 10);
-    
+
     const defaultOrganiser = {
       name: 'Default Organiser',
       email: 'organiser@example.com',
@@ -403,7 +888,7 @@ export async function createDefaultOrganiser() {
       createdAt: new Date(),
       updatedAt: new Date()
     };
-    
+
     const result = await collection.insertOne(defaultOrganiser);
     // Default organiser created successfully
     return { ...defaultOrganiser, _id: result.insertedId };

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { MongoClient, ObjectId } from 'mongodb';
-import { verifyToken, JWTPayload } from '@/lib/auth';
+import {  JWTPayload } from '@/lib/auth';
+import { verify } from '@/lib/verifytoken';
 
 const dbUrl = process.env.DATABASE_URL as string;
 if (!dbUrl) {
@@ -21,7 +22,7 @@ export async function POST(request: NextRequest) {
     }
 
     const token = authHeader.substring(7);
-    const decoded = verifyToken(token);
+    const decoded = verify(token);
     
     if (!decoded) {
       return NextResponse.json(
@@ -31,7 +32,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Verify gate keeper has access to this event
-    if (decoded.role === 'GATEKEEPER' && decoded.eventId !== eventId) {
+    if (decoded["role"] === 'GATEKEEPER' && decoded["eventId"] !== eventId) {
       return NextResponse.json(
         { error: 'Access denied to this event' },
         { status: 403 }
