@@ -1,125 +1,114 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { MongoClient, ObjectId } from 'mongodb';
+import clientPromise from "@/lib/mongo_db";
+import { NextRequest, NextResponse } from "next/server";
 import bcrypt from 'bcryptjs';
 
-const dbUrl = process.env.DATABASE_URL as string;
-if (!dbUrl) {
-  throw new Error('DATABASE_URL is required');
+export async function POST(req: NextRequest) {
+    try {
+        // Parse JSON body from the incoming POST request
+        const { gatekeeper } = await req.json();
+
+        // Connect to MongoDB
+        const client = await clientPromise;
+        const db = client.db("bookmyseat");
+
+        // Destructure fields from organiser object
+        const { email, name, role, mobile, password } = gatekeeper;
+
+        // Validate required fields
+        if (!email || !mobile || !name || !role || !password) {
+            return NextResponse.json(
+                { error: "Please fill all required fields." },
+                { status: 400 } // Bad Request
+            );
+        }
+
+        // Check if a user with same email or mobile already exists
+        const user = await db.collection("User").findOne({
+            $or: [
+                { email: gatekeeper.email },
+                { mobile: gatekeeper.mobile }
+            ]
+        });
+
+
+
+        // Hash the password before storing it in the database
+        const hashedPassword = await bcrypt.hash(password, 12);
+
+        // If user already exists, return a message
+        if (user) {
+            return NextResponse.json({
+                message: "User Already Exists",
+            }, { status: 200 });
+        } else if (!user) {
+            // Count existing users to generate a simple unique orgId
+            let count = await db.collection("User").countDocuments();
+
+            const current_userid = req.headers.get("user-id");
+            const current_userrole = req.headers.get("user-role");
+
+            // Insert new organiser into the User collection
+            const newuser = await db.collection("User").insertOne({
+                name: name,                   // organiser's name
+                email: email,                 // organiser's email
+                password: hashedPassword,     // hashed password
+                mobile: mobile,               // organiser's mobile
+                role: "GATEKEEPER",            // role set to ORGANISER
+                status: "ACTIVE",             // default status
+                orgId: "org_gatekeeper_" + count, // generate orgId based on count
+                createdBy: {
+                    "user_id": current_userid,
+                    "user_role": current_userrole
+                },
+                createdAt: new Date()         // current timestamp
+            });
+
+            // Return success response
+            return NextResponse.json({
+                message: "Gatekeeper Created Successfully!!"
+            }, { status: 200 });
+        }
+    } catch (error) {
+        // Catch any server errors and return 500 response
+        return NextResponse.json({
+            error: String(error)
+        }, { status: 500 });
+    }
 }
-const client = new MongoClient(dbUrl);
 
-// Get all gate keepers for an event
-export async function GET(request: NextRequest) {
-  try {
-    const { searchParams } = new URL(request.url);
-    const eventId = searchParams.get('eventId');
-    
-    if (!eventId) {
-      return NextResponse.json(
-        { error: 'Event ID is required' },
-        { status: 400 }
-      );
+
+export async function GET(req: NextRequest) {
+    try {
+
+
+        // Connect to MongoDB
+        const client = await clientPromise;
+        const db = client.db("bookmyseat");
+
+
+
+        // Check if a user with same email or mobile already exists
+        const user = await db.collection("User").find({ role: "GATEKEEPER" }).toArray();
+
+
+
+        // If user already exists, return a message
+        if (!user) {
+            return NextResponse.json({
+                message: "No User Found.",
+            }, { status: 200 });
+        } else if (user) {
+
+
+            // Return success response
+            return NextResponse.json({
+                user
+            }, { status: 200 });
+        }
+    } catch (error) {
+        // Catch any server errors and return 500 response
+        return NextResponse.json({
+            error: String(error)
+        }, { status: 500 });
     }
-
-    await client.connect();
-    const db = client.db('bookmyseat');
-    const gateKeepers = await db.collection('GateKeeper').find({ eventId }).toArray();
-
-    return NextResponse.json({ 
-      gateKeepers: gateKeepers.map(gk => ({
-        id: gk._id.toString(),
-        username: gk.username,
-        status: gk.status,
-        createdAt: gk.createdAt,
-        updatedAt: gk.updatedAt
-      }))
-    });
-
-  } catch (error) {
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    );
-  } finally {
-    await client.close();
-  }
-}
-
-// Create new gate keeper
-export async function POST(request: NextRequest) {
-  try {
-    const { username, password, eventId, orgId } = await request.json();
-
-    if (!username || !password || !eventId || !orgId) {
-      return NextResponse.json(
-        { error: 'All fields are required' },
-        { status: 400 }
-      );
-    }
-
-    await client.connect();
-    const db = client.db('bookmyseat');
-
-    // Check if event exists
-    const event = await db.collection('Event').findOne({ _id: new ObjectId(eventId) });
-    if (!event) {
-      return NextResponse.json(
-        { error: 'Event not found' },
-        { status: 404 }
-      );
-    }
-
-    // Check gate keeper limit (max 10 per event)
-    const existingCount = await db.collection('GateKeeper').countDocuments({ eventId });
-    if (existingCount >= 10) {
-      return NextResponse.json(
-        { error: 'Maximum 10 gate keepers allowed per event' },
-        { status: 400 }
-      );
-    }
-
-    // Check if username already exists
-    const existingGateKeeper = await db.collection('GateKeeper').findOne({ username });
-    if (existingGateKeeper) {
-      return NextResponse.json(
-        { error: 'Username already exists' },
-        { status: 400 }
-      );
-    }
-
-    // Hash password
-    const hashedPassword = await bcrypt.hash(password, 12);
-
-    // Create gate keeper
-    const result = await db.collection('GateKeeper').insertOne({
-      username,
-      password: hashedPassword,
-      eventId,
-      orgId,
-      createdBy: orgId,
-      status: 'ACTIVE',
-      createdAt: new Date(),
-      updatedAt: new Date()
-    });
-
-    const gateKeeper = {
-      id: result.insertedId.toString(),
-      username,
-      status: 'ACTIVE',
-      createdAt: new Date()
-    };
-
-    return NextResponse.json({
-      success: true,
-      gateKeeper
-    });
-
-  } catch (error) {
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    );
-  } finally {
-    await client.close();
-  }
 }

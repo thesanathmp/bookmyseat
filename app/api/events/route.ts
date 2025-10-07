@@ -1,77 +1,145 @@
 
 import { NextResponse } from 'next/server';
-import { verifyToken, verifyRefreshToken } from '@/lib/auth';
+import { verify } from '@/lib/verifytoken';
 import { getEvents, createEvent } from '@/lib/mongodb-direct';
+import path from 'path';
+import { writeFile } from 'fs/promises';
 
 // Force dynamic rendering
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   try {
-    const hdr = req.headers.get('authorization');
+    // const { id} =params;
+    const current_userid=req.headers.get("user-id");
+            const current_userrole=req.headers.get("user-role");
     
-    if (!hdr) {
-      return NextResponse.json({ error: 'No authorization header' }, { status: 401 });
-    }
-    
-    const token = hdr.startsWith('Bearer ') ? hdr.slice(7) : '';
-    
-    if (!token) {
-      return NextResponse.json({ error: 'Invalid token format' }, { status: 401 });
-    }
-    const decoded = verifyToken(token);
-    if (!decoded || decoded.role !== 'ORGANISER' || !decoded.orgId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
     
     // Get events for this organiser
-    const list = await getEvents(String(decoded.orgId));
+    const list = await getEvents("null");
     
-    // Transform MongoDB _id to id for frontend compatibility
-    const transformedList = list.map(event => ({
-      ...event,
-      id: event._id,
-      _id: event._id
-    }));
     
-    return NextResponse.json(transformedList);
+    
+    return NextResponse.json(list);
   } catch (error) {
     return NextResponse.json({ error: 'Failed to fetch events' }, { status: 500 });
   }
 }
 
+
+
+
 export async function POST(req: Request) {
   try {
-    const hdr = req.headers.get('authorization');
-    if (!hdr) {
-      return NextResponse.json({ error: 'No authorization header' }, { status: 401 });
-    }
     
-    const token = hdr.startsWith('Bearer ') ? hdr.slice(7) : '';
-    if (!token) {
-      return NextResponse.json({ error: 'Invalid token format' }, { status: 401 });
-    }
-    const decoded = verifyToken(token);
-    if (!decoded || decoded.role !== 'ORGANISER' || !decoded.orgId) {
+    const current_userid = req.headers.get("user-id");
+    const current_userrole = req.headers.get("user-role");
+
+    if (!['ORGANISER', 'OWNER'].includes(current_userrole || '')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+
     
-    const body = await req.json();
-    const result = await createEvent({ 
-      name: body.name, 
-      date: new Date(body.date), 
-      auditoriumId: body.auditoriumId,
-      orgId: String(decoded.orgId)
-    });
+    const formData = await req.formData();
+
+    const name = formData.get("name")?.toString();
+    const date = formData.get("date")?.toString();
+    const auditoriumId = formData.get("auditoriumId")?.toString();
+    const description = formData.get("description")?.toString() || "";
+    const subscription = formData.get("subscription") === "false";
+    const foodItem = formData.get("foodItem") === "false";
+    const locationUrl = formData.get("locationUrl")?.toString() || "";
+    const subscriptioncount=0;
+    const intrestcount=0;
+
+    const file = formData.get("image") as File | null;
+
+    if (!name || !date || !auditoriumId || !file) {
+      return NextResponse.json(
+        { error: "Missing required fields" },
+        { status: 400 }
+      );
+    }
+
+    let imagePath = null;
+
+   
+    if (file) {
+      const bytes = await file.arrayBuffer();
+      const buffer = Buffer.from(bytes);
+
+      const ext = path.extname(file.name); 
+      const fileName = `${Date.now()}_event_template${ext}`;
+      const uploadDir = path.join(process.cwd(), "public", "uploads", "events");
+
+      
+      await writeFile(path.join(uploadDir, fileName), buffer);
+      imagePath = `/uploads/events/${fileName}`; 
+    }
+
     
-    return NextResponse.json({ 
+    const eventData = {
+      name,
+      date: new Date(date),
+      auditoriumId,
+      image: imagePath,
+      subscription,
+      subscriptioncount,
+      intrestcount,
+      foodItem,
+      description,
+      locationUrl,
+      createdBy: {
+        user_id: current_userid,
+        user_role: current_userrole,
+      },
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    
+    const result = await createEvent(eventData);
+
+    return NextResponse.json({
       id: result.insertedId,
-      name: body.name,
-      date: body.date,
-      auditoriumId: body.auditoriumId,
-      orgId: String(decoded.orgId)
+      ...eventData,
     });
-  } catch (error) {
-    return NextResponse.json({ error: 'Failed to create event' }, { status: 500 });
+  } catch (error: any) {
+    console.error(" Error creating event:", error);
+    return NextResponse.json(
+      { error: "Failed to create event", details: error.message },
+      { status: 500 }
+    );
   }
 }
+
+
+
+// export async function POST(req: Request) {
+//   try {
+   
+//    const current_userid=req.headers.get("user-id");
+//             const current_userrole=req.headers.get("user-role");
+//     if (current_userrole!= 'ORGANISER' && current_userrole!= 'OWNER') {
+//       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+//     }
+    
+//     const body = await req.json();
+//     const result = await createEvent({ 
+//       name: body.name, 
+//       date: new Date(body.date), 
+//       auditoriumId: body.auditoriumId,
+//       orgId: String(decoded.orgId)
+//     });
+    
+//     return NextResponse.json({ 
+//       id: result.insertedId,
+//       name: body.name,
+//       date: body.date,
+//       auditoriumId: body.auditoriumId,
+//       orgId: String(decoded.orgId)
+//     });
+//   } catch (error) {
+//     return NextResponse.json({ error: 'Failed to create event' }, { status: 500 });
+//   }
+// }

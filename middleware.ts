@@ -5,22 +5,23 @@ import { verify } from './lib/verifytoken';
 import { cookies } from 'next/headers';
 
 // Define protected routes and their required roles
-const protectedRoutes = {
-  '/owner': ['OWNER'],
-  '/organiser': ['ORGANISER'],
-  '/gatekeeper': ['GATEKEEPER']
-};
+// const protectedRoutes = {
+//   '/owner': ['OWNER'],
+//   '/organiser': ['ORGANISER'],
+//   '/gatekeeper': ['GATEKEEPER']
+// };
 
 // Public routes that don't require authentication
 const publicRoutes = [
   '/',
-  '/api/gatekeeper/login',
-  '/api/organiser/login',
-  '/api/owner/login',
-  '/api/bookings',
-  '/api/auditoriums/direct',
-  '/api/events/test',
-  '/ticket',
+  '/api/login',
+  // '/api/events'
+  // '/api/organiser/login',
+  // '/api/owner/login',
+  // '/api/bookings',
+
+  // '/api/events/test',
+  // '/ticket',
   // Login pages
   '/login',
   '/owner/login',
@@ -37,7 +38,9 @@ const protectedApiRoutes = [
   '/api/events',
   '/api/bookings',
   '/api/auditoriums',
-  '/api/owner/organiser'
+  '/api/owner/organiser',
+  '/api/auditoriums/direct',
+  '/api/food'
 ];
 
 function isPublicRoute(pathname: string): boolean {
@@ -57,19 +60,19 @@ function isProtectedApiRoute(pathname: string): boolean {
   );
 }
 
-function getRequiredRole(pathname: string): string[] | null {
-  // Skip login pages
-  if (pathname.endsWith('/login')) {
-    return null;
-  }
+// function getRequiredRole(pathname: string): string[] | null {
+//   // Skip login pages
+//   if (pathname.endsWith('/login')) {
+//     return null;
+//   }
 
-  for (const [route, roles] of Object.entries(protectedRoutes)) {
-    if (pathname.startsWith(route)) {
-      return roles;
-    }
-  }
-  return null;
-}
+//   for (const [route, roles] of Object.entries(protectedRoutes)) {
+//     if (pathname.startsWith(route)) {
+//       return roles;
+//     }
+//   }
+//   return null;
+// }
 
 function extractTokenFromRequest(request: NextRequest): string | null {
   const cookieStore = cookies();
@@ -83,7 +86,8 @@ function extractTokenFromRequest(request: NextRequest): string | null {
 
 
 
-  console.log(authHeader);
+
+
 
   if (authHeader && authHeader.startsWith('Bearer ')) {
     return authHeader.substring(7);
@@ -104,26 +108,29 @@ export async function middleware(request: NextRequest) {
 
   // Skip middleware for static files and API routes that are public
   if (isPublicRoute(pathname)) {
-    console.log("I am inside isPublicRoute");
+
     return NextResponse.next();
   }
 
   // Handle API route authentication
   if (isProtectedApiRoute(pathname)) {
-    console.log("I am inside isProtectedApiRoute");
+
     // Allow public GET access for event metadata and auditorium lookups used by tickets
     if (request.method === 'GET') {
+      if (pathname === '/api/events') {
+        return NextResponse.next();
+      }
       if (pathname.startsWith('/api/events/') && !pathname.endsWith('/scans')) {
         return NextResponse.next();
       }
-      if (pathname.startsWith('/api/auditoriums') || pathname.includes('/auditorium')) {
-        return NextResponse.next();
-      }
+      // if (pathname.startsWith('/api/auditoriums') || pathname.includes('/auditorium')) {
+      //   return NextResponse.next();
+      // }
       if (pathname.includes('/groups')) {
         return NextResponse.next();
       }
     }
-    console.log("I am inside extractTokenFromRequest");
+
     const token = extractTokenFromRequest(request);
 
     if (!token) {
@@ -138,7 +145,7 @@ export async function middleware(request: NextRequest) {
     headers.set("user-role", payload["role"]);
 
 
-    console.log(payload);
+
     if (payload == "expired") {
       return NextResponse.json(
         { error: 'Expired Token', code: 'EXPIRED_TOKEN' },
@@ -151,9 +158,9 @@ export async function middleware(request: NextRequest) {
       );
     }
 
-    console.log("My Token" + token);
 
-return NextResponse.rewrite(request.url, {
+
+    return NextResponse.rewrite(request.url, {
       request: { headers },
     });
 
