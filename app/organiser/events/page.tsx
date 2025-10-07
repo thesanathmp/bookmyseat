@@ -62,7 +62,7 @@ export default function EventsPage() {
         if (!t) {
           // No token found in localStorage
           setLoading(false);
-          location.href = "/organiser/login";
+          location.href = "/login";
           return;
         }
         

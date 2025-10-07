@@ -26,7 +26,7 @@ export default function AuthExpiredModal() {
     if (pathname.startsWith('/owner')) {
       router.push('/owner/login');
     } else if (pathname.startsWith('/organiser')) {
-      router.push('/organiser/login');
+      router.push('/login');
     } else if (pathname.startsWith('/gatekeeper')) {
       router.push('/gatekeeper/login');
     } else {
