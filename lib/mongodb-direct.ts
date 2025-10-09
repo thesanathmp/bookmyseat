@@ -145,11 +145,16 @@ export async function getEvents(id: string) {
     const collection = db.collection("Event");
     let result;
     if (id == "null") {
+
       result = await collection
-        .find()  // filter directly here
+        .find(
+          {
+            isDeleted: false,
+          }
+        )  // filter directly here
         .sort({ date: -1 })                  // sort by most recent
         .toArray();
-    } if (id == "priority") {
+    } else if (id == "priority") {
       result = await collection
         .find({
           isApproved: true,
@@ -168,6 +173,7 @@ export async function getEvents(id: string) {
         .sort({ date: -1 })                  // sort by most recent
         .toArray();
     } else {
+      console.log("ELLLLLSEEEEE");
       result = await collection.findOne({
         _id: new ObjectId(id),
 
@@ -308,6 +314,63 @@ export async function softDeleteEvent(eventId: string) {
     throw error;
   }
 }
+
+
+
+export async function newBooking(bookingData: any) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const bookingCollection = db.collection("Booking");
+    const eventCollection = db.collection("Event");
+
+    // Normalize seat input into string array
+    const newSeats: string[] = Array.isArray(bookingData.seats)
+      ? bookingData.seats.map((s) => String(s))
+      : [String(bookingData.seats)];
+
+    // 1️⃣ Find event by ID
+    const event = await eventCollection.findOne({ _id: new ObjectId(bookingData.eventId) });
+    if (!event) {
+      throw new Error("Event not found");
+    }
+
+    // 2️⃣ Merge with already booked seats (if any)
+    const existingBookedSeats: string[] = Array.isArray(event.bookedSeats)
+      ? event.bookedSeats.map((s: string) => String(s))
+      : [];
+
+    const updatedSeats = Array.from(new Set([...existingBookedSeats, ...newSeats]));
+
+    // 3️⃣ Update Event → store newly booked seats
+    await eventCollection.updateOne(
+      { _id: new ObjectId(bookingData.eventId) },
+      {
+        $set: {
+          bookedSeats: updatedSeats,
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    // 4️⃣ Insert into Booking collection
+    const result = await bookingCollection.insertOne({
+      ...bookingData,
+      seats: newSeats,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    return result;
+  } catch (error) {
+    console.error("Error in newBooking:", error);
+    throw error;
+  } finally {
+    await client.close();
+  }
+}
+
+
 
 export async function createPost(postData: any) {
   try {
@@ -641,6 +704,73 @@ export async function checkExistingBookings(eventId: string, seats: string[]) {
   }
 }
 
+
+
+
+
+export async function checkSeatExists(eventId: string, seats: string[]) {
+  try {
+    const uri = process.env.DATABASE_URL as string;
+    const client = new MongoClient(uri);
+    await client.connect();
+
+    const db = client.db();
+    const eventCol = db.collection("Event");
+    const auditoriumCol = db.collection("Auditorium");
+
+    // 1️⃣ Find the event
+    const eventDetails = await eventCol.findOne({ _id: new ObjectId(eventId) });
+    if (!eventDetails) throw new Error("Event not found");
+
+    // 2️⃣ Find the auditorium
+    const auditorium = await auditoriumCol.findOne({
+      _id: new ObjectId(eventDetails.auditoriumId),
+    });
+    if (!auditorium) throw new Error("Auditorium not found");
+
+    // 3️⃣ Generate all seat labels (e.g., A1, A2... P40)
+    const allSeats: string[] = [];
+
+    for (const row of auditorium.rows || []) {
+      const label = row.label || "";
+      const totalSeats = Number(row.totalSeats) || 0;
+
+      for (let i = 1; i <= totalSeats; i++) {
+        allSeats.push(`${label}${i}`.toUpperCase());
+      }
+    }
+
+    // 4️⃣ Compare with requested seats
+    const normalizedAllSeats = new Set(allSeats);
+    const normalizedRequested = (seats || []).map((s) => s.trim().toUpperCase());
+
+    const available: string[] = [];
+    const unavailable: string[] = [];
+
+    for (const seat of normalizedRequested) {
+      if (normalizedAllSeats.has(seat)) {
+        available.push(seat);
+      } else {
+        unavailable.push(seat);
+      }
+    }
+
+    await client.close();
+
+    // 5️⃣ Return result
+    return {
+      available,
+      unavailable,
+      totalSeats: allSeats.length,
+    };
+  } catch (error) {
+    console.error("Error in checkSeatExists:", error);
+    throw error;
+  }
+}
+
+
+
 export async function deleteBookingByBookingId(bookingId: string) {
   try {
     await client.connect();
@@ -659,7 +789,7 @@ export async function getBookingByBookingId(bookingId: string) {
     await client.connect();
     const db = client.db();
     const collection = db.collection('Booking');
-    const doc = await collection.findOne({ bookingId });
+    const doc = await collection.findOne({ _id:new ObjectId(bookingId) });
     return doc;
   } catch (error) {
     // MongoDB Error
@@ -810,13 +940,31 @@ export async function createScan(scanData: any) {
   }
 }
 
-export async function listSeatGroupsByEventId(eventId: string) {
+export async function listSeatGroupsByEventId(eventId: string, seats: String[]) {
   try {
+    console.log("I am inside listSeatGroupsByEventId");
+    console.log(seats);
     await client.connect();
     const db = client.db();
-    const collection = db.collection('SeatGroup');
-    const docs = await collection.find({ eventId }).toArray();
-    return docs;
+    const eventcollection = db.collection('Event');
+    const auditoriumcollection = db.collection('Auditorium');
+    const eventdocs = await eventcollection.find({ _id:new ObjectId(eventId) }).toArray();
+    const auditoriumdocs = await auditoriumcollection.find({ _id:new ObjectId(eventdocs[0]["auditoriumId"]) }).toArray();
+    console.log(eventdocs);
+    console.log(auditoriumdocs);
+    let seatgroup : Record<string, string>;
+    for(const seat of seats){
+      for(const row of auditoriumdocs[0]["rows"]){
+        console.log(seat.substring(0)[0]);
+        console.log(row['label']);
+        if(seat.substring(0)==row['label']){
+          seatgroup[seat.toString()] = row["category"];
+        }
+      }
+
+    }
+    // const docs = await collection.find({ eventId }).toArray();
+    return seatgroup;
   } catch (error) {
     // MongoDB Error
     throw error;

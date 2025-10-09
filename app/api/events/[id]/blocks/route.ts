@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { verifyToken } from '@/lib/auth';
 import { addBlockedSeats, getBlockedSeats, removeBlockedSeats, getEventById } from '@/lib/mongodb-direct';
 
 export const dynamic = 'force-dynamic';

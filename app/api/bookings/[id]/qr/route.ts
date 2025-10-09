@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(_req: Request, { params }: { params: { id: string }}) {
   let b = await getBookingByBookingId(params.id);
   if (!b) {
-    b = await prisma.booking.findUnique({ where: { bookingId: params.id } }) as any;
+    b = await prisma.booking.findUnique({ where: { id: params.id } }) as any;
   }
   if (!b) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   let eventName: string | undefined = (b as any).eventName;

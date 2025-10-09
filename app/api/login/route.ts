@@ -28,7 +28,7 @@ export async function POST(req: Request) {
     // Generate tokens
     const tokenPayload = { id: String(user.id), role: 'OWNER' as const };
     const accessToken = signToken(tokenPayload);
-
+    
 
     // Set secure httpOnly cookies
     const response = NextResponse.json({
