@@ -17,11 +17,11 @@ export default function UnifiedLogin() {
     setErr(''); 
     setLoading(true);
     try {
-      // Try to determine role and call appropriate API
-      const response = await fetch('/api/auth/unified-login', {
+      // Use existing unified owner login API
+      const response = await fetch('/api/login', {
         method: 'POST', 
         headers: {'Content-Type': 'application/json'}, 
-        body: JSON.stringify({email, password, method: 'email'})
+        body: JSON.stringify({email, password})
       }); 
       
       if (!response.ok) {
@@ -29,24 +29,31 @@ export default function UnifiedLogin() {
         setErr(errorData.error || 'Invalid credentials');
       } else { 
         const data = await response.json(); 
-        
-        // Store token based on role
-        if (data.role === 'OWNER') {
+        // Determine role from response (fallback to OWNER if not present)
+        const role = data?.user?.role || data?.role || 'OWNER';
+
+        // Store token based on role and redirect
+        if (role === 'OWNER') {
+          localStorage.setItem('ownerToken', data.token);
+          if (data.user) localStorage.setItem('ownerUser', JSON.stringify(data.user));
+          router.push('/owner/dashboard');
+        } else if (role === 'ORGANISER') {
+          localStorage.setItem('orgToken', data.token);
+          if (data.user) localStorage.setItem('orgUser', JSON.stringify(data.user));
+          router.push('/organiser/events');
+        } else if (role === 'GATEKEEPER') {
+          localStorage.setItem('gatekeeper_token', data.token);
+          if (data.gateKeeper || data.event) {
+            localStorage.setItem('gatekeeper_data', JSON.stringify({
+              gateKeeper: data.gateKeeper,
+              event: data.event
+            }));
+          }
+          router.push('/gatekeeper/dashboard');
+        } else {
+          // Default fallback
           localStorage.setItem('ownerToken', data.token);
           router.push('/owner/dashboard');
-        } else if (data.role === 'ORGANISER') {
-          localStorage.setItem('orgToken', data.token);
-          if (data.user) {
-            localStorage.setItem('orgUser', JSON.stringify(data.user));
-          }
-          router.push('/organiser/events');
-        } else if (data.role === 'GATEKEEPER') {
-          localStorage.setItem('gatekeeper_token', data.token);
-          localStorage.setItem('gatekeeper_data', JSON.stringify({
-            gateKeeper: data.gateKeeper,
-            event: data.event
-          }));
-          router.push('/gatekeeper/dashboard');
         }
       } 
     } catch (error) {
