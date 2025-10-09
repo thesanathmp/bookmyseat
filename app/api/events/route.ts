@@ -1,7 +1,7 @@
 
 import { NextResponse } from 'next/server';
 import { verify } from '@/lib/verifytoken';
-import { getEvents, createEvent } from '@/lib/mongodb-direct';
+import { getEvents, createEvent, getAuditoriumById } from '@/lib/mongodb-direct';
 import path from 'path';
 import { writeFile } from 'fs/promises';
 
@@ -11,9 +11,9 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: Request) {
   try {
     // const { id} =params;
-    const current_userid=req.headers.get("user-id");
-            const current_userrole=req.headers.get("user-role");
-    
+    // const current_userid=req.headers.get("user-id");
+    // const current_userrole=req.headers.get("user-role");
+    // console.log("HHHHHHHHHHHHHHHHHHHH");
     
     // Get events for this organiser
     const list = await getEvents("null");
@@ -22,7 +22,7 @@ export async function GET(req: Request) {
     
     return NextResponse.json(list);
   } catch (error) {
-    return NextResponse.json({ error: 'Failed to fetch events' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to fetch events',errormessage:error }, { status: 500 });
   }
 }
 
@@ -51,6 +51,14 @@ export async function POST(req: Request) {
     const locationUrl = formData.get("locationUrl")?.toString() || "";
     const subscriptioncount=0;
     const intrestcount=0;
+
+    const exists=await getAuditoriumById(auditoriumId);
+    if(!exists){
+      return NextResponse.json(
+        { error: "Auditorium Not Found." },
+        { status: 409 }
+      );
+    }
 
     const file = formData.get("image") as File | null;
 
@@ -83,6 +91,7 @@ export async function POST(req: Request) {
       date: new Date(date),
       auditoriumId,
       image: imagePath,
+      bookedSeats: [],
       subscription,
       subscriptioncount,
       intrestcount,

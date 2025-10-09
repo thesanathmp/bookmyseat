@@ -75,12 +75,7 @@ function isProtectedApiRoute(pathname: string): boolean {
 function extractTokenFromRequest(request: NextRequest): string | null {
   const cookieStore = cookies();
   let authHeader = "";
-  const platform = request.headers.get('via');
-  if (platform == "1") {
-    authHeader = request.headers.get('authorization');
-  } else {
-    authHeader = cookieStore.get("auth_token")?.value;
-  }
+ authHeader = request.headers.get('authorization');
 
 
 

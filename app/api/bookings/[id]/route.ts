@@ -1,6 +1,5 @@
 
 import { NextResponse } from 'next/server';
-import { verifyToken } from '@/lib/auth';
 import { deleteBookingByBookingId, getBookingByBookingId, getEventById } from '@/lib/mongodb-direct';
 
 export async function GET(_req: Request, { params }: { params: { id: string }}) {
@@ -74,10 +73,10 @@ export async function PATCH(req: Request, { params }: { params: { id: string }})
 
 export async function DELETE(req: Request, { params }: { params: { id: string }}) {
   try {
-    const hdr = req.headers.get('authorization') || '';
-    const token = hdr.startsWith('Bearer ') ? hdr.slice(7) : '';
-    const verified: any = verifyToken(token);
-    if (!verified || verified.role !== 'ORGANISER') {
+   const current_userid = req.headers.get("user-id");
+    const current_userrole = req.headers.get("user-role");
+
+    if (!['ORGANISER', 'USER'].includes(current_userrole || '')) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 

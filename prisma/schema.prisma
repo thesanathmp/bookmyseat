@@ -48,6 +48,7 @@ model Event {
   isApproved        Boolean @default(false)
   isPriority        Boolean @default(false)
   priorityId        String
+  bookedSeats       String[]
   createdBy         CreatedBy
   isDeleted         Boolean  @default(false)
   createdAt         DateTime @default(now())
@@ -90,7 +91,6 @@ type CreatedBy {
 model Booking {
   id                String   @id @default(auto()) @map("_id") @db.ObjectId
   eventId           String   @db.ObjectId
-  bookingId         String   @unique
   name              String
   phone             String
   seats             String[]
@@ -99,8 +99,19 @@ model Booking {
   remaining         Float
   status            String // PAID | PENDING
   showUnPaidStatus  Boolean  @default(false)
+  createdBy         CreatedBy
   createdAt         DateTime @default(now())
 }
+
+model SeatBlock {
+  id                String   @id @default(auto()) @map("_id") @db.ObjectId
+  eventId           String   @db.ObjectId
+  seats             String[]
+  createdBy         CreatedBy
+  createdAt         DateTime @default(now())
+}
+
+
 
 model Scan {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
