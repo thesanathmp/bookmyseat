@@ -1,34 +1,59 @@
-
-import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
-import { comparePass, signToken } from '@/lib/auth';
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { comparePass, signToken } from "@/lib/auth";
+import { MongoClient } from "mongodb";
 
 export async function POST(req: Request) {
   try {
     const { email, password } = await req.json();
 
+    const client = new MongoClient(process.env.DATABASE_URL as string);
+    await client.connect();
+    const db = client.db();
+    const customer = db.collection("Customer");
+
     // Input validation
     if (!email || !password) {
       return NextResponse.json(
-        { error: 'Email and password are required', code: 'MISSING_CREDENTIALS' },
+        {
+          error: "Email and password are required",
+          code: "MISSING_CREDENTIALS",
+        },
         { status: 400 }
       );
     }
+    let loggedinuserdetails;
 
+    const userdetails = await prisma.user.findUnique({ where: { email } });
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const customerdetails = await customer.findOne({ email: email });
 
-    if (!user  || !comparePass(password, user.password)) {
-      return NextResponse.json(
-        { error: 'Invalid credentials', code: 'INVALID_CREDENTIALS' },
-        { status: 401 }
-      );
+    
+
+    if (!userdetails || !comparePass(password, userdetails.password)) {
+      if (
+        !customerdetails ||
+        !comparePass(password, customerdetails.password)
+      ) {
+        return NextResponse.json(
+          { error: "Invalid credentials", code: "INVALID_CREDENTIALS" },
+          { status: 401 }
+        );
+      }
+    }
+
+    if (userdetails) {
+      loggedinuserdetails = userdetails;
+    } else if (customerdetails) {
+      loggedinuserdetails = customerdetails;
     }
 
     // Generate tokens
-    const tokenPayload = { id: String(user.id), role: 'OWNER' as const };
+    const tokenPayload = {
+      id: String(loggedinuserdetails.id),
+      role: loggedinuserdetails.role,
+    };
     const accessToken = signToken(tokenPayload);
-    
 
     // Set secure httpOnly cookies
     const response = NextResponse.json({
@@ -36,24 +61,21 @@ export async function POST(req: Request) {
       token: accessToken,
 
       user: {
-        "id": user.id,
-        "email": user.email,
-        "name": user.name,
-        "role": user.role,
-        "status": user.status,
-        "mobile": user.mobile,
-        "orgId": user.orgId,
-        "createdAt": user.createdAt
-      }
+        id: loggedinuserdetails.id,
+        email: loggedinuserdetails.email,
+        name: loggedinuserdetails.name,
+        role: loggedinuserdetails.role,
+        status: loggedinuserdetails.status,
+        mobile: loggedinuserdetails.mobile,
+        orgId: loggedinuserdetails.orgId,
+        createdAt: loggedinuserdetails.createdAt,
+      },
     });
 
-
-
     return response;
-
   } catch (error) {
     return NextResponse.json(
-      { error: 'Internal server error', code: 'INTERNAL_ERROR' },
+      { error: "Internal server error", code: "INTERNAL_ERROR" },
       { status: 500 }
     );
   }

@@ -1,39 +1,47 @@
-import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
-import { createEvent, getEventById, getEvents, softDeleteEvent, updateEvent } from '@/lib/mongodb-direct';
-import { MongoClient, ObjectId } from 'mongodb';
-import path from 'path';
-import { unlink, writeFile } from 'fs/promises';
-
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import {
+  createEvent,
+  getEventById,
+  getEvents,
+  softDeleteEvent,
+  updateEvent,
+} from "@/lib/mongodb-direct";
+import { MongoClient, ObjectId } from "mongodb";
+import path from "path";
+import { unlink, writeFile } from "fs/promises";
 
 const dbUrl = process.env.DATABASE_URL as string;
 if (!dbUrl) {
-  throw new Error('DATABASE_URL is required');
+  throw new Error("DATABASE_URL is required");
 }
 const client = new MongoClient(dbUrl);
 
-export async function GET(req: Request, { params }: { params: { id: string } }) {
+export async function GET(
+  req: Request,
+  { params }: { params: { id: string } }
+) {
   try {
     const { id } = params;
     const current_userid = req.headers.get("user-id");
     const current_userrole = req.headers.get("user-role");
 
-
     // Get events for this organiser
     const list = await getEvents(id);
 
-
-
     return NextResponse.json(list);
   } catch (error) {
-    return NextResponse.json({ error: 'Failed to fetch events' }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to fetch events" },
+      { status: 500 }
+    );
   }
 }
 
-
-
-
-export async function PUT(req: Request, { params }: { params: { id: string } }) {
+export async function PUT(
+  req: Request,
+  { params }: { params: { id: string } }
+) {
   try {
     const id = params.id;
     const current_userid = req.headers.get("user-id");
@@ -82,9 +90,12 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
       //  Delete old image safely
       if (existingEvent?.image) {
         try {
-          const oldImagePath = path.join(process.cwd(), "public", existingEvent.image);
+          const oldImagePath = path.join(
+            process.cwd(),
+            "public",
+            existingEvent.image
+          );
           await unlink(oldImagePath);
-
         } catch (err) {
           console.warn(" Could not delete old image:", err);
         }
@@ -124,33 +135,37 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
   }
 }
 
-
-export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+export async function DELETE(
+  req: Request,
+  { params }: { params: { id: string } }
+) {
   try {
     const current_userid = req.headers.get("user-id");
     const current_userrole = req.headers.get("user-role");
-    if (current_userrole != 'ORGANISER' && current_userrole != 'OWNER') {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (current_userrole != "ORGANISER" && current_userrole != "OWNER") {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     // Get event to check ownership
     const event = await getEventById(params.id);
     if (!event) {
-      return NextResponse.json({ error: 'Event not found' }, { status: 404 });
+      return NextResponse.json({ error: "Event not found" }, { status: 404 });
     }
-
-
 
     // Perform soft delete
     const result = await softDeleteEvent(params.id);
     if (result.matchedCount === 0) {
-      return NextResponse.json({ error: 'Event not found' }, { status: 404 });
+      return NextResponse.json({ error: "Event not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ success: true, message: "Event Deleted Successfully." });
+    return NextResponse.json({
+      success: true,
+      message: "Event Deleted Successfully.",
+    });
   } catch (e: any) {
-    return NextResponse.json({ error: 'Failed to delete event', message: e?.message }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to delete event", message: e?.message },
+      { status: 500 }
+    );
   }
 }
-
-
