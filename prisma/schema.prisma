@@ -19,6 +19,18 @@ model User {
   createdAt DateTime @default(now())
 }
 
+model Customer {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  email     String   @unique
+  name      String?
+  password  String
+  role      String // OWNER | ORGANISER | STAFF
+  status    String   @default("PENDING") // PENDING | ACTIVE | DISABLED | REJECTED
+  orgId     String?
+  mobile    String   @unique
+  createdAt DateTime @default(now())
+}
+
 model Auditorium {
   id               String   @id @default(auto()) @map("_id") @db.ObjectId
   name             String
@@ -91,6 +103,7 @@ type CreatedBy {
 model Booking {
   id                String   @id @default(auto()) @map("_id") @db.ObjectId
   eventId           String   @db.ObjectId
+  ticketnumber      String   
   name              String
   phone             String
   seats             String[]

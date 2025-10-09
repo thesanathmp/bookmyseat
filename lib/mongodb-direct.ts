@@ -371,6 +371,89 @@ export async function newBooking(bookingData: any) {
 }
 
 
+export async function updateBooking(bookingData: any, id: string) {
+  try {
+    // connect to database
+    await client.connect()
+    const db = client.db()
+    const bookingCollection = db.collection("Booking")
+    const eventCollection = db.collection("Event")
+
+    // normalize new seats to an array of strings
+    const newSeats: string[] = Array.isArray(bookingData.seats)
+      ? bookingData.seats.map((s) => String(s))
+      : [String(bookingData.seats)]
+
+    // find event document by eventId
+    const event = await eventCollection.findOne({ _id: new ObjectId(bookingData.eventId) })
+    if (!event) {
+      throw new Error("Event not found")
+    }
+
+    // find booking document by id
+    const booking = await bookingCollection.findOne({ _id: new ObjectId(id) })
+    if (!booking) {
+      throw new Error("Booking not found")
+    }
+
+    // extract booked seats from event if available
+    const existingBookedSeatsInEvents: string[] = Array.isArray(event.bookedSeats)
+      ? event.bookedSeats.map(String)
+      : []
+
+    // extract booked seats from current booking if available
+    const existingBookedSeatsInBooking: string[] = Array.isArray(booking.seats)
+      ? booking.seats.map(String)
+      : []
+
+    // remove old seats from event’s booked seats
+    const remainingBookedSeats = existingBookedSeatsInEvents.filter(
+      (seat) => !existingBookedSeatsInBooking.includes(seat)
+    )
+
+    // add new seats and remove duplicates
+    const updatedSeats = Array.from(new Set([...remainingBookedSeats, ...newSeats]))
+
+    console.log("Updated seats:", updatedSeats)
+
+    // update event document with the new booked seats list
+    await eventCollection.updateOne(
+      { _id: new ObjectId(bookingData.eventId) },
+      {
+        $set: {
+          bookedSeats: updatedSeats,
+          updatedAt: new Date(),
+        },
+      }
+    )
+
+    // update booking document with the latest seat and timestamp info
+    const result = await bookingCollection.updateOne(
+      { _id: new ObjectId(id) },
+      {
+        $set: {
+          ...bookingData,
+          seats: newSeats,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      }
+    )
+
+    // return database operation result
+    return result
+  } catch (error) {
+    // log and rethrow errors for upstream handling
+    console.error("Error in newBooking:", error)
+    throw error
+  } finally {
+    // close database connection
+    await client.close()
+  }
+}
+
+
+
 
 export async function createPost(postData: any) {
   try {
@@ -776,7 +859,7 @@ export async function deleteBookingByBookingId(bookingId: string) {
     await client.connect();
     const db = client.db();
     const collection = db.collection('Booking');
-    const result = await collection.deleteOne({ bookingId });
+    const result = await collection.deleteOne({ _id: new ObjectId(bookingId) });
     return result;
   } catch (error) {
     // MongoDB Error
@@ -789,7 +872,7 @@ export async function getBookingByBookingId(bookingId: string) {
     await client.connect();
     const db = client.db();
     const collection = db.collection('Booking');
-    const doc = await collection.findOne({ _id:new ObjectId(bookingId) });
+    const doc = await collection.findOne({ _id: new ObjectId(bookingId) });
     return doc;
   } catch (error) {
     // MongoDB Error
@@ -797,12 +880,12 @@ export async function getBookingByBookingId(bookingId: string) {
   }
 }
 
-export async function listRecentBookings(limit: number = 20) {
+export async function listRecentBookings(eventId: any) {
   try {
     await client.connect();
     const db = client.db();
     const collection = db.collection('Booking');
-    const docs = await collection.find({}).sort({ createdAt: -1 }).limit(limit).toArray();
+    const docs = await collection.find({ eventId: eventId }).sort({ createdAt: -1 }).toArray();
     return docs;
   } catch (error) {
     // MongoDB Error
@@ -810,23 +893,24 @@ export async function listRecentBookings(limit: number = 20) {
   }
 }
 
-export async function listBookingsByEventId(eventId: string) {
+export async function listBookingsByEventId(query: string, condition: string) {
   try {
     await client.connect();
     const db = client.db();
     const collection = db.collection('Booking');
-
-    // Try both string and ObjectId formats
-    let docs = await collection.find({ eventId }).toArray();
-
-    // If no results with string, try ObjectId
-    if (docs.length === 0) {
-      try {
-        const objectIdEventId = new ObjectId(eventId);
-        docs = await collection.find({ eventId: objectIdEventId }).toArray();
-      } catch (objectIdError) {
-        // Could not convert to ObjectId, continue with empty results
+    let docs;
+    try {
+      if (condition == "event") {
+        // const objectIdEventId = new ObjectId();
+        docs = await collection.find({ eventId: query }).toArray();
+      } else if (condition == "mobile") {
+        docs = await collection.find({ phone: query }).toArray();
+      } else if (condition == "bookingid") {
+        docs = await collection.find({ _id: new ObjectId(query) }).toArray();
       }
+
+    } catch (objectIdError) {
+      // Could not convert to ObjectId, continue with empty results
     }
 
     return docs;
@@ -948,16 +1032,16 @@ export async function listSeatGroupsByEventId(eventId: string, seats: String[]) 
     const db = client.db();
     const eventcollection = db.collection('Event');
     const auditoriumcollection = db.collection('Auditorium');
-    const eventdocs = await eventcollection.find({ _id:new ObjectId(eventId) }).toArray();
-    const auditoriumdocs = await auditoriumcollection.find({ _id:new ObjectId(eventdocs[0]["auditoriumId"]) }).toArray();
+    const eventdocs = await eventcollection.find({ _id: new ObjectId(eventId) }).toArray();
+    const auditoriumdocs = await auditoriumcollection.find({ _id: new ObjectId(eventdocs[0]["auditoriumId"]) }).toArray();
     console.log(eventdocs);
     console.log(auditoriumdocs);
-    let seatgroup : Record<string, string>;
-    for(const seat of seats){
-      for(const row of auditoriumdocs[0]["rows"]){
+    let seatgroup: Record<string, string>;
+    for (const seat of seats) {
+      for (const row of auditoriumdocs[0]["rows"]) {
         console.log(seat.substring(0)[0]);
         console.log(row['label']);
-        if(seat.substring(0)==row['label']){
+        if (seat.substring(0) == row['label']) {
           seatgroup[seat.toString()] = row["category"];
         }
       }

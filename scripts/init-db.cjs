@@ -93,7 +93,7 @@ async function createDefaultOwner() {
     }
     return createdOrExisting;
   } catch (error) {
-    console.error('Error creating default organiser:', error);
+    console.error('Error creating default owner:', error);
     throw error;
   } finally {
     await createClient.close();

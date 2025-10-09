@@ -5,42 +5,41 @@ import path from "path";
 
 export async function GET(req: Request) {
   try {
-
     const current_userid = req.headers.get("user-id");
     const current_userrole = req.headers.get("user-role");
-
 
     // Get events for this organiser
     const list = await getPosts("null");
 
     return NextResponse.json(list);
   } catch (error) {
-    return NextResponse.json({ error: 'Failed to fetch events' }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to fetch events" },
+      { status: 500 }
+    );
   }
 }
 
-
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(
+  req: Request,
+  { params }: { params: { id: string } }
+) {
   try {
-
     const { id } = params;
     const event = await getEventById(id);
     if (!event) {
-      return NextResponse.json({ error: 'Event Not Found' }, { status: 404 });
+      return NextResponse.json({ error: "Event Not Found" }, { status: 404 });
     }
     const current_userid = req.headers.get("user-id");
     const current_userrole = req.headers.get("user-role");
 
-    if (!['ORGANISER', 'OWNER'].includes(current_userrole || '')) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!["ORGANISER", "OWNER"].includes(current_userrole || "")) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-
 
     const formData = await req.formData();
 
-
     const description = formData.get("description")?.toString() || "";
-
 
     const file = formData.get("image") as File | null;
 
@@ -53,21 +52,17 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 
     let imagePath = null;
 
-
     if (file) {
       const bytes = await file.arrayBuffer();
       const buffer = Buffer.from(bytes);
 
       const ext = path.extname(file.name);
       const fileName = `${Date.now()}_event_poster${ext}`;
-      const uploadDir = path.join(process.cwd(), "public", "uploads","posts");
-
+      const uploadDir = path.join(process.cwd(), "public", "uploads", "posts");
 
       await writeFile(path.join(uploadDir, fileName), buffer);
       imagePath = `/uploads/posts/${fileName}`;
     }
-
-
 
     const postData = {
       eventId: id,
@@ -81,7 +76,6 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       createdAt: new Date(),
       updatedAt: new Date(),
     };
-
 
     const result = await createPost(postData);
 

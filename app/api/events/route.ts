@@ -1,12 +1,15 @@
-
-import { NextResponse } from 'next/server';
-import { verify } from '@/lib/verifytoken';
-import { getEvents, createEvent, getAuditoriumById } from '@/lib/mongodb-direct';
-import path from 'path';
-import { writeFile } from 'fs/promises';
+import { NextResponse } from "next/server";
+import { verify } from "@/lib/verifytoken";
+import {
+  getEvents,
+  createEvent,
+  getAuditoriumById,
+} from "@/lib/mongodb-direct";
+import path from "path";
+import { writeFile } from "fs/promises";
 
 // Force dynamic rendering
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   try {
@@ -14,32 +17,28 @@ export async function GET(req: Request) {
     // const current_userid=req.headers.get("user-id");
     // const current_userrole=req.headers.get("user-role");
     // console.log("HHHHHHHHHHHHHHHHHHHH");
-    
+
     // Get events for this organiser
     const list = await getEvents("null");
-    
-    
-    
+
     return NextResponse.json(list);
   } catch (error) {
-    return NextResponse.json({ error: 'Failed to fetch events',errormessage:error }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to fetch events", errormessage: error },
+      { status: 500 }
+    );
   }
 }
 
-
-
-
 export async function POST(req: Request) {
   try {
-    
     const current_userid = req.headers.get("user-id");
     const current_userrole = req.headers.get("user-role");
 
-    if (!['ORGANISER', 'OWNER'].includes(current_userrole || '')) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!["ORGANISER", "OWNER"].includes(current_userrole || "")) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    
     const formData = await req.formData();
 
     const name = formData.get("name")?.toString();
@@ -49,11 +48,11 @@ export async function POST(req: Request) {
     const subscription = formData.get("subscription") === "false";
     const foodItem = formData.get("foodItem") === "false";
     const locationUrl = formData.get("locationUrl")?.toString() || "";
-    const subscriptioncount=0;
-    const intrestcount=0;
+    const subscriptioncount = 0;
+    const intrestcount = 0;
 
-    const exists=await getAuditoriumById(auditoriumId);
-    if(!exists){
+    const exists = await getAuditoriumById(auditoriumId);
+    if (!exists) {
       return NextResponse.json(
         { error: "Auditorium Not Found." },
         { status: 409 }
@@ -71,21 +70,18 @@ export async function POST(req: Request) {
 
     let imagePath = null;
 
-   
     if (file) {
       const bytes = await file.arrayBuffer();
       const buffer = Buffer.from(bytes);
 
-      const ext = path.extname(file.name); 
+      const ext = path.extname(file.name);
       const fileName = `${Date.now()}_event_template${ext}`;
       const uploadDir = path.join(process.cwd(), "public", "uploads", "events");
 
-      
       await writeFile(path.join(uploadDir, fileName), buffer);
-      imagePath = `/uploads/events/${fileName}`; 
+      imagePath = `/uploads/events/${fileName}`;
     }
 
-    
     const eventData = {
       name,
       date: new Date(date),
@@ -106,7 +102,6 @@ export async function POST(req: Request) {
       updatedAt: new Date(),
     };
 
-    
     const result = await createEvent(eventData);
 
     return NextResponse.json({
@@ -122,26 +117,24 @@ export async function POST(req: Request) {
   }
 }
 
-
-
 // export async function POST(req: Request) {
 //   try {
-   
+
 //    const current_userid=req.headers.get("user-id");
 //             const current_userrole=req.headers.get("user-role");
 //     if (current_userrole!= 'ORGANISER' && current_userrole!= 'OWNER') {
 //       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 //     }
-    
+
 //     const body = await req.json();
-//     const result = await createEvent({ 
-//       name: body.name, 
-//       date: new Date(body.date), 
+//     const result = await createEvent({
+//       name: body.name,
+//       date: new Date(body.date),
 //       auditoriumId: body.auditoriumId,
 //       orgId: String(decoded.orgId)
 //     });
-    
-//     return NextResponse.json({ 
+
+//     return NextResponse.json({
 //       id: result.insertedId,
 //       name: body.name,
 //       date: body.date,
