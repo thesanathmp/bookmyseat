@@ -23,9 +23,11 @@ const publicRoutes = [
   // '/api/events/test',
   // '/ticket',
   // Login pages
-  // '/organiser/login',
-  // '/owner/login',
-  // '/gatekeeper/login'
+  '/login',
+  '/owner/login',
+  '/gatekeeper/login',
+  // TEMP: Allow owner dashboard without auth
+  '/owner/dashboard'
 ];
 
 // API routes that require authentication
@@ -161,6 +163,29 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Handle page route authentication
+  const requiredRoles = getRequiredRole(pathname);
+  if (requiredRoles) {
+    const token = extractTokenFromRequest(request);
+
+    if (!token) {
+      // Redirect to appropriate login page
+      if (pathname.startsWith('/owner')) {
+        return NextResponse.redirect(new URL('/owner/login', request.url));
+      } else if (pathname.startsWith('/organiser')) {
+        return NextResponse.redirect(new URL('/login', request.url));
+      } else if (pathname.startsWith('/gatekeeper')) {
+        return NextResponse.redirect(new URL('/gatekeeper/login', request.url));
+      }
+      return NextResponse.redirect(new URL('/', request.url));
+    }
+
+    // For now, just check if token exists (we'll do proper verification in the page)
+    // TODO: Add proper JWT verification here when Edge Runtime supports it
+    // For now, we'll rely on the page components to verify tokens
+
+    return NextResponse.next();
+  }
 
   return NextResponse.next();
 }
