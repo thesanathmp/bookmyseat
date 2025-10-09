@@ -2,14 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { JWTPayload } from '@/lib/auth';
 import { error } from 'console';
 import { verify } from './lib/verifytoken';
-import { cookies } from 'next/headers';
+ 
 
 // Define protected routes and their required roles
-// const protectedRoutes = {
-//   '/owner': ['OWNER'],
-//   '/organiser': ['ORGANISER'],
-//   '/gatekeeper': ['GATEKEEPER']
-// };
+const protectedRoutes = {
+  '/owner': ['OWNER'],
+  '/organiser': ['ORGANISER'],
+  '/gatekeeper': ['GATEKEEPER']
+};
 
 // Public routes that don't require authentication
 const publicRoutes = [
@@ -60,41 +60,26 @@ function isProtectedApiRoute(pathname: string): boolean {
   );
 }
 
-// function getRequiredRole(pathname: string): string[] | null {
-//   // Skip login pages
-//   if (pathname.endsWith('/login')) {
-//     return null;
-//   }
-
-//   for (const [route, roles] of Object.entries(protectedRoutes)) {
-//     if (pathname.startsWith(route)) {
-//       return roles;
-//     }
-//   }
-//   return null;
-// }
-
-function extractTokenFromRequest(request: NextRequest): string | null {
-  const cookieStore = cookies();
-  let authHeader = "";
- authHeader = request.headers.get('authorization');
-
-
-
-
-
-
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    return authHeader.substring(7);
+function getRequiredRole(pathname: string): string[] | null {
+  // Skip login pages
+  if (pathname.endsWith('/login')) {
+    return null;
   }
 
-  // Check for tokens in cookies (for web routes)
-  // const authTokenCookie = request.cookies.get('auth_token');
-  // const refreshTokenCookie = request.cookies.get('refresh_token');
+  for (const [route, roles] of Object.entries(protectedRoutes)) {
+    if (pathname.startsWith(route)) {
+      return roles;
+    }
+  }
+  return null;
+}
 
-  // Return refresh token if available (we can verify it later)
-  return authHeader;
-  // authTokenCookie?.value || refreshTokenCookie?.value || null;
+function extractTokenFromRequest(request: NextRequest): string | null {
+  const authHeader = request.headers.get('authorization') || '';
+  if (authHeader.startsWith('Bearer ')) {
+    return authHeader.substring(7);
+  }
+  return null;
 }
 
 export async function middleware(request: NextRequest) {
