@@ -85,18 +85,24 @@ type SeatRow = {
   } | null;
 };
 
-export default function Page() {
-  const [rows, setRows] = useState<SeatRow[]>(() => [
+type EditorProps = {
+  initialData?: any;
+  submitLabel?: string;
+  onSubmit?: (payload: any) => Promise<void> | void;
+};
+
+export default function Page({ initialData, submitLabel, onSubmit }: EditorProps) {
+  const [rows, setRows] = useState<SeatRow[]>(() => Array.isArray(initialData?.rows) && initialData.rows.length > 0 ? initialData.rows : [
     { id: 'row-A', label: 'A', totalSeats: 10, category: '', price: undefined, disabledSeats: [] },
     { id: 'row-B', label: 'B', totalSeats: 12, category: '', price: undefined, disabledSeats: [] },
     { id: 'row-C', label: 'C', totalSeats: 14, category: '', price: undefined, disabledSeats: [] }
   ]);
 
   // Price categories start empty; user adds as needed
-  const [categories, setCategories] = useState<{name: string, price: number}[]>([]);
+  const [categories, setCategories] = useState<{name: string, price: number}[]>(() => Array.isArray(initialData?.priceCategories) ? initialData.priceCategories : []);
   const [newCategory, setNewCategory] = useState<string>('');
   const [newPrice, setNewPrice] = useState<string>('');
-  const [auditoriumName, setAuditoriumName] = useState<string>('');
+  const [auditoriumName, setAuditoriumName] = useState<string>(() => initialData?.name || '');
 
   const [selectedRowIndex, setSelectedRowIndex] = useState<number | null>(null);
   const dragIndexRef = useRef<number | null>(null);
@@ -105,8 +111,8 @@ export default function Page() {
   const [preferredCategories, setPreferredCategories] = useState<string[]>([]);
   const [showPreferenceDropdown, setShowPreferenceDropdown] = useState(false);
   const [zoom, setZoom] = useState(1);
-  const [headerAlignments, setHeaderAlignments] = useState<('left' | 'center' | 'right')[]>([]);
-  const [rightOffset, setRightOffset] = useState(70);
+  const [headerAlignments, setHeaderAlignments] = useState<('left' | 'center' | 'right')[]>(() => Array.isArray(initialData?.headerAlignments) ? initialData.headerAlignments : []);
+  const [rightOffset, setRightOffset] = useState(() => typeof initialData?.rightOffset === 'number' ? initialData.rightOffset : 70);
   const [isMobile, setIsMobile] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -444,18 +450,20 @@ export default function Page() {
         };
       });
 
-      // Direct API doesn't require authentication for development
-      const response = await fetch('/api/auditoriums/direct', {
+      // Use owner API
+      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const base = process.env.NEXT_PUBLIC_API_BASE_URL || '';
+      const response = await fetch(`${base}/api/auditoriums`, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          ...(ownerToken ? { authorization: `Bearer ${ownerToken}` } : {})
         },
         body: JSON.stringify({
           name: auditoriumName.trim(),
           layoutType: 'sectioned',
           rows: rowsWithPreferences,
           priceCategories: categories,
-          preferredCategories: preferredCategories, // Also store preferences for reference
           headerAlignments: headerAlignments,
           rightOffset: rightOffset
         }),
@@ -476,6 +484,41 @@ export default function Page() {
       
       alert('Error creating auditorium. Please try again.');
     }
+  }
+
+  // Save/update auditorium via callback if provided
+  async function saveAuditorium() {
+    if (!onSubmit) return;
+    if (!auditoriumName.trim()) {
+      alert('Please enter an auditorium name');
+      return;
+    }
+    if (rows.length === 0) {
+      alert('Please add at least one row');
+      return;
+    }
+
+    // Apply preference-based disabled seats to rows before saving
+    const rowsWithPreferences = rows.map((row: any) => {
+      const manualDisabled = row.disabledSeats || [];
+      let preferenceDisabled: number[] = [];
+      if (preferredCategories.length > 0 && row.category && !preferredCategories.includes(row.category)) {
+        preferenceDisabled = Array.from({ length: row.totalSeats }, (_, i) => i + 1);
+      }
+      const allDisabled = Array.from(new Set([...manualDisabled, ...preferenceDisabled])).sort((a, b) => a - b);
+      return { ...row, disabledSeats: allDisabled };
+    });
+
+    const payload = {
+      id: initialData?._id || initialData?.id,
+      name: auditoriumName.trim(),
+      layoutType: 'sectioned',
+      rows: rowsWithPreferences,
+      priceCategories: categories,
+      headerAlignments,
+      rightOffset,
+    };
+    await onSubmit(payload);
   }
 
   return (
@@ -544,6 +587,13 @@ export default function Page() {
                 <span className="hidden sm:inline">Preview</span>
                 <span className="sm:hidden">View</span>
               </button>
+              {onSubmit && (
+                <button className="px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 transition-colors inline-flex items-center gap-1 sm:gap-2 text-sm" onClick={saveAuditorium} title={submitLabel || 'Save Changes'} aria-label={submitLabel || 'Save Changes'}>
+                  <IconPlus className="w-3 h-3 sm:w-4 sm:h-4" />
+                  <span className="hidden sm:inline">{submitLabel || 'Save Changes'}</span>
+                  <span className="sm:hidden">Save</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -896,6 +946,7 @@ export default function Page() {
           </div>
 
           {/* Create Venue Section (moved to bottom) */}
+          {!onSubmit && (
           <div className="mt-4 sm:mt-5 p-3 sm:p-4 border rounded-xl bg-slate-50">
             <div className="flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center gap-2 sm:gap-3">
               <span className="font-semibold text-slate-700 text-sm sm:text-base">Create Venue</span>
@@ -922,6 +973,7 @@ export default function Page() {
               Save your seat layout and price categories as a new auditorium venue.
             </div>
           </div>
+          )}
 
         </div>
 

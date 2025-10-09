@@ -31,62 +31,56 @@ export default function RecentEventsShortcut({
   const router = useRouter();
 
   useEffect(() => {
-    // Mock data for recently listed events
-    const mockEvents: RecentEvent[] = [
-      {
-        _id: '1',
-        name: 'Bollywood Beats Live',
-        date: '2024-03-05T19:00:00Z',
-        createdBy: { user_id: 'org1', user_role: 'ORGANISER' },
-        orgId: 'org_bollywood',
-        status: 'APPROVED',
-        createdAt: '2024-01-25T11:30:00Z'
-      },
-      {
-        _id: '2', 
-        name: 'Tech Innovators Summit 2024',
-        date: '2024-03-01T09:00:00Z',
-        createdBy: { user_id: 'org2', user_role: 'ORGANISER' },
-        orgId: 'org_techsummit',
-        status: 'APPROVED',
-        createdAt: '2024-01-22T16:45:00Z'
-      },
-      {
-        _id: '3',
-        name: 'AR Rahman Tribute Concert',
-        date: '2024-02-25T20:00:00Z',
-        createdBy: { user_id: 'org3', user_role: 'ORGANISER' },
-        orgId: 'org_northstar',
-        status: 'APPROVED',
-        createdAt: '2024-01-20T09:15:00Z'
-      },
-      {
-        _id: '4',
-        name: 'Stand-up Night: South Specials',
-        date: '2024-02-20T19:30:00Z',
-        createdBy: { user_id: 'org4', user_role: 'ORGANISER' },
-        orgId: 'org_skyline',
-        status: 'APPROVED',
-        createdAt: '2024-01-18T14:20:00Z'
-      },
-      {
-        _id: '5',
-        name: 'Hyderabad Food & Music Festival',
-        date: '2024-02-15T18:00:00Z',
-        createdBy: { user_id: 'org5', user_role: 'ORGANISER' },
-        orgId: 'org_festivo',
-        status: 'APPROVED',
-        createdAt: '2024-01-15T10:30:00Z'
+    const load = async () => {
+      try {
+        setError(null);
+        setLoading(true);
+        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const headers = ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} as any;
+        const base = process.env.NEXT_PUBLIC_API_BASE_URL || '';
+        const res = await fetch(`${base}/api/events`, { headers });
+        if (!res.ok) {
+          const data = await res.json().catch(()=>({}));
+          throw new Error(data?.error || 'Failed to load events');
+        }
+        const data = await res.json();
+        const arr: RecentEvent[] = Array.isArray(data) ? data : [];
+        const approved = arr
+          .filter((e: any) => e.isApproved || e.status === 'APPROVED')
+          .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+          .slice(0, maxItems);
+        setRecentEvents(approved as any);
+      } catch (e: any) {
+        setError(e.message || 'Failed to load events');
+      } finally {
+        setLoading(false);
       }
-    ];
-    
-    setRecentEvents(mockEvents.slice(0, maxItems));
-    setLoading(false);
+    };
+    load();
   }, [maxItems]);
 
   const fetchRecentEvents = async () => {
-    // Mock implementation - no actual API call needed
-    console.log('Mock: Fetching recent events');
+    // retry
+    const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+    const headers = ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} as any;
+    const base = process.env.NEXT_PUBLIC_API_BASE_URL || '';
+    try {
+      setError(null);
+      setLoading(true);
+      const res = await fetch(`${base}/api/events`, { headers });
+      if (!res.ok) throw new Error('Failed to load events');
+      const data = await res.json();
+      const arr: RecentEvent[] = Array.isArray(data) ? data : [];
+      const approved = arr
+        .filter((e: any) => e.isApproved || e.status === 'APPROVED')
+        .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, maxItems);
+      setRecentEvents(approved as any);
+    } catch (e: any) {
+      setError(e.message || 'Failed to load events');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleEventClick = (eventId: string) => {
@@ -130,7 +124,7 @@ export default function RecentEventsShortcut({
   return (
     <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-gray-900">Recently Listed Events</h3>
+        <h3 className="text-lg font-semibold text-gray-900">Recently Approved Events</h3>
         <div className="flex items-center gap-2">
           <span className="text-xs bg-[#f09536] px-2 py-0.5 rounded-full">
             {recentEvents.length}
@@ -161,7 +155,7 @@ export default function RecentEventsShortcut({
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-xs bg-green-100 text-green-800 px-2 py-0.5 rounded-full">
-                  Listed
+                  Approved
                 </span>
                 <svg 
                   className="w-4 h-4 text-gray-400" 

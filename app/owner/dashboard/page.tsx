@@ -6,26 +6,19 @@ import dynamic from 'next/dynamic';
 import RecentEventsShortcut from '@/components/RecentEventsShortcut';
 
 const EventsByMonthChart = dynamic(() => import('../../../components/EventsByMonthChart'), { ssr: false });
+const OwnerVisualEditor = dynamic(() => import('../../organiser/visual-editor/page'), { ssr: false });
 
 export default function OwnerDashboard() {
   const router = useRouter();
   const [activeSection, setActiveSection] = useState('overview');
+  const [ownerName, setOwnerName] = useState<string>('');
 
-  // Dummy data for graphs
-  const monthlyEventsData = [
-    { month: 'Jan', events: 12 },
-    { month: 'Feb', events: 18 },
-    { month: 'Mar', events: 25 },
-    { month: 'Apr', events: 22 },
-    { month: 'May', events: 30 },
-    { month: 'Jun', events: 28 },
-    { month: 'Jul', events: 35 },
-    { month: 'Aug', events: 32 },
-    { month: 'Sep', events: 28 },
-    { month: 'Oct', events: 31 },
-    { month: 'Nov', events: 26 },
-    { month: 'Dec', events: 24 }
-  ];
+  // Overview metrics state (real API)
+  const [overviewTotalEvents, setOverviewTotalEvents] = useState<number | null>(null);
+  const [overviewActiveOrganisers, setOverviewActiveOrganisers] = useState<number | null>(null);
+  const [overviewTotalBookings, setOverviewTotalBookings] = useState<number | null>(null);
+  const [overviewRevenue, setOverviewRevenue] = useState<number | null>(null);
+  const [overviewMonthlyEventsData, setOverviewMonthlyEventsData] = useState<{ month: string; events: number; }[]>([]);
 
   const eventsRegisteredData = [
     { name: 'Concert', count: 45, color: 'bg-blue-500' },
@@ -37,8 +30,12 @@ export default function OwnerDashboard() {
 
   const [eventsDropdownOpen, setEventsDropdownOpen] = useState(false);
   const [organisersDropdownOpen, setOrganisersDropdownOpen] = useState(false);
+  const [foodDropdownOpen, setFoodDropdownOpen] = useState(false);
+  const [auditoriumsDropdownOpen, setAuditoriumsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const organisersDropdownRef = useRef<HTMLDivElement>(null);
+  const foodsDropdownRef = useRef<HTMLDivElement>(null);
+  const auditoriumsDropdownRef = useRef<HTMLDivElement>(null);
   const [organisers, setOrganisers] = useState<any[]>([]);
   const [organisersLoading, setOrganisersLoading] = useState(false);
   const [organisersError, setOrganisersError] = useState<string | null>(null);
@@ -46,77 +43,46 @@ export default function OwnerDashboard() {
   const [organiserDetail, setOrganiserDetail] = useState<any | null>(null);
   const [organiserSaving, setOrganiserSaving] = useState(false);
   const [organiserDeleting, setOrganiserDeleting] = useState(false);
+  const [allEvents, setAllEvents] = useState<any[]>([]);
+  const [allEventsLoading, setAllEventsLoading] = useState(false);
+  const [allEventsError, setAllEventsError] = useState<string | null>(null);
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [eventDetail, setEventDetail] = useState<any | null>(null);
+  const [eventSaving, setEventSaving] = useState(false);
+  const [eventDeleting, setEventDeleting] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [eventToDelete, setEventToDelete] = useState<any | null>(null);
+  const [priorityEvents, setPriorityEvents] = useState<any[]>([]);
+  const [priorityEventsLoading, setPriorityEventsLoading] = useState(false);
+  const [priorityEventsError, setPriorityEventsError] = useState<string | null>(null);
+  const [settingPriority, setSettingPriority] = useState<string | null>(null);
+  const [eventsFilter, setEventsFilter] = useState<'all' | 'approved' | 'unapproved'>('all');
+  const [eventsSearch, setEventsSearch] = useState('');
+  const [foodItems, setFoodItems] = useState<any[]>([]);
+  const [foodItemsLoading, setFoodItemsLoading] = useState(false);
+  const [foodItemsError, setFoodItemsError] = useState<string | null>(null);
+  const [overviewLoading, setOverviewLoading] = useState(false);
+  const [overviewError, setOverviewError] = useState<string | null>(null);
+  const [auditoriums, setAuditoriums] = useState<any[]>([]);
+  const [auditoriumsLoading, setAuditoriumsLoading] = useState(false);
+  const [auditoriumsError, setAuditoriumsError] = useState<string | null>(null);
+  const [auditoriumEditOpen, setAuditoriumEditOpen] = useState(false);
+  const [auditoriumEditing, setAuditoriumEditing] = useState(false);
+  const [auditoriumEditDraft, setAuditoriumEditDraft] = useState<any | null>(null);
+  const [auditoriumEditData, setAuditoriumEditData] = useState<any | null>(null);
+  const [deletingAuditoriumId, setDeletingAuditoriumId] = useState<string | null>(null);
+  const [foodEditModalOpen, setFoodEditModalOpen] = useState(false);
+  const [foodEditing, setFoodEditing] = useState(false);
+  const [foodDeletingId, setFoodDeletingId] = useState<string | null>(null);
+  const [foodEditDraft, setFoodEditDraft] = useState<any | null>(null);
 
-  // Mock data for unapproved events
-  const unapprovedEvents = [
-    {
-      _id: '1',
-      name: 'Hyderabad Food & Music Festival',
-      date: '2024-02-15T18:00:00Z',
-      description: 'A vibrant celebration of food and music featuring local artists and traditional cuisine.',
-      locationUrl: 'https://maps.google.com/hyderabad-convention-center',
-      createdBy: { user_id: 'org1', user_role: 'ORGANISER' },
-      orgId: 'org_festivo',
-      auditoriumId: 'aud1',
-      image: '/uploads/events/food-festival.jpg',
-      createdAt: '2024-01-15T10:30:00Z'
-    },
-    {
-      _id: '2', 
-      name: 'Stand-up Night: South Specials',
-      date: '2024-02-20T19:30:00Z',
-      description: 'An evening of comedy featuring the best stand-up comedians from South India.',
-      locationUrl: 'https://maps.google.com/comedy-club-bangalore',
-      createdBy: { user_id: 'org2', user_role: 'ORGANISER' },
-      orgId: 'org_skyline',
-      auditoriumId: 'aud2',
-      image: '/uploads/events/comedy-night.jpg',
-      createdAt: '2024-01-18T14:20:00Z'
-    },
-    {
-      _id: '3',
-      name: 'AR Rahman Tribute Concert',
-      date: '2024-02-25T20:00:00Z',
-      description: 'A musical tribute to the legendary AR Rahman featuring his greatest hits performed by renowned artists.',
-      locationUrl: 'https://maps.google.com/music-academy-chennai',
-      createdBy: { user_id: 'org3', user_role: 'ORGANISER' },
-      orgId: 'org_northstar',
-      auditoriumId: 'aud3',
-      image: '/uploads/events/ar-rahman-tribute.jpg',
-      createdAt: '2024-01-20T09:15:00Z'
-    },
-    {
-      _id: '4',
-      name: 'Tech Innovators Summit 2024',
-      date: '2024-03-01T09:00:00Z',
-      description: 'A comprehensive technology conference featuring industry leaders, startups, and innovation showcases.',
-      locationUrl: 'https://maps.google.com/tech-park-bangalore',
-      createdBy: { user_id: 'org4', user_role: 'ORGANISER' },
-      orgId: 'org_techsummit',
-      auditoriumId: 'aud4',
-      image: '/uploads/events/tech-summit.jpg',
-      createdAt: '2024-01-22T16:45:00Z'
-    },
-    {
-      _id: '5',
-      name: 'Bollywood Beats Live',
-      date: '2024-03-05T19:00:00Z',
-      description: 'Experience the magic of Bollywood music with live performances of your favorite songs.',
-      locationUrl: 'https://maps.google.com/bollywood-studio-mumbai',
-      createdBy: { user_id: 'org5', user_role: 'ORGANISER' },
-      orgId: 'org_bollywood',
-      auditoriumId: 'aud5',
-      image: '/uploads/events/bollywood-beats.jpg',
-      createdAt: '2024-01-25T11:30:00Z'
-    }
-  ];
 
   // Close dropdown when clicking outside, but not when in dropdown submenu
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         // Only close if we're not in a dropdown submenu
-        if (activeSection !== 'unapproved-events' && activeSection !== 'event-priority') {
+        if (activeSection !== 'event-priority') {
           setEventsDropdownOpen(false);
         }
       }
@@ -127,6 +93,333 @@ export default function OwnerDashboard() {
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [activeSection]);
+
+  // Fetch overview metrics
+  useEffect(() => {
+    const loadOverview = async () => {
+      try {
+        setOverviewError(null);
+        setOverviewLoading(true);
+        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const headers = ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} as any;
+
+        const base = process.env.NEXT_PUBLIC_API_BASE_URL || '';
+        const eventsReq = fetch(`${base}/api/events`, { headers });
+        const orgReq = fetch(`${base}/api/owner/organiser`, { headers });
+        const bookingsReq = fetch(`${base}/api/bookings`, { headers });
+
+        const [eventsRes, orgRes, bookingsRes] = await Promise.all([eventsReq, orgReq, bookingsReq]);
+        const [eventsJson, orgJson, bookingsJson] = await Promise.all([
+          eventsRes.ok ? eventsRes.json() : Promise.resolve([]),
+          orgRes.ok ? orgRes.json() : Promise.resolve({ user: [] }),
+          bookingsRes.ok ? bookingsRes.json() : Promise.resolve([]),
+        ]);
+
+        const eventsArr = Array.isArray(eventsJson) ? eventsJson : [];
+        const organisersArr = Array.isArray(orgJson?.user) ? orgJson.user : [];
+        const bookingsArr = Array.isArray(bookingsJson) ? bookingsJson : [];
+
+        setOverviewTotalEvents(eventsArr.length);
+        setOverviewActiveOrganisers(organisersArr.length);
+        setOverviewTotalBookings(bookingsArr.length);
+
+        // Revenue best-effort: try common fields
+        const revenue = bookingsArr.reduce((sum: number, b: any) => {
+          const v = Number(b?.totalAmount ?? b?.amount ?? b?.price ?? 0);
+          return sum + (isNaN(v) ? 0 : v);
+        }, 0);
+        setOverviewRevenue(revenue);
+
+        // Owner name: decode from JWT if present (base64url)
+        if (ownerToken) {
+          try {
+            const parts = ownerToken.split('.');
+            if (parts.length === 3) {
+              const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+              const jsonStr = decodeURIComponent(
+                atob(base64)
+                  .split('')
+                  .map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+                  .join('')
+              );
+              const payload = JSON.parse(jsonStr || '{}');
+              const nm = String(payload?.name || payload?.ownerName || payload?.owner_name || payload?.username || '').trim();
+              if (nm) {
+                setOwnerName(nm);
+              } else if (payload?.email) {
+                setOwnerName(String(payload.email));
+              } else {
+                setOwnerName('Owner');
+              }
+            }
+          } catch {
+            setOwnerName(prev => prev || 'Owner');
+          }
+        } else {
+          setOwnerName(prev => prev || 'Owner');
+        }
+
+        // Monthly events chart from event dates
+        const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        const counts = new Array(12).fill(0);
+        eventsArr.forEach((e: any) => {
+          const d = e?.date ? new Date(e.date) : null;
+          if (d && !isNaN(d.getTime())) {
+            counts[d.getMonth()] += 1;
+          }
+        });
+        setOverviewMonthlyEventsData(monthNames.map((m, idx) => ({ month: m, events: counts[idx] })));
+      } catch (e: any) {
+        setOverviewError(e.message || 'Failed to load overview');
+      } finally {
+        setOverviewLoading(false);
+      }
+    };
+    if (activeSection === 'overview') {
+      loadOverview();
+    }
+  }, [activeSection]);
+
+  // Fetch auditoriums when All Audi section is active
+  useEffect(() => {
+    const loadAuditoriums = async () => {
+      try {
+        setAuditoriumsError(null);
+        setAuditoriumsLoading(true);
+        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const res = await fetch('/api/auditoriums', { headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data?.error || 'Failed to load auditoriums');
+        }
+        const data = await res.json();
+        setAuditoriums(Array.isArray(data) ? data : []);
+      } catch (e: any) {
+        setAuditoriumsError(e.message || 'Error loading auditoriums');
+      } finally {
+        setAuditoriumsLoading(false);
+      }
+    };
+    if (activeSection === 'all-audi' || activeSection === 'manage-audi') {
+      loadAuditoriums();
+    }
+  }, [activeSection]);
+
+  const refreshAuditoriums = async () => {
+    try {
+      setAuditoriumsError(null);
+      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const res = await fetch('/api/auditoriums', { headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error || 'Failed to load auditoriums');
+      }
+      const data = await res.json();
+      setAuditoriums(Array.isArray(data) ? data : []);
+    } catch (e: any) {
+      setAuditoriumsError(e.message || 'Error loading auditoriums');
+    }
+  };
+
+  const openAuditoriumEdit = async (id: string) => {
+    try {
+      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const res = await fetch(`/api/auditoriums/${id}`, { headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error || 'Failed to load auditorium');
+      }
+      const data = await res.json();
+      const item = Array.isArray(data) ? data[0] : data; // API may return single or array
+      const draft = {
+        _id: item?._id || id,
+        name: item?.name || '',
+        layoutType: item?.layoutType || 'sectioned',
+        rows: item?.rows || [],
+        priceCategories: item?.priceCategories || [],
+        headerAlignments: item?.headerAlignments || [],
+        rightOffset: item?.rightOffset || 0,
+      };
+      setAuditoriumEditDraft(draft);
+      setAuditoriumEditData(draft);
+      setActiveSection('edit-audi');
+    } catch (e: any) {
+      alert(e.message || 'Failed to open editor');
+    }
+  };
+
+  const closeAuditoriumEdit = () => {
+    setAuditoriumEditOpen(false);
+    setAuditoriumEditDraft(null);
+    setAuditoriumEditData(null);
+  };
+
+  const submitAuditoriumEdit = async () => {
+    if (!auditoriumEditDraft?._id) return;
+    try {
+      setAuditoriumEditing(true);
+      const id = String(auditoriumEditDraft._id);
+      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const res = await fetch(`/api/auditoriums/${id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(ownerToken ? { authorization: `Bearer ${ownerToken}` } : {})
+        },
+        body: JSON.stringify({
+          name: auditoriumEditDraft.name,
+          layoutType: auditoriumEditDraft.layoutType,
+          rows: auditoriumEditDraft.rows,
+          priceCategories: auditoriumEditDraft.priceCategories,
+          headerAlignments: auditoriumEditDraft.headerAlignments,
+          rightOffset: auditoriumEditDraft.rightOffset,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error || 'Failed to update auditorium');
+      }
+      await refreshAuditoriums();
+      closeAuditoriumEdit();
+    } catch (e: any) {
+      alert(e.message || 'Failed to save auditorium');
+    } finally {
+      setAuditoriumEditing(false);
+    }
+  };
+
+  const deleteAuditoriumById = async (id: string) => {
+    const yes = typeof window !== 'undefined' ? window.confirm('Delete this auditorium?') : true;
+    if (!yes) return;
+    try {
+      setDeletingAuditoriumId(id);
+      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const res = await fetch(`/api/auditoriums/${id}`, {
+        method: 'DELETE',
+        headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error || 'Failed to delete auditorium');
+      }
+      setAuditoriums((prev) => prev.filter((x: any) => String(x._id || x.id) !== String(id)));
+    } catch (e: any) {
+      alert(e.message || 'Failed to delete auditorium');
+    } finally {
+      setDeletingAuditoriumId(null);
+    }
+  };
+
+  // Helper to refresh food items list
+  const refreshFoodItems = async () => {
+    try {
+      setFoodItemsError(null);
+      setFoodItemsLoading(true);
+      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const res = await fetch('/api/food', { headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error || 'Failed to load food items');
+      }
+      const data = await res.json();
+      setFoodItems(Array.isArray(data) ? data : []);
+    } catch (e: any) {
+      setFoodItemsError(e.message || 'Error loading food items');
+    } finally {
+      setFoodItemsLoading(false);
+    }
+  };
+
+  // Fetch food items when manage-food-items section is active
+  useEffect(() => {
+    const loadFoods = async () => {
+      try {
+        setFoodItemsError(null);
+        setFoodItemsLoading(true);
+        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const res = await fetch('/api/food', { headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data?.error || 'Failed to load food items');
+        }
+        const data = await res.json();
+        setFoodItems(Array.isArray(data) ? data : []);
+      } catch (e: any) {
+        setFoodItemsError(e.message || 'Error loading food items');
+      } finally {
+        setFoodItemsLoading(false);
+      }
+    };
+    if (activeSection === 'manage-food-items') {
+      loadFoods();
+    }
+  }, [activeSection]);
+
+  // Food actions
+  const openFoodEdit = (item: any) => {
+    setFoodEditDraft({ ...item, price: String(item.price ?? '') });
+    setFoodEditModalOpen(true);
+  };
+
+  const closeFoodEdit = () => {
+    setFoodEditModalOpen(false);
+    setFoodEditDraft(null);
+  };
+
+  const submitFoodEdit = async () => {
+    if (!foodEditDraft?._id && !foodEditDraft?.id) return;
+    try {
+      setFoodEditing(true);
+      const id = foodEditDraft._id || foodEditDraft.id;
+      const form = new FormData();
+      form.append('name', foodEditDraft.name || '');
+      form.append('category', foodEditDraft.category || '');
+      form.append('description', foodEditDraft.description || '');
+      form.append('price', String(foodEditDraft.price || ''));
+      if (foodEditDraft.imageFile) {
+        form.append('image', foodEditDraft.imageFile);
+      }
+      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const res = await fetch(`/api/food/${id}`, {
+        method: 'PUT',
+        headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+        body: form,
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error || 'Failed to update food item');
+      }
+      await refreshFoodItems();
+      closeFoodEdit();
+    } catch (e) {
+      alert((e as any)?.message || 'Failed to update');
+    } finally {
+      setFoodEditing(false);
+    }
+  };
+
+  const deleteFoodItemById = async (id: string) => {
+    const yes = typeof window !== 'undefined' ? window.confirm('Delete this food item?') : true;
+    if (!yes) return;
+    try {
+      setFoodDeletingId(id);
+      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const res = await fetch(`/api/food/${id}`, {
+        method: 'DELETE',
+        headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error || 'Failed to delete food item');
+      }
+      // Optimistically remove
+      setFoodItems((prev) => prev.filter((x: any) => (x._id || x.id) !== id));
+    } catch (e) {
+      alert((e as any)?.message || 'Failed to delete');
+    } finally {
+      setFoodDeletingId(null);
+    }
+  };
 
   // Fetch organisers list when list section is active
   useEffect(() => {
@@ -151,8 +444,66 @@ export default function OwnerDashboard() {
         setOrganisersLoading(false);
       }
     };
-    if (activeSection === 'organiser-list') {
+    if (activeSection === 'manage-organisers') {
       fetchOrganisers();
+    }
+  }, [activeSection]);
+
+  // Fetch all events when manage-events section is active
+  useEffect(() => {
+    const fetchAllEvents = async () => {
+      try {
+        setAllEventsError(null);
+        setAllEventsLoading(true);
+        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const res = await fetch('/api/events', {
+          method: 'GET',
+          headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data?.error || 'Failed to load events');
+        }
+        const data = await res.json();
+        setAllEvents(Array.isArray(data) ? data : []);
+      } catch (e: any) {
+        setAllEventsError(e.message || 'Error loading events');
+      } finally {
+        setAllEventsLoading(false);
+      }
+    };
+    if (activeSection === 'manage-events') {
+      fetchAllEvents();
+    }
+  }, [activeSection]);
+
+  // Fetch approved events for priority management when event-priority section is active
+  useEffect(() => {
+    const fetchApprovedEvents = async () => {
+      try {
+        setPriorityEventsError(null);
+        setPriorityEventsLoading(true);
+        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const res = await fetch('/api/events', {
+          method: 'GET',
+          headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data?.error || 'Failed to load events');
+        }
+        const data = await res.json();
+        // Filter to only show approved events for priority management
+        const approvedEvents = Array.isArray(data) ? data.filter((event: any) => event.isApproved) : [];
+        setPriorityEvents(approvedEvents);
+      } catch (e: any) {
+        setPriorityEventsError(e.message || 'Error loading events');
+      } finally {
+        setPriorityEventsLoading(false);
+      }
+    };
+    if (activeSection === 'event-priority') {
+      fetchApprovedEvents();
     }
   }, [activeSection]);
 
@@ -172,6 +523,23 @@ export default function OwnerDashboard() {
     };
     fetchDetail();
   }, [selectedOrganiserId]);
+
+  // Fetch event detail when id set
+  useEffect(() => {
+    const fetchEventDetail = async () => {
+      if (!selectedEventId) return;
+      try {
+        setEventDetail(null);
+        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const res = await fetch(`/api/events/${selectedEventId}`, {
+          headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+        });
+        const data = await res.json();
+        setEventDetail(data || null);
+      } catch {}
+    };
+    fetchEventDetail();
+  }, [selectedEventId]);
 
   // Close organisers dropdown when clicking outside, but not when in organiser submenu
   useEffect(() => {
@@ -206,8 +574,12 @@ export default function OwnerDashboard() {
       hasDropdown: true,
       dropdownItems: [
         {
-          label: 'Unapproved Events',
-          action: () => setActiveSection('unapproved-events')
+          label: 'Create Event',
+          action: () => setActiveSection('event-create')
+        },
+        {
+          label: 'Manage Events',
+          action: () => setActiveSection('manage-events')
         },
         {
           label: 'Event Priority',
@@ -228,8 +600,8 @@ export default function OwnerDashboard() {
           action: () => setActiveSection('organiser-create')
         },
         {
-          label: 'All Organisers',
-          action: () => setActiveSection('organiser-list')
+          label: 'Manage Organisers',
+          action: () => setActiveSection('manage-organisers')
         }
       ]
     },
@@ -238,20 +610,80 @@ export default function OwnerDashboard() {
       label: 'Food Items',
       icon: (
         <img width="30" height="100" src="https://img.icons8.com/ios-glyphs/30/food.png" alt="food"/>
-      )
+      ),
+      hasDropdown: true,
+      dropdownItems: [
+        {
+          label: 'Add Food Item',
+          action: () => setActiveSection('add-food-item')
+        },
+        {
+          label: 'Manage Food Items',
+          action: () => setActiveSection('manage-food-items')
+        }
+      ]
     },
     {
       id: 'auditoriums',
       label: 'Auditoriums',
       icon: (
         <img width="30" height="100" src="https://img.icons8.com/ios-filled/100/auditorium--v1.png" alt="auditorium--v1"/>
-      )
+      ),
+      hasDropdown: true,
+      dropdownItems: [
+        {
+          label: 'Create Audi',
+          action: () => setActiveSection('create-audi')
+        },
+        {
+          label: 'Manage Audi',
+          action: () => setActiveSection('manage-audi')
+        }
+      ]
     }
   ];
 
   const handleSignOut = () => {
     localStorage.clear();
     router.push('/login');
+  };
+
+  const setEventPriority = async (eventId: string) => {
+    try {
+      setSettingPriority(eventId);
+      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const res = await fetch(`/api/events/priority/${eventId}`, {
+        method: 'PUT',
+        headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+      });
+      
+      if (res.ok) {
+        // Refresh the priority events list
+        const fetchPriorityEvents = async () => {
+          try {
+            const res = await fetch('/api/events/priority', {
+              method: 'GET',
+              headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+            });
+            if (res.ok) {
+              const data = await res.json();
+              setPriorityEvents(Array.isArray(data) ? data : []);
+            }
+          } catch (e) {
+            console.error('Error refreshing priority events:', e);
+          }
+        };
+        await fetchPriorityEvents();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error || 'Failed to set event priority');
+      }
+    } catch (error: any) {
+      console.error('Error setting event priority:', error);
+      alert(error.message || 'Failed to set event priority');
+    } finally {
+      setSettingPriority(null);
+    }
   };
 
   function OrganiserCreateForm() {
@@ -378,6 +810,319 @@ export default function OwnerDashboard() {
     );
   }
 
+  function EventCreateForm() {
+    const [name, setName] = useState('');
+    const [date, setDate] = useState('');
+    const [auditoriumId, setAuditoriumId] = useState('');
+    const [description, setDescription] = useState('');
+    const [locationUrl, setLocationUrl] = useState('');
+    const [subscription, setSubscription] = useState(false);
+    const [foodItem, setFoodItem] = useState(false);
+    const [image, setImage] = useState<File | null>(null);
+    const [loading, setLoading] = useState(false);
+    const [message, setMessage] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [auditoriums, setAuditoriums] = useState<any[]>([]);
+    const [auditoriumsLoading, setAuditoriumsLoading] = useState(false);
+
+    // Load auditoriums on component mount
+    useEffect(() => {
+      const loadAuditoriums = async () => {
+        try {
+          setAuditoriumsLoading(true);
+          const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+          const res = await fetch('/api/auditoriums', {
+            headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+          });
+          if (res.ok) {
+            const data = await res.json();
+            setAuditoriums(Array.isArray(data) ? data : []);
+          }
+        } catch (e) {
+          console.error('Error loading auditoriums:', e);
+        } finally {
+          setAuditoriumsLoading(false);
+        }
+      };
+      loadAuditoriums();
+    }, []);
+
+    const handleSubmit = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setError(null);
+      setMessage(null);
+      setLoading(true);
+      
+      try {
+        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        if (!ownerToken) {
+          setError('Please sign in as Owner to create an event.');
+          return setLoading(false);
+        }
+
+        const formData = new FormData();
+        formData.append('name', name);
+        formData.append('date', date);
+        formData.append('auditoriumId', auditoriumId);
+        formData.append('description', description);
+        formData.append('locationUrl', locationUrl);
+        formData.append('subscription', subscription.toString());
+        formData.append('foodItem', foodItem.toString());
+        if (image) {
+          formData.append('image', image);
+        }
+
+        const res = await fetch('/api/events', {
+          method: 'POST',
+          headers: {
+            ...(ownerToken ? { 'authorization': `Bearer ${ownerToken}` } : {})
+          },
+          body: formData
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.error || 'Failed to create event');
+        }
+        
+        setMessage(data?.message || 'Event created successfully');
+        // Reset form
+        setName('');
+        setDate('');
+        setAuditoriumId('');
+        setDescription('');
+        setLocationUrl('');
+        setSubscription(false);
+        setFoodItem(false);
+        setImage(null);
+      } catch (err: any) {
+        setError(err.message || 'Something went wrong');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    return (
+      <form onSubmit={handleSubmit} className="space-y-6 max-w-4xl">
+        {message && (
+          <div className="bg-green-50 border border-green-200 text-green-800 rounded-lg p-3">{message}</div>
+        )}
+        {error && (
+          <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-3">{error}</div>
+        )}
+        
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Event Name</label>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+              placeholder="Enter event name"
+              required
+            />
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Event Date & Time</label>
+            <input
+              type="datetime-local"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+              required
+            />
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Auditorium</label>
+            {auditoriumsLoading ? (
+              <div className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-500">
+                Loading auditoriums...
+              </div>
+            ) : (
+              <select
+                value={auditoriumId}
+                onChange={(e) => setAuditoriumId(e.target.value)}
+                className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+                required
+              >
+                <option value="">Select an auditorium</option>
+                {auditoriums.map((aud) => (
+                  <option key={aud._id || aud.id} value={aud._id || aud.id}>
+                    {aud.name} - {aud.location}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Location URL (Optional)</label>
+            <input
+              type="url"
+              value={locationUrl}
+              onChange={(e) => setLocationUrl(e.target.value)}
+              className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+              placeholder="https://maps.google.com/..."
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-2">Description</label>
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+            placeholder="Describe your event..."
+            rows={4}
+          />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-2">Event Image</label>
+          <input
+            type="file"
+            accept="image/*"
+            onChange={(e) => setImage(e.target.files?.[0] || null)}
+            className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+            required
+          />
+          <p className="text-xs text-gray-500 mt-1">Upload an image for your event poster.</p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="flex items-center">
+            <input
+              type="checkbox"
+              id="subscription"
+              checked={subscription}
+              onChange={(e) => setSubscription(e.target.checked)}
+              className="h-4 w-4 text-[#f09536] focus:ring-[#f09536] border-gray-300 rounded"
+            />
+            <label htmlFor="subscription" className="ml-2 text-sm text-gray-700">
+              Enable subscription feature
+            </label>
+          </div>
+          
+          <div className="flex items-center">
+            <input
+              type="checkbox"
+              id="foodItem"
+              checked={foodItem}
+              onChange={(e) => setFoodItem(e.target.checked)}
+              className="h-4 w-4 text-[#f09536] focus:ring-[#f09536] border-gray-300 rounded"
+            />
+            <label htmlFor="foodItem" className="ml-2 text-sm text-gray-700">
+              Include food items
+            </label>
+          </div>
+        </div>
+
+        <div className="pt-4">
+          <button
+            type="submit"
+            disabled={loading || auditoriumsLoading}
+            className="px-6 py-3 rounded-lg bg-[#f09536] text-white hover:bg-orange-600 disabled:opacity-60 shadow-lg font-medium"
+          >
+            {loading ? 'Creating Event...' : 'Create Event'}
+          </button>
+        </div>
+      </form>
+    );
+  }
+
+  function AddFoodItemForm() {
+    const [name, setName] = useState('');
+    const [category, setCategory] = useState('Snacks');
+    const [description, setDescription] = useState('');
+    const [price, setPrice] = useState('');
+    const [image, setImage] = useState<File | null>(null);
+    const [loading, setLoading] = useState(false);
+    const [message, setMessage] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
+
+    const handleSubmit = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setError(null);
+      setMessage(null);
+      setLoading(true);
+      try {
+        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        if (!ownerToken) {
+          setError('Please sign in as Owner to add a food item.');
+          return setLoading(false);
+        }
+
+        const formData = new FormData();
+        formData.append('name', name);
+        formData.append('category', category);
+        formData.append('description', description);
+        formData.append('price', price);
+        if (image) formData.append('image', image);
+
+        const res = await fetch('/api/food', {
+          method: 'POST',
+          headers: {
+            ...(ownerToken ? { 'authorization': `Bearer ${ownerToken}` } : {})
+          },
+          body: formData
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data?.error || 'Failed to add food item');
+        setMessage(data?.message || 'Food item added successfully');
+        setName(''); setCategory('Snacks'); setDescription(''); setPrice(''); setImage(null);
+      } catch (err: any) {
+        setError(err.message || 'Something went wrong');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    return (
+      <form onSubmit={handleSubmit} className="space-y-6 max-w-3xl">
+        {message && <div className="bg-green-50 border border-green-200 text-green-800 rounded-lg p-3">{message}</div>}
+        {error && <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-3">{error}</div>}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Name</label>
+            <input value={name} onChange={(e) => setName(e.target.value)} className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm" required />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Category</label>
+            <select value={category} onChange={(e) => setCategory(e.target.value)} className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm">
+              <option>Snacks</option>
+              <option>Beverages</option>
+              <option>Main Course</option>
+              <option>Desserts</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Price (₹)</label>
+            <input type="number" min="0" step="1" value={price} onChange={(e) => setPrice(e.target.value)} className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm" required />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Image</label>
+            <input type="file" accept="image/*" onChange={(e) => setImage(e.target.files?.[0] || null)} className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm" required />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-2">Description</label>
+          <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={4} className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm" />
+        </div>
+
+        <div className="pt-2">
+          <button type="submit" disabled={loading} className="px-5 py-2.5 rounded-lg bg-[#f09536] text-white hover:bg-orange-600 disabled:opacity-60 shadow">
+            {loading ? 'Adding…' : 'Add Food Item'}
+          </button>
+        </div>
+      </form>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Sidebar */}
@@ -389,7 +1134,7 @@ export default function OwnerDashboard() {
           
           <nav className="space-y-2">
             {sidebarItems.map((item) => (
-              <div key={item.id} className="relative" ref={item.hasDropdown ? (item.id === 'events' ? dropdownRef : organisersDropdownRef) : null}>
+              <div key={item.id} className="relative" ref={item.hasDropdown ? (item.id === 'events' ? dropdownRef : item.id === 'organisers' ? organisersDropdownRef : item.id === 'food-items' ? foodsDropdownRef : auditoriumsDropdownRef) : null}>
                 <button
                   onClick={() => {
                     if (item.hasDropdown) {
@@ -397,6 +1142,10 @@ export default function OwnerDashboard() {
                         setEventsDropdownOpen(!eventsDropdownOpen);
                       } else if (item.id === 'organisers') {
                         setOrganisersDropdownOpen(!organisersDropdownOpen);
+                      } else if (item.id === 'food-items') {
+                        setFoodDropdownOpen(!foodDropdownOpen);
+                      } else if (item.id === 'auditoriums') {
+                        setAuditoriumsDropdownOpen(!auditoriumsDropdownOpen);
                       }
                     } else {
                       setActiveSection(item.id);
@@ -404,8 +1153,10 @@ export default function OwnerDashboard() {
                   }}
                   className={`w-full flex items-center justify-between px-4 py-3 rounded-lg text-left transition-colors ${
                     activeSection === item.id || 
-                    (item.id === 'events' && (activeSection === 'unapproved-events' || activeSection === 'event-priority')) ||
-                    (item.id === 'organisers' && (activeSection === 'organiser-create' || activeSection === 'organiser-list'))
+                    (item.id === 'events' && (activeSection === 'event-create' || activeSection === 'manage-events' || activeSection === 'event-priority')) ||
+                    (item.id === 'organisers' && (activeSection === 'organiser-create' || activeSection === 'manage-organisers')) ||
+                    (item.id === 'food-items' && (activeSection === 'add-food-item' || activeSection === 'manage-food-items')) ||
+                    (item.id === 'auditoriums' && (activeSection === 'all-audi' || activeSection === 'manage-audi'))
                       ? 'bg-[#f09536] text-white'
                       : 'text-gray-700 hover:bg-gray-100'
                   }`}
@@ -416,7 +1167,7 @@ export default function OwnerDashboard() {
                   </div>
                   {item.hasDropdown && (
                     <svg 
-                      className={`w-4 h-4 transition-transform ${ (item.id === 'events' ? eventsDropdownOpen : organisersDropdownOpen) ? 'rotate-180' : ''}`}
+                      className={`w-4 h-4 transition-transform ${ (item.id === 'events' ? eventsDropdownOpen : item.id === 'organisers' ? organisersDropdownOpen : item.id === 'food-items' ? foodDropdownOpen : auditoriumsDropdownOpen) ? 'rotate-180' : ''}`}
                       fill="none" 
                       stroke="currentColor" 
                       viewBox="0 0 24 24"
@@ -440,6 +1191,8 @@ export default function OwnerDashboard() {
                             // Don't close dropdown when clicking on dropdown items
                           }}
                           className={`w-full flex items-center justify-between px-4 py-2 text-sm rounded-lg transition-colors ml-2 ${
+                            (dropdownItem.label === 'Create Event' && activeSection === 'event-create') ||
+                            (dropdownItem.label === 'Manage Events' && activeSection === 'manage-events') ||
                             (dropdownItem.label === 'Unapproved Events' && activeSection === 'unapproved-events') ||
                             (dropdownItem.label === 'Event Priority' && activeSection === 'event-priority')
                               ? 'bg-[#f09536] text-white' 
@@ -466,7 +1219,61 @@ export default function OwnerDashboard() {
                           }}
                           className={`w-full flex items-center justify-between px-4 py-2 text-sm rounded-lg transition-colors ml-2 ${
                             (dropdownItem.label === 'Create Organiser' && activeSection === 'organiser-create') ||
-                            (dropdownItem.label === 'All Organisers' && activeSection === 'organiser-list')
+                            (dropdownItem.label === 'Manage Organisers' && activeSection === 'manage-organisers')
+                              ? 'bg-[#f09536] text-white' 
+                              : 'text-gray-600 hover:bg-gray-100'
+                          }`}
+                        >
+                          <span>{dropdownItem.label}</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Dropdown for Food Items */}
+                {item.hasDropdown && item.id === 'food-items' && foodDropdownOpen && (
+                  <div className="ml-4 mt-2 space-y-1">
+                    {item.dropdownItems?.map((dropdownItem, index) => (
+                      <div key={index} className="relative">
+                        <div className="absolute left-0 top-0 bottom-0 w-px bg-gray-300"></div>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            dropdownItem.action();
+                          }}
+                          className={`w-full flex items-center justify-between px-4 py-2 text-sm rounded-lg transition-colors ml-2 ${
+                            (dropdownItem.label === 'Add Food Item' && activeSection === 'add-food-item') ||
+                            (dropdownItem.label === 'Manage Food Items' && activeSection === 'manage-food-items') ||
+                            (dropdownItem.label === 'Manage  Audi' && activeSection === 'manage-audi') ||
+                            (dropdownItem.label === 'Create Audi' && activeSection === 'create-audi') ||
+                            (dropdownItem.label === 'Manage Audi' && activeSection === 'manage-audi')
+                              ? 'bg-[#f09536] text-white' 
+                              : 'text-gray-600 hover:bg-gray-100'
+                          }`}
+                        >
+                          <span>{dropdownItem.label}</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Dropdown for Auditoriums */}
+                {item.hasDropdown && item.id === 'auditoriums' && auditoriumsDropdownOpen && (
+                  <div className="ml-4 mt-2 space-y-1">
+                    {item.dropdownItems?.map((dropdownItem, index) => (
+                      <div key={index} className="relative">
+                        <div className="absolute left-0 top-0 bottom-0 w-px bg-gray-300"></div>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            dropdownItem.action();
+                          }}
+                          className={`w-full flex items-center justify-between px-4 py-2 text-sm rounded-lg transition-colors ml-2 ${
+                            (dropdownItem.label === 'All Audi' && activeSection === 'all-audi') ||
+                            (dropdownItem.label === 'Create Audi' && activeSection === 'create-audi') ||
+                            (dropdownItem.label === 'Manage Audi' && activeSection === 'manage-audi')
                               ? 'bg-[#f09536] text-white' 
                               : 'text-gray-600 hover:bg-gray-100'
                           }`}
@@ -496,24 +1303,24 @@ export default function OwnerDashboard() {
       {/* Main content */}
       <div className="ml-64">
         <div className="p-8">
-          {/* Header */}
-          {activeSection !== 'unapproved-events' && activeSection !== 'event-priority' && activeSection !== 'organiser-create' && activeSection !== 'organiser-list' && (
-            <div className="mb-8">
-              <h1 className="text-3xl font-bold text-gray-900 mb-2">Hi, Ownername</h1>
-              <p className="text-gray-600">Welcome back! Here's what's happening with your platform.</p>
-            </div>
-          )}
+          {/* Header removed as requested */}
 
           {/* Overview Section */}
           {activeSection === 'overview' && (
             <div className="space-y-8">
+              {/* Greeting */}
+              {ownerName && (
+                <div className="mb-2">
+                  <h1 className="text-2xl font-bold text-gray-900">Hello, {ownerName}</h1>
+                </div>
+              )}
               {/* Stats Cards */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                 <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm font-medium text-gray-600">Total Events</p>
-                      <p className="text-2xl font-bold text-gray-900">324</p>
+                      <p className="text-2xl font-bold text-gray-900">{overviewLoading ? '…' : (overviewTotalEvents ?? 0)}</p>
                     </div>
                     <div className="p-3 bg-blue-100 rounded-lg">
                     <img width="30" height="100" src="https://img.icons8.com/ios-filled/30/circus-tent.png" alt="circus-tent"/>
@@ -525,7 +1332,7 @@ export default function OwnerDashboard() {
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm font-medium text-gray-600">Active Organisers</p>
-                      <p className="text-2xl font-bold text-gray-900">48</p>
+                      <p className="text-2xl font-bold text-gray-900">{overviewLoading ? '…' : (overviewActiveOrganisers ?? 0)}</p>
                     </div>
                     <div className="p-3 bg-green-100 rounded-lg">
                     <img width="30" height="100" src="https://img.icons8.com/material-rounded/30/conference-call.png" alt="conference-call"/>
@@ -537,7 +1344,7 @@ export default function OwnerDashboard() {
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm font-medium text-gray-600">Total Bookings</p>
-                      <p className="text-2xl font-bold text-gray-900">12,847</p>
+                      <p className="text-2xl font-bold text-gray-900">{overviewLoading ? '…' : (overviewTotalBookings ?? 0)}</p>
                     </div>
                     <div className="p-3 bg-purple-100 rounded-lg">
                     <img width="30" height="100" src="https://img.icons8.com/pastel-glyph/30/ticket.png" alt="ticket"/>
@@ -549,7 +1356,7 @@ export default function OwnerDashboard() {
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm font-medium text-gray-600">Revenue</p>
-                      <p className="text-2xl font-bold text-gray-900">₹2.4M</p>
+                      <p className="text-2xl font-bold text-gray-900">{overviewLoading ? '…' : `₹${(overviewRevenue ?? 0).toLocaleString()}`}</p>
                     </div>
                     <div className="p-3 bg-orange-100 rounded-lg">
                     <img width="30" height="100" src="https://img.icons8.com/ios-filled/30/get-revenue.png" alt="get-revenue"/>
@@ -566,7 +1373,7 @@ export default function OwnerDashboard() {
                 {/* Right side: Chart */}
                 <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100 lg:col-start-2">
                   <h3 className="text-lg font-semibold text-gray-900 mb-4">Events by Month</h3>
-                  <EventsByMonthChart data={monthlyEventsData} />
+                  <EventsByMonthChart data={overviewMonthlyEventsData} />
                 </div>
               </div> 
             </div>
@@ -590,7 +1397,7 @@ export default function OwnerDashboard() {
           {activeSection === 'food-items' && (
             <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
               <h2 className="text-xl font-semibold text-gray-900 mb-4">Food Items</h2>
-              <p className="text-gray-600">Food items management interface will be implemented here.</p>
+              <p className="text-gray-600">Select an option from the Food Items submenu.</p>
             </div>
           )}
 
@@ -606,48 +1413,101 @@ export default function OwnerDashboard() {
             <div className="space-y-6">
               <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
                 <h2 className="text-xl font-semibold text-gray-900 mb-4">Event Priority Management</h2>
-                <p className="text-gray-600 mb-6">Set and manage event priorities for better visibility and promotion</p>
+                <p className="text-gray-600 mb-6">Set and manage event priorities for better visibility and promotion. Only approved events can be set as priority.</p>
                 
-                <div className="grid gap-6">
-                  {unapprovedEvents.map((event) => (
-                    <div key={event._id} className="bg-gray-50 rounded-lg p-6 border border-gray-200">
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1">
-                          <h3 className="text-lg font-semibold text-gray-900 mb-2">{event.name}</h3>
-                          <div className="flex items-center gap-4 text-sm text-gray-600 mb-3">
-                            <span>📅 {new Date(event.date).toLocaleDateString()}</span>
-                            <span>👤 Organiser</span>
-                            <span>🕒 {new Date(event.createdAt).toLocaleDateString()}</span>
+                {priorityEventsLoading ? (
+                  <div className="flex items-center justify-center py-12">
+                    <div className="flex flex-col items-center gap-3">
+                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#f09536]"></div>
+                      <p className="text-gray-600 text-sm">Loading priority events…</p>
+                    </div>
+                  </div>
+                ) : priorityEventsError ? (
+                  <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-3">{priorityEventsError}</div>
+                ) : priorityEvents.length === 0 ? (
+                  <div className="text-center py-12">
+                    <div className="text-gray-400 mb-4">
+                      <svg className="w-16 h-16 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                    </div>
+                    <h3 className="text-lg font-medium text-gray-900 mb-2">No approved events found</h3>
+                    <p className="text-gray-600">No approved events are available for priority management. Events must be approved first before they can be set as priority.</p>
+                  </div>
+                ) : (
+                  <div className="grid gap-6">
+                    {priorityEvents.map((event) => (
+                      <div key={event._id || event.id} className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-xl p-6 border border-purple-200">
+                        <div className="flex items-start justify-between mb-4">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-3 mb-2">
+                              <h3 className="text-lg font-semibold text-gray-900">{event.name}</h3>
+                              {event.isPriority ? (
+                                <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
+                                  ⭐ Priority Event
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                  ✓ Approved
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-4 text-sm text-gray-600 mb-3">
+                              <span>📅 {new Date(event.date).toLocaleDateString()}</span>
+                              <span>🕒 {new Date(event.date).toLocaleTimeString()}</span>
+                              <span>👤 {event.createdBy?.user_role === 'OWNER' ? 'Owner' : 'Organiser'}</span>
+                            </div>
+                            {event.description && (
+                              <p className="text-gray-700 mb-4">{event.description}</p>
+                            )}
                           </div>
-                          {event.description && (
-                            <p className="text-gray-700 mb-4">{event.description}</p>
+                          {event.image && (
+                            <img 
+                              src={event.image} 
+                              alt={event.name}
+                              className="w-20 h-20 object-cover rounded-lg ml-4"
+                            />
                           )}
                         </div>
-                        <div className="flex items-center gap-3">
-                          <select className="text-sm border border-gray-300 rounded-lg px-3 py-1 bg-white">
-                            <option value="low">Low Priority</option>
-                            <option value="medium" selected>Medium Priority</option>
-                            <option value="high">High Priority</option>
-                            <option value="urgent">Urgent</option>
-                          </select>
+                        
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-3">
+                            <span className="text-sm text-gray-600">
+                              Priority ID: {event.priorityId || 'N/A'}
+                            </span>
+                            <span className="text-sm text-gray-600">
+                              Created: {new Date(event.createdAt).toLocaleDateString()}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <button 
+                              onClick={() => setSelectedEventId((event._id || event.id)?.toString?.() || event._id || event.id)}
+                              className="text-blue-600 hover:text-blue-800 text-sm font-medium px-3 py-1 rounded-lg hover:bg-blue-50"
+                            >
+                              View Details
+                            </button>
+                            <button 
+                              onClick={() => setEventPriority((event._id || event.id)?.toString?.() || event._id || event.id)}
+                              disabled={settingPriority === (event._id || event.id)?.toString?.() || event._id || event.id}
+                              className={`px-4 py-2 text-sm font-medium rounded-lg disabled:opacity-60 disabled:cursor-not-allowed ${
+                                event.isPriority 
+                                  ? 'text-purple-700 bg-purple-100 border border-purple-200 hover:bg-purple-200' 
+                                  : 'text-white bg-purple-600 hover:bg-purple-700'
+                              }`}
+                            >
+                              {settingPriority === (event._id || event.id)?.toString?.() || event._id || event.id 
+                                ? 'Setting...' 
+                                : event.isPriority 
+                                  ? '⭐ Priority Set' 
+                                  : 'Set as Priority'
+                              }
+                            </button>
+                          </div>
                         </div>
                       </div>
-                      
-                      <div className="flex items-center justify-between mt-6">
-                        <div className="flex items-center gap-3">
-                          <button className="text-blue-600 hover:text-blue-800 text-sm font-medium">
-                            View Details
-                          </button>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <button className="px-4 py-2 text-sm font-medium text-white bg-[#f09536] rounded-lg hover:bg-orange-600">
-                            Update Priority
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -663,12 +1523,699 @@ export default function OwnerDashboard() {
               </div>
             </div>
           )}
-          {/* Organiser List Section */}
-          {activeSection === 'organiser-list' && (
+
+          {/* Create Event Section */}
+          {activeSection === 'event-create' && (
+            <div className="space-y-6">
+              <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
+                <h2 className="text-xl font-semibold text-gray-900 mb-4">Create Event</h2>
+                <p className="text-gray-600 mb-6">Create a new event for your platform</p>
+
+                <EventCreateForm />
+              </div>
+            </div>
+          )}
+
+          {/* Add Food Item Section */}
+          {activeSection === 'add-food-item' && (
+            <div className="space-y-6">
+              <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
+                <h2 className="text-xl font-semibold text-gray-900 mb-4">Add Food Item</h2>
+                <p className="text-gray-600 mb-6">Create a new food item for events</p>
+
+                <AddFoodItemForm />
+              </div>
+            </div>
+          )}
+
+          {/* Manage Food Items Section */}
+          {activeSection === 'manage-food-items' && (
+            <div className="space-y-6">
+              <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
+                <div className="mb-6 flex items-center justify-between">
+                  <div>
+                    <h2 className="text-2xl font-semibold text-gray-900">Manage Food Items</h2>
+                    <p className="text-gray-600 text-sm">View and manage food items</p>
+                  </div>
+                  <button onClick={() => setActiveSection('add-food-item')} className="px-4 py-2 rounded-lg bg-[#f09536] text-white hover:bg-orange-600">Add Food Item</button>
+                </div>
+
+                {foodItemsLoading ? (
+                  <div className="flex items-center justify-center py-12">
+                    <div className="flex flex-col items-center gap-3">
+                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#f09536]"></div>
+                      <p className="text-gray-600 text-sm">Loading food items…</p>
+                    </div>
+                  </div>
+                ) : foodItemsError ? (
+                  <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-3">{foodItemsError}</div>
+                ) : foodItems.length === 0 ? (
+                  <div className="text-center py-12">
+                    <div className="text-gray-400 mb-4">
+                      <svg className="w-16 h-16 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                    </div>
+                    <h3 className="text-lg font-medium text-gray-900 mb-2">No food items</h3>
+                    <p className="text-gray-600">Get started by adding your first item.</p>
+                  </div>
+                ) : (
+                  <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+                    {foodItems.map((f: any) => (
+                      <div key={f._id || f.id} className="border border-gray-200 rounded-xl p-4 bg-white flex gap-4 items-center hover:shadow-sm">
+                        {f.image ? (
+                          <img src={f.image} alt={f.name} className="w-16 h-16 rounded object-cover" />
+                        ) : (
+                          <div className="w-16 h-16 rounded bg-orange-50 flex items-center justify-center text-orange-600">🍔</div>
+                        )}
+                        <div className="flex-1">
+                          <div className="font-semibold text-gray-900">{f.name}</div>
+                          <div className="text-xs text-gray-500">{f.category}</div>
+                          <div className="text-sm text-gray-700 mt-1 line-clamp-2">{f.description}</div>
+                        </div>
+                        <div className="text-right flex flex-col items-end gap-2">
+                          <div className="text-sm font-semibold text-gray-900">₹{Number(f.price || 0)}</div>
+                          <div className="flex gap-2">
+                            <button
+                              onClick={() => openFoodEdit(f)}
+                              className="px-2 py-1 text-xs rounded bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              onClick={() => deleteFoodItemById(String(f._id || f.id))}
+                              className="px-2 py-1 text-xs rounded bg-red-50 text-red-700 hover:bg-red-100 border border-red-200"
+                              disabled={foodDeletingId === String(f._id || f.id)}
+                            >
+                              {foodDeletingId === String(f._id || f.id) ? 'Deleting…' : 'Delete'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* All Auditoriums Section */}
+          {activeSection === 'all-audi' && (
+            <div className="space-y-6">
+              <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
+                <div className="mb-6 flex items-center justify-between">
+                  <div>
+                    <h2 className="text-2xl font-semibold text-gray-900">All Auditoriums</h2>
+                    <p className="text-gray-600 text-sm">View all configured auditoriums</p>
+                  </div>
+                </div>
+
+                {auditoriumsLoading ? (
+                  <div className="flex items-center justify-center py-12">
+                    <div className="flex flex-col items-center gap-3">
+                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#f09536]"></div>
+                      <p className="text-gray-600 text-sm">Loading auditoriums…</p>
+                    </div>
+                  </div>
+                ) : auditoriumsError ? (
+                  <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-3">{auditoriumsError}</div>
+                ) : auditoriums.length === 0 ? (
+                  <div className="text-center py-12">
+                    <div className="text-gray-400 mb-4">
+                      <svg className="w-16 h-16 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                    </div>
+                    <h3 className="text-lg font-medium text-gray-900 mb-2">No auditoriums</h3>
+                    <p className="text-gray-600">Create an auditorium from the visual editor.</p>
+                  </div>
+                ) : (
+                  <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+                    {auditoriums.map((a: any) => (
+                      <div key={a._id || a.id} className="border border-gray-200 rounded-xl p-4 bg-white hover:shadow-sm">
+                        <div className="flex items-start justify-between">
+                          <div>
+                            <div className="font-semibold text-gray-900">{a.name}</div>
+                            <div className="text-xs text-gray-500">Layout: {a.layoutType || 'sectioned'}</div>
+                          </div>
+                          <div className="text-xs text-gray-500">Rows: {Array.isArray(a.rows) ? a.rows.length : 0}</div>
+                        </div>
+                        {Array.isArray(a.priceCategories) && a.priceCategories.length > 0 && (
+                          <div className="mt-2 text-xs text-gray-600">
+                            Prices: {a.priceCategories.map((p: any) => `${p.name} ₹${p.price}`).join(', ')}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Manage Auditorium Section */}
+          {activeSection === 'manage-audi' && (
+            <div className="space-y-6">
+              <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
+                <div className="mb-6 flex items-center justify-between">
+                  <div>
+                    <h2 className="text-2xl font-semibold text-gray-900">Manage Auditoriums</h2>
+                    <p className="text-gray-600 text-sm">View, edit, and delete auditoriums</p>
+                  </div>
+                </div>
+
+                {auditoriumsLoading ? (
+                  <div className="flex items-center justify-center py-12">
+                    <div className="flex flex-col items-center gap-3">
+                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#f09536]"></div>
+                      <p className="text-gray-600 text-sm">Loading auditoriums…</p>
+                    </div>
+                  </div>
+                ) : auditoriumsError ? (
+                  <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-3">{auditoriumsError}</div>
+                ) : auditoriums.length === 0 ? (
+                  <div className="text-center py-12">
+                    <div className="text-gray-400 mb-4">
+                      <svg className="w-16 h-16 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                    </div>
+                    <h3 className="text-lg font-medium text-gray-900 mb-2">No auditoriums</h3>
+                    <p className="text-gray-600">Click Create Audi to design a new auditorium.</p>
+                  </div>
+                ) : (
+                  <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+                    {auditoriums.map((a: any) => (
+                      <div key={a._id || a.id} className="border border-gray-200 rounded-xl p-4 bg-white hover:shadow-sm">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-gray-900 truncate">{a.name}</div>
+                            <div className="text-xs text-gray-500">Layout: {a.layoutType || 'sectioned'} • Rows: {Array.isArray(a.rows) ? a.rows.length : 0}</div>
+                            {Array.isArray(a.priceCategories) && a.priceCategories.length > 0 && (
+                              <div className="mt-1 text-xs text-gray-600 truncate">
+                                Prices: {a.priceCategories.map((p: any) => `${p.name} ₹${p.price}`).join(', ')}
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex flex-col gap-2 items-end">
+                            <button
+                              onClick={() => openAuditoriumEdit(String(a._id || a.id))}
+                              className="px-2 py-1 text-xs rounded bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              onClick={() => deleteAuditoriumById(String(a._id || a.id))}
+                              className="px-2 py-1 text-xs rounded bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 disabled:opacity-60"
+                              disabled={deletingAuditoriumId === String(a._id || a.id)}
+                            >
+                              {deletingAuditoriumId === String(a._id || a.id) ? 'Deleting…' : 'Delete'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Editor sidebar removed as requested */}
+
+          {/* Create Auditorium Section - Visual Seat Editor */}
+          {activeSection === 'create-audi' && (
+            <div className="space-y-6">
+              <div className="bg-white rounded-xl shadow-sm p-4 border border-gray-100">
+                <div className="mb-4">
+                  <h2 className="text-2xl font-semibold text-gray-900">Create Auditorium</h2>
+                  <p className="text-gray-600 text-sm">Design your seating layout using the visual seat editor</p>
+                </div>
+                <div className="-m-4">
+                  <OwnerVisualEditor />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Edit Auditorium Section - Visual Seat Editor */}
+          {activeSection === 'edit-audi' && (
+            <div className="space-y-6">
+              <div className="bg-white rounded-xl shadow-sm p-4 border border-gray-100">
+                <div className="mb-4 flex items-center justify-between">
+                  <div>
+                    <h2 className="text-2xl font-semibold text-gray-900">Edit Auditorium</h2>
+                    <p className="text-gray-600 text-sm">Update seating layout and pricing</p>
+                  </div>
+                  <button onClick={() => setActiveSection('manage-audi')} className="px-3 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50">Back</button>
+                </div>
+                <div className="-m-4">
+                  <OwnerVisualEditor
+                    initialData={auditoriumEditData}
+                    submitLabel="Update Auditorium"
+                    onSubmit={async (payload: any) => {
+                      try {
+                        setAuditoriumEditing(true);
+                        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+                        const base = process.env.NEXT_PUBLIC_API_BASE_URL || '';
+                        const res = await fetch(`${base}/api/auditoriums/${encodeURIComponent(String(payload.id))}`, {
+                          method: 'PUT',
+                          headers: {
+                            'Content-Type': 'application/json',
+                            ...(ownerToken ? { authorization: `Bearer ${ownerToken}` } : {})
+                          },
+                          body: JSON.stringify({
+                            id: payload.id,
+                            name: payload.name,
+                            layoutType: payload.layoutType,
+                            rows: payload.rows,
+                            priceCategories: payload.priceCategories,
+                            headerAlignments: payload.headerAlignments,
+                            rightOffset: payload.rightOffset
+                          }),
+                        });
+                        if (!res.ok) {
+                          const text = await res.text().catch(() => '');
+                          let msg = 'Failed to update auditorium';
+                          try { const j = JSON.parse(text || '{}'); msg = j.error || msg; } catch {}
+                          throw new Error(msg);
+                        }
+                        await refreshAuditoriums();
+                        setActiveSection('manage-audi');
+                      } catch (e: any) {
+                        alert(e.message || 'Failed to update auditorium');
+                      } finally {
+                        setAuditoriumEditing(false);
+                      }
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {foodEditModalOpen && (
+            <div className="fixed inset-0 z-50">
+              {/* Backdrop */}
+              <div className="absolute inset-0 bg-black/30" onClick={closeFoodEdit}></div>
+              {/* Right sidebar drawer */}
+              <div className={`absolute right-0 top-0 h-full w-full max-w-md bg-white shadow-xl border-l border-gray-200 transform transition-transform duration-300 ${foodEditModalOpen ? 'translate-x-0' : 'translate-x-full'}`}>
+                <div className="h-full flex flex-col">
+                  <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+                    <h3 className="text-lg font-semibold text-gray-900">Edit Food Item</h3>
+                    <button onClick={closeFoodEdit} className="text-gray-500 hover:text-gray-700">✕</button>
+                  </div>
+                  <div className="flex-1 overflow-auto p-6">
+                    <div className="grid gap-4">
+                      <div>
+                        <label className="block text-xs font-medium text-gray-600 mb-1">Name</label>
+                        <input
+                          value={foodEditDraft?.name || ''}
+                          onChange={(e) => setFoodEditDraft((d: any) => ({ ...d, name: e.target.value }))}
+                          className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-gray-600 mb-1">Category</label>
+                        <input
+                          value={foodEditDraft?.category || ''}
+                          onChange={(e) => setFoodEditDraft((d: any) => ({ ...d, category: e.target.value }))}
+                          className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-gray-600 mb-1">Description</label>
+                        <textarea
+                          value={foodEditDraft?.description || ''}
+                          onChange={(e) => setFoodEditDraft((d: any) => ({ ...d, description: e.target.value }))}
+                          className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+                          rows={3}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-gray-600 mb-1">Price</label>
+                        <input
+                          type="number"
+                          value={foodEditDraft?.price ?? ''}
+                          onChange={(e) => setFoodEditDraft((d: any) => ({ ...d, price: e.target.value }))}
+                          className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-gray-600 mb-1">Image (optional)</label>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) {
+                              setFoodEditDraft((d: any) => ({ ...d, imageFile: file }));
+                            }
+                          }}
+                          className="w-full"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="px-6 py-4 border-t border-gray-200 flex items-center justify-end gap-3">
+                    <button onClick={closeFoodEdit} className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50">Cancel</button>
+                    <button
+                      onClick={submitFoodEdit}
+                      disabled={foodEditing}
+                      className="px-4 py-2 rounded-lg bg-[#f09536] text-white hover:bg-orange-600 disabled:opacity-60"
+                    >
+                      {foodEditing ? 'Saving…' : 'Save changes'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Manage Events Section */}
+          {activeSection === 'manage-events' && (
             <div className="space-y-6">
               <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
                 <div className="mb-6">
-                  <h2 className="text-2xl font-semibold text-gray-900">All Organisers</h2>
+                  <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+                    <div>
+                      <h2 className="text-2xl font-semibold text-gray-900">Manage Events</h2>
+                      <p className="text-gray-600 text-sm">View and manage manage events on the platform</p>
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
+                      <div className="flex-1">
+                        <label className="block text-xs font-medium text-gray-600 mb-1">Search</label>
+                        <input
+                          value={eventsSearch}
+                          onChange={(e) => setEventsSearch(e.target.value)}
+                          placeholder="Search by name, description, organiser..."
+                          className="w-full md:w-72 px-3 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-gray-600 mb-1">Status</label>
+                        <select
+                          value={eventsFilter}
+                          onChange={(e) => setEventsFilter(e.target.value as any)}
+                          className="px-3 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+                        >
+                          <option value="all">All</option>
+                          <option value="approved">Approved</option>
+                          <option value="unapproved">Unapproved</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {allEventsLoading ? (
+                  <div className="flex items-center justify-center py-16">
+                    <div className="flex flex-col items-center gap-4">
+                      <div className="relative">
+                        <div className="animate-spin rounded-full h-12 w-12 border-4 border-[#f09536]/20"></div>
+                        <div className="animate-spin rounded-full h-12 w-12 border-4 border-[#f09536] border-t-transparent absolute top-0 left-0"></div>
+                      </div>
+                      <div className="text-center">
+                        <p className="text-gray-700 font-medium">Loading events</p>
+                        <p className="text-gray-500 text-sm">Please wait while we fetch your events...</p>
+                      </div>
+                    </div>
+                  </div>
+                ) : allEventsError ? (
+                  <div className="bg-red-50 border border-red-200 rounded-xl p-6">
+                    <div className="flex items-center gap-3 mb-3">
+                      <div className="p-2 bg-red-100 rounded-full">
+                        <svg className="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                        </svg>
+                      </div>
+                      <h3 className="text-lg font-semibold text-red-800">Error Loading Events</h3>
+                    </div>
+                    <p className="text-red-700 mb-4">{allEventsError}</p>
+                    <button 
+                      onClick={() => {
+                        setAllEventsError(null);
+                        // Trigger refetch by changing activeSection
+                        setActiveSection('all-events');
+                      }}
+                      className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-700 bg-red-100 border border-red-200 rounded-lg hover:bg-red-200 transition-colors"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                      </svg>
+                      Try Again
+                    </button>
+                  </div>
+                ) : (allEvents
+                      .filter((e: any) => eventsFilter === 'all' ? true : (eventsFilter === 'approved' ? e.isApproved : !e.isApproved))
+                      .filter((e: any) => {
+                        const q = eventsSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        const name = String(e.name || '').toLowerCase();
+                        const desc = String(e.description || '').toLowerCase();
+                        const creator = String(e.createdBy?.user_role || '').toLowerCase();
+                        return name.includes(q) || desc.includes(q) || creator.includes(q);
+                      })).length === 0 ? (
+                  <div className="text-center py-16">
+                    <div className="relative mb-6">
+                      <div className="w-24 h-24 mx-auto bg-gradient-to-br from-[#f09536]/10 to-orange-100 rounded-full flex items-center justify-center">
+                        <svg className="w-12 h-12 text-[#f09536]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                        </svg>
+                      </div>
+                      <div className="absolute -top-2 -right-2 w-8 h-8 bg-[#f09536] rounded-full flex items-center justify-center">
+                        <span className="text-white text-lg">🎪</span>
+                      </div>
+                    </div>
+                    <h3 className="text-xl font-semibold text-gray-900 mb-2">No events yet</h3>
+                    <p className="text-gray-600 mb-6 max-w-md mx-auto">
+                      You haven't created any events yet. Start by creating your first event to get started.
+                    </p>
+                    <button 
+                      onClick={() => setActiveSection('event-create')}
+                      className="inline-flex items-center gap-2 px-6 py-3 text-sm font-medium text-white bg-[#f09536] rounded-lg hover:bg-orange-600 transition-colors shadow-sm"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                      </svg>
+                      Create Your First Event
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid gap-8 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
+                    {allEvents
+                      .filter((e: any) => eventsFilter === 'all' ? true : (eventsFilter === 'approved' ? e.isApproved : !e.isApproved))
+                      .filter((e: any) => {
+                        const q = eventsSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        const name = String(e.name || '').toLowerCase();
+                        const desc = String(e.description || '').toLowerCase();
+                        const creator = String(e.createdBy?.user_role || '').toLowerCase();
+                        return name.includes(q) || desc.includes(q) || creator.includes(q);
+                      })
+                      .map((event: any) => (
+                      <div key={event._id || event.id} className="group bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-xl hover:border-[#f09536]/20 transition-all duration-300 transform hover:-translate-y-1">
+                        {/* Event Image Header */}
+                        <div className="relative h-48 bg-gradient-to-br from-[#f09536]/10 to-orange-100">
+                          {event.image ? (
+                            <img 
+                              src={event.image} 
+                              alt={event.name}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center">
+                              <div className="text-6xl text-[#f09536]/30">
+                                🎪
+                              </div>
+                            </div>
+                          )}
+                          
+                          {/* Status Badges Overlay */}
+                          <div className="absolute top-4 left-4 flex flex-col gap-2">
+                            <span className={`inline-flex items-center px-3 py-1.5 rounded-full text-xs font-medium shadow-sm ${
+                              event.isApproved 
+                                ? 'bg-green-500 text-white' 
+                                : 'bg-yellow-500 text-white'
+                            }`}>
+                              {event.isApproved ? 'Approved' : '⏳ Pending'}
+                            </span>
+                            {event.isPriority && (
+                              <span className="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-medium bg-purple-500 text-white shadow-sm">
+                                ⭐ Priority
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Creator Badge */}
+                          <div className="absolute top-4 right-4">
+                            <span className="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-medium bg-white/90 text-gray-700 shadow-sm">
+                              {event.createdBy?.user_role === 'OWNER' ? '👑 Owner' : '👤 Organiser'}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Event Content */}
+                        <div className="p-6">
+                          <div className="mb-4">
+                            <h3 className="text-xl font-bold text-gray-900 mb-2 line-clamp-2 group-hover:text-[#f09536] transition-colors">
+                              {event.name}
+                            </h3>
+                            
+                            <div className="flex items-center gap-3 text-sm text-gray-600 mb-3">
+                              <div className="flex items-center gap-1">
+                                <svg className="w-4 h-4 text-[#f09536]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                </svg>
+                                <span className="font-medium">{new Date(event.date).toLocaleDateString('en-US', { 
+                                  weekday: 'short', 
+                                  month: 'short', 
+                                  day: 'numeric' 
+                                })}</span>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <svg className="w-4 h-4 text-[#f09536]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                <span className="font-medium">{new Date(event.date).toLocaleTimeString('en-US', { 
+                                  hour: '2-digit', 
+                                  minute: '2-digit' 
+                                })}</span>
+                              </div>
+                            </div>
+
+                            {event.description && (
+                              <p className="text-gray-600 text-sm leading-relaxed line-clamp-3 mb-4">
+                                {event.description}
+                              </p>
+                            )}
+
+                            {/* Feature Indicators */}
+                            <div className="flex items-center gap-3 mb-4">
+                              {event.subscription && (
+                                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium bg-blue-50 text-blue-700">
+                                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-5 5-5-5h5v-5z" />
+                                  </svg>
+                                  Subscription
+                                </span>
+                              )}
+                              {event.foodItem && (
+                                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium bg-green-50 text-green-700">
+                                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l.4 2M7 13h10l4-8H5.4m0 0L7 13m0 0l-2.5 5M7 13l2.5 5m6-5v6a2 2 0 01-2 2H9a2 2 0 01-2-2v-6" />
+                                  </svg>
+                                  Food Items
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Footer with Actions */}
+                          <div className="border-t border-gray-100 pt-4">
+                            <div className="flex items-center justify-between mb-4">
+                              <div className="text-xs text-gray-500">
+                                Created {new Date(event.createdAt).toLocaleDateString('en-US', { 
+                                  month: 'short', 
+                                  day: 'numeric',
+                                  year: 'numeric'
+                                })}
+                              </div>
+                              {event.locationUrl && (
+                                <a 
+                                  href={event.locationUrl} 
+                                  target="_blank" 
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-xs text-[#f09536] hover:text-orange-600 font-medium"
+                                >
+                                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                                  </svg>
+                                  Location
+                                </a>
+                              )}
+                            </div>
+
+                            <div className="flex flex-col gap-3">
+                              {/* Primary Actions Row */}
+                              <div className="flex items-center gap-2">
+                                <button 
+                                  onClick={() => setSelectedEventId((event._id || event.id)?.toString?.() || event._id || event.id)}
+                                  className="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 hover:border-gray-300 transition-all duration-200"
+                                >
+                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                  </svg>
+                                  Edit
+                                </button>
+                                
+                                <button 
+                                  onClick={() => {
+                                    setEventToDelete(event);
+                                    setShowDeleteConfirm(true);
+                                  }}
+                                  className="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 hover:border-red-300 transition-all duration-200"
+                                >
+                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                  </svg>
+                                  Delete
+                                </button>
+                              </div>
+
+                              {/* Approve Button - Full Width */}
+                              <button 
+                                onClick={async () => {
+                                  if (event.isApproved) return; // Don't do anything if already approved
+                                  
+                                  try {
+                                    const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+                                    const res = await fetch(`/api/events/approve/${event._id || event.id}`, {
+                                      method: 'PUT',
+                                      headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+                                    });
+                                    
+                                    if (res.ok) {
+                                      // Update the event in the list
+                                      setAllEvents((prev) => prev.map((e) => 
+                                        ((e._id || e.id)?.toString?.() || e._id || e.id) === (event._id || event.id)
+                                          ? { ...e, isApproved: true }
+                                          : e
+                                      ));
+                                    }
+                                  } catch (error) {
+                                    console.error('Error approving event:', error);
+                                  }
+                                }}
+                                disabled={event.isApproved}
+                                className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all duration-200 shadow-sm ${
+                                  event.isApproved 
+                                    ? 'text-green-700 bg-green-100 border border-green-200 cursor-not-allowed opacity-75' 
+                                    : 'text-white bg-green-600 hover:bg-green-700'
+                                }`}
+                              >
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                                </svg>
+                                {event.isApproved ? 'Approved' : ' Approve Event'}
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+          {/* Organiser List Section */}
+          {activeSection === 'manage-organisers' && (
+            <div className="space-y-6">
+              <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
+                <div className="mb-6">
+                  <h2 className="text-2xl font-semibold text-gray-900">Manage Organisers</h2>
                   <p className="text-gray-600 text-sm">View and manage organisers created on the platform</p>
                 </div>
 
@@ -708,68 +2255,8 @@ export default function OwnerDashboard() {
               </div>
             </div>
           )}
-          {/* Unapproved Events Section */}
-          {activeSection === 'unapproved-events' && (
-            <div className="space-y-6">
-              <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
-                <h2 className="text-xl font-semibold text-gray-900 mb-4">Unapproved Events</h2>
-                <p className="text-gray-600 mb-6">Review and approve events submitted by organisers</p>
-                
-                {unapprovedEvents.length === 0 ? (
-                  <div className="text-center py-12">
-                    <div className="text-gray-400 mb-4">
-                      <svg className="w-16 h-16 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                      </svg>
-                    </div>
-                    <h3 className="text-lg font-medium text-gray-900 mb-2">All caught up!</h3>
-                    <p className="text-gray-600">No pending events for approval at the moment.</p>
-                  </div>
-                ) : (
-                  <div className="grid gap-6">
-                    {unapprovedEvents.map((event) => (
-                      <div key={event._id} className="bg-gray-50 rounded-lg p-6 border border-gray-200">
-                        <div className="flex items-start justify-between">
-                          <div className="flex-1">
-                            <h3 className="text-lg font-semibold text-gray-900 mb-2">{event.name}</h3>
-                            <div className="flex items-center gap-4 text-sm text-gray-600 mb-3">
-                              <span>📅 {new Date(event.date).toLocaleDateString()}</span>
-                              <span>👤 Organiser</span>
-                              <span>🕒 {new Date(event.createdAt).toLocaleDateString()}</span>
-                            </div>
-                            {event.description && (
-                              <p className="text-gray-700 mb-4">{event.description}</p>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-3">
-                            <span className="bg-yellow-100 text-yellow-800 text-xs font-medium px-2.5 py-0.5 rounded-full">
-                              Pending Review
-                            </span>
-                          </div>
-                        </div>
-                        
-                        <div className="flex items-center justify-between mt-6">
-                          <div className="flex items-center gap-3">
-                            <button className="text-blue-600 hover:text-blue-800 text-sm font-medium">
-                              View Details
-                            </button>
-                          </div>
-                          <div className="flex items-center gap-3">
-                            <button className="px-4 py-2 text-sm font-medium text-red-700 bg-red-100 rounded-lg hover:bg-red-200">
-                              Reject
-                            </button>
-                            <button className="px-4 py-2 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700">
-                              Approve
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+
+          
           {/* Right Sidebar: Edit Organiser */}
           {selectedOrganiserId && (
             <div className="fixed inset-0 z-50">
@@ -847,6 +2334,231 @@ export default function OwnerDashboard() {
                         setOrganiserSaving(false);
                       }
                     }} className="px-4 py-2 rounded-lg bg-[#f09536] text-white hover:bg-orange-600 disabled:opacity-60">{organiserSaving ? 'Saving…' : 'Save'}</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Right Sidebar: Edit Event */}
+          {selectedEventId && (
+            <div className="fixed inset-0 z-50">
+              {/* backdrop */}
+              <div className="absolute inset-0 bg-black/30" onClick={() => setSelectedEventId(null)}></div>
+              {/* drawer */}
+              <div className="absolute right-0 top-0 h-full w-full sm:w-[420px] bg-white shadow-xl border-l border-gray-200 flex flex-col">
+                <div className="p-4 border-b flex items-center justify-between">
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-900">Edit Event</h3>
+                    <p className="text-gray-500 text-sm">Update event details</p>
+        </div>
+                  <button className="text-gray-500 hover:text-gray-700" onClick={() => setSelectedEventId(null)}>✕</button>
+                </div>
+                <div className="p-4 space-y-4 overflow-auto">
+                  {!eventDetail ? (
+                    <p className="text-gray-600">Loading…</p>
+                  ) : (
+                    <>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Event Name</label>
+                        <input 
+                          className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#f09536] outline-none" 
+                          value={eventDetail.name || ''} 
+                          onChange={(e) => setEventDetail({ ...eventDetail, name: e.target.value })} 
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Date & Time</label>
+                        <input 
+                          type="datetime-local"
+                          className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#f09536] outline-none" 
+                          value={eventDetail.date ? new Date(eventDetail.date).toISOString().slice(0, 16) : ''} 
+                          onChange={(e) => setEventDetail({ ...eventDetail, date: e.target.value })} 
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                        <textarea 
+                          className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#f09536] outline-none" 
+                          value={eventDetail.description || ''} 
+                          onChange={(e) => setEventDetail({ ...eventDetail, description: e.target.value })}
+                          rows={3}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Location URL</label>
+                        <input 
+                          type="url"
+                          className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#f09536] outline-none" 
+                          value={eventDetail.locationUrl || ''} 
+                          onChange={(e) => setEventDetail({ ...eventDetail, locationUrl: e.target.value })} 
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
+                        <select 
+                          className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#f09536] outline-none" 
+                          value={eventDetail.isApproved ? 'approved' : 'pending'} 
+                          onChange={(e) => setEventDetail({ ...eventDetail, isApproved: e.target.value === 'approved' })}
+                        >
+                          <option value="pending">Pending</option>
+                          <option value="approved">Approved</option>
+                        </select>
+                      </div>
+                      <div className="flex items-center gap-4">
+                        <div className="flex items-center">
+                          <input 
+                            type="checkbox" 
+                            id="subscription-edit"
+                            checked={eventDetail.subscription || false} 
+                            onChange={(e) => setEventDetail({ ...eventDetail, subscription: e.target.checked })}
+                            className="h-4 w-4 text-[#f09536] focus:ring-[#f09536] border-gray-300 rounded"
+                          />
+                          <label htmlFor="subscription-edit" className="ml-2 text-sm text-gray-700">Subscription</label>
+                        </div>
+                        <div className="flex items-center">
+                          <input 
+                            type="checkbox" 
+                            id="foodItem-edit"
+                            checked={eventDetail.foodItem || false} 
+                            onChange={(e) => setEventDetail({ ...eventDetail, foodItem: e.target.checked })}
+                            className="h-4 w-4 text-[#f09536] focus:ring-[#f09536] border-gray-300 rounded"
+                          />
+                          <label htmlFor="foodItem-edit" className="ml-2 text-sm text-gray-700">Food Items</label>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+                <div className="p-4 border-t mt-auto flex items-center justify-between">
+                  <button 
+                    disabled={eventDeleting} 
+                    onClick={async () => {
+                      try {
+                        setEventDeleting(true);
+                        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+                        const res = await fetch(`/api/events/${selectedEventId}`, { 
+                          method: 'DELETE', 
+                          headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} 
+                        });
+                        if (res.ok) {
+                          setAllEvents((prev) => prev.filter((x) => ((x._id || x.id)?.toString?.() || x._id || x.id) !== selectedEventId));
+                          setSelectedEventId(null);
+                        }
+                      } finally {
+                        setEventDeleting(false);
+                      }
+                    }} 
+                    className="px-4 py-2 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 disabled:opacity-60"
+                  >
+                    {eventDeleting ? 'Deleting…' : 'Delete'}
+                  </button>
+                  <div className="space-x-2">
+                    <button 
+                      className="px-4 py-2 rounded-lg border border-gray-200 hover:bg-gray-50" 
+                      onClick={() => setSelectedEventId(null)}
+                    >
+                      Cancel
+                    </button>
+                    <button 
+                      disabled={eventSaving || !eventDetail} 
+                      onClick={async () => {
+                        if (!eventDetail) return;
+                        try {
+                          setEventSaving(true);
+                          const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+                          const formData = new FormData();
+                          formData.append('name', eventDetail.name);
+                          formData.append('date', eventDetail.date);
+                          formData.append('auditoriumId', eventDetail.auditoriumId);
+                          formData.append('description', eventDetail.description || '');
+                          formData.append('locationUrl', eventDetail.locationUrl || '');
+                          formData.append('subscription', eventDetail.subscription?.toString() || 'false');
+                          formData.append('foodItem', eventDetail.foodItem?.toString() || 'false');
+                          
+                          const res = await fetch(`/api/events/${selectedEventId}`, { 
+                            method: 'PUT', 
+                            headers: { 
+                              ...(ownerToken ? { authorization: `Bearer ${ownerToken}` } : {}) 
+                            }, 
+                            body: formData 
+                          });
+                          if (res.ok) {
+                            setAllEvents((prev) => prev.map((x) => (((x._id || x.id)?.toString?.() || x._id || x.id) === selectedEventId ? { ...x, ...eventDetail } : x)));
+                            setSelectedEventId(null);
+                          }
+                        } finally {
+                          setEventSaving(false);
+                        }
+                      }} 
+                      className="px-4 py-2 rounded-lg bg-[#f09536] text-white hover:bg-orange-600 disabled:opacity-60"
+                    >
+                      {eventSaving ? 'Saving…' : 'Save'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Delete Confirmation Modal */}
+          {showDeleteConfirm && eventToDelete && (
+            <div className="fixed inset-0 z-50">
+              <div className="absolute inset-0 bg-black/30" onClick={() => setShowDeleteConfirm(false)}></div>
+              <div className="absolute inset-0 flex items-center justify-center p-4">
+                <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6">
+                  <div className="flex items-center gap-3 mb-4">
+                    <div className="p-2 bg-red-100 rounded-full">
+                      <svg className="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-semibold text-gray-900">Delete Event</h3>
+                      <p className="text-gray-600 text-sm">This action cannot be undone</p>
+                    </div>
+                  </div>
+                  
+                  <div className="mb-6">
+                    <p className="text-gray-700 mb-2">Are you sure you want to delete this event?</p>
+                    <div className="bg-gray-50 rounded-lg p-3">
+                      <p className="font-medium text-gray-900">{eventToDelete.name}</p>
+                      <p className="text-sm text-gray-600">
+                        {new Date(eventToDelete.date).toLocaleDateString()} at {new Date(eventToDelete.date).toLocaleTimeString()}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <button 
+                      onClick={() => setShowDeleteConfirm(false)}
+                      className="flex-1 px-4 py-2 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-700"
+                    >
+                      Cancel
+                    </button>
+                    <button 
+                      disabled={eventDeleting}
+                      onClick={async () => {
+                        try {
+                          setEventDeleting(true);
+                          const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+                          const res = await fetch(`/api/events/${eventToDelete._id || eventToDelete.id}`, { 
+                            method: 'DELETE', 
+                            headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} 
+                          });
+                          if (res.ok) {
+                            setAllEvents((prev) => prev.filter((x) => ((x._id || x.id)?.toString?.() || x._id || x.id) !== (eventToDelete._id || eventToDelete.id)));
+                            setShowDeleteConfirm(false);
+                            setEventToDelete(null);
+                          }
+                        } finally {
+                          setEventDeleting(false);
+                        }
+                      }}
+                      className="flex-1 px-4 py-2 rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-60"
+                    >
+                      {eventDeleting ? 'Deleting…' : 'Delete Event'}
+                    </button>
                   </div>
                 </div>
               </div>
