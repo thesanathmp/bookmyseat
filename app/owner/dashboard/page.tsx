@@ -658,22 +658,23 @@ export default function OwnerDashboard() {
       });
       
       if (res.ok) {
-        // Refresh the priority events list
-        const fetchPriorityEvents = async () => {
+        // Refresh the approved events list so both priority and non-priority approved events are shown
+        const refreshApprovedEvents = async () => {
           try {
-            const res = await fetch('/api/events/priority', {
+            const response = await fetch('/api/events', {
               method: 'GET',
               headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
             });
-            if (res.ok) {
-              const data = await res.json();
-              setPriorityEvents(Array.isArray(data) ? data : []);
+            if (response.ok) {
+              const data = await response.json();
+              const approvedEvents = Array.isArray(data) ? data.filter((event: any) => event.isApproved) : [];
+              setPriorityEvents(approvedEvents);
             }
           } catch (e) {
-            console.error('Error refreshing priority events:', e);
+            console.error('Error refreshing approved events:', e);
           }
         };
-        await fetchPriorityEvents();
+        await refreshApprovedEvents();
       } else {
         const data = await res.json().catch(() => ({}));
         throw new Error(data?.error || 'Failed to set event priority');
@@ -1126,26 +1127,55 @@ export default function OwnerDashboard() {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Sidebar */}
-      <div className="fixed inset-y-0 left-0 w-64 bg-white shadow-lg z-30">
-        <div className="p-3">
+      <div className="fixed inset-y-0 left-0 w-64 bg-white shadow-lg z-30 flex flex-col">
+        <div className="p-3 flex-1 flex flex-col">
           <div className="flex items-center gap-3 mb-8">
             <img src="/logo.png" alt="BookMySeat" width={158} height={52} />
           </div>
           
-          <nav className="space-y-2">
+          <nav className="space-y-2 flex-1">
             {sidebarItems.map((item) => (
               <div key={item.id} className="relative" ref={item.hasDropdown ? (item.id === 'events' ? dropdownRef : item.id === 'organisers' ? organisersDropdownRef : item.id === 'food-items' ? foodsDropdownRef : auditoriumsDropdownRef) : null}>
                 <button
                   onClick={() => {
                     if (item.hasDropdown) {
+                      // Close all other dropdowns first
                       if (item.id === 'events') {
                         setEventsDropdownOpen(!eventsDropdownOpen);
+                        setOrganisersDropdownOpen(false);
+                        setFoodDropdownOpen(false);
+                        setAuditoriumsDropdownOpen(false);
+                        // Clear active section when switching menus to prevent previous menu highlighting
+                        if (!eventsDropdownOpen) {
+                          setActiveSection('');
+                        }
                       } else if (item.id === 'organisers') {
                         setOrganisersDropdownOpen(!organisersDropdownOpen);
+                        setEventsDropdownOpen(false);
+                        setFoodDropdownOpen(false);
+                        setAuditoriumsDropdownOpen(false);
+                        // Clear active section when switching menus to prevent previous menu highlighting
+                        if (!organisersDropdownOpen) {
+                          setActiveSection('');
+                        }
                       } else if (item.id === 'food-items') {
                         setFoodDropdownOpen(!foodDropdownOpen);
+                        setEventsDropdownOpen(false);
+                        setOrganisersDropdownOpen(false);
+                        setAuditoriumsDropdownOpen(false);
+                        // Clear active section when switching menus to prevent previous menu highlighting
+                        if (!foodDropdownOpen) {
+                          setActiveSection('');
+                        }
                       } else if (item.id === 'auditoriums') {
                         setAuditoriumsDropdownOpen(!auditoriumsDropdownOpen);
+                        setEventsDropdownOpen(false);
+                        setOrganisersDropdownOpen(false);
+                        setFoodDropdownOpen(false);
+                        // Clear active section when switching menus to prevent previous menu highlighting
+                        if (!auditoriumsDropdownOpen) {
+                          setActiveSection('');
+                        }
                       }
                     } else {
                       setActiveSection(item.id);
@@ -1153,16 +1183,21 @@ export default function OwnerDashboard() {
                   }}
                   className={`w-full flex items-center justify-between px-4 py-3 rounded-lg text-left transition-colors ${
                     activeSection === item.id || 
-                    (item.id === 'events' && (activeSection === 'event-create' || activeSection === 'manage-events' || activeSection === 'event-priority')) ||
-                    (item.id === 'organisers' && (activeSection === 'organiser-create' || activeSection === 'manage-organisers')) ||
-                    (item.id === 'food-items' && (activeSection === 'add-food-item' || activeSection === 'manage-food-items')) ||
-                    (item.id === 'auditoriums' && (activeSection === 'all-audi' || activeSection === 'manage-audi'))
+                    (item.id === 'events' && (activeSection === 'event-create' || activeSection === 'manage-events' || activeSection === 'event-priority' || eventsDropdownOpen)) ||
+                    (item.id === 'organisers' && (activeSection === 'organiser-create' || activeSection === 'manage-organisers' || organisersDropdownOpen)) ||
+                    (item.id === 'food-items' && (activeSection === 'add-food-item' || activeSection === 'manage-food-items' || foodDropdownOpen)) ||
+                    (item.id === 'auditoriums' && (activeSection === 'all-audi' || activeSection === 'manage-audi' || auditoriumsDropdownOpen))
                       ? 'bg-[#f09536] text-white'
                       : 'text-gray-700 hover:bg-gray-100'
                   }`}
                 >
                   <div className="flex items-center gap-3">
-                    <span className="text-gray-700">{item.icon}</span>
+                    <span className={`${activeSection === item.id || 
+                      (item.id === 'events' && (activeSection === 'event-create' || activeSection === 'manage-events' || activeSection === 'event-priority' || eventsDropdownOpen)) ||
+                      (item.id === 'organisers' && (activeSection === 'organiser-create' || activeSection === 'manage-organisers' || organisersDropdownOpen)) ||
+                      (item.id === 'food-items' && (activeSection === 'add-food-item' || activeSection === 'manage-food-items' || foodDropdownOpen)) ||
+                      (item.id === 'auditoriums' && (activeSection === 'all-audi' || activeSection === 'manage-audi' || auditoriumsDropdownOpen))
+                        ? 'text-white' : 'text-gray-700'}`}>{item.icon}</span>
                     <span className="font-medium">{item.label}</span>
                   </div>
                   {item.hasDropdown && (
@@ -1289,7 +1324,7 @@ export default function OwnerDashboard() {
           </nav>
         </div>
 
-        <div className="absolute bottom-6 left-6 right-6">
+        <div className="p-3 border-t border-gray-200">
           <button
             onClick={handleSignOut}
             className="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-left text-red-600 hover:bg-red-50 transition-colors"
@@ -1311,7 +1346,7 @@ export default function OwnerDashboard() {
               {/* Greeting */}
               {ownerName && (
                 <div className="mb-2">
-                  <h1 className="text-2xl font-bold text-gray-900">Hello, {ownerName}</h1>
+                  <h1 className="text-3xl font-bold text-gray-900">Hello, {ownerName}</h1>
                 </div>
               )}
               {/* Stats Cards */}
@@ -1487,20 +1522,17 @@ export default function OwnerDashboard() {
                               View Details
                             </button>
                             <button 
-                              onClick={() => setEventPriority((event._id || event.id)?.toString?.() || event._id || event.id)}
-                              disabled={settingPriority === (event._id || event.id)?.toString?.() || event._id || event.id}
+                              onClick={() => setEventPriority(String(event._id || event.id))}
+                              disabled={settingPriority === String(event._id || event.id)}
                               className={`px-4 py-2 text-sm font-medium rounded-lg disabled:opacity-60 disabled:cursor-not-allowed ${
                                 event.isPriority 
                                   ? 'text-purple-700 bg-purple-100 border border-purple-200 hover:bg-purple-200' 
                                   : 'text-white bg-purple-600 hover:bg-purple-700'
                               }`}
                             >
-                              {settingPriority === (event._id || event.id)?.toString?.() || event._id || event.id 
+                              {settingPriority === String(event._id || event.id) 
                                 ? 'Setting...' 
-                                : event.isPriority 
-                                  ? '⭐ Priority Set' 
-                                  : 'Set as Priority'
-                              }
+                                : (event.isPriority ? '⭐ Priority Set' : 'Set as Priority')}
                             </button>
                           </div>
                         </div>

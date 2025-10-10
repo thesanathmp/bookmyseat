@@ -36,3 +36,4 @@ Thumbs.db
 # Prisma local dbs (if any)
 prisma/*.db
 prisma/*.sqlite
+/public/uploads
