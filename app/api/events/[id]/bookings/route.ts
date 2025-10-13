@@ -170,7 +170,7 @@ export async function POST(req: Request) {
   // Use provided remaining amount if specified, otherwise calculate it
   const remaining =
     body.remaining !== undefined ? Number(body.remaining) : total - paid;
-  const status = remaining <= 0 ? "PAID" : "PENDING"; // Consider overpayment as paid
+  const status = paid==0?"RESERVED": remaining <= 0 ? "PAID" : "PENDING"; // Consider overpayment as paid
   const bookingdetails = await listRecentBookings(body.eventId);
   const newBookingdata = {
     eventId: body.eventId,

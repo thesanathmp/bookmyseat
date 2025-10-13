@@ -45,7 +45,7 @@ export async function POST(
     const current_userrole = req.headers.get("user-role");
 
     // Get events for this organiser
-    const result = await newSubscription(id);
+    const result = await newSubscription(id,current_userid);
 
     return NextResponse.json(result);
   } catch (error) {
@@ -70,7 +70,7 @@ export async function PUT(
     const current_userrole = req.headers.get("user-role");
 
     // Get events for this organiser
-    const result = await unSubscription(id);
+    const result = await unSubscription(id,current_userid);
 
     return NextResponse.json(result);
   } catch (error) {

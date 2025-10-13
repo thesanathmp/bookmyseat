@@ -46,7 +46,7 @@ export async function POST(
     const current_userrole = req.headers.get("user-role");
 
     // Get events for this organiser
-    const result = await newLike(id);
+    const result = await newLike(id,current_userid);
 
     return NextResponse.json(result);
   } catch (error) {
@@ -70,7 +70,7 @@ export async function PUT(
     const current_userid = req.headers.get("user-id");
     const current_userrole = req.headers.get("user-role");
 
-    const result = await unLike(id);
+    const result = await unLike(id,current_userid);
 
     return NextResponse.json(result);
   } catch (error) {

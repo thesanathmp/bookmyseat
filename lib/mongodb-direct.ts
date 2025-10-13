@@ -1,25 +1,32 @@
-import { MongoClient, ObjectId } from 'mongodb';
+import { error } from "console";
+import { MongoClient, ObjectId } from "mongodb";
+import { NextResponse } from "next/server";
 
 const uri = process.env.DATABASE_URL;
 if (!uri) {
-  throw new Error('DATABASE_URL is required. Set it in your environment (.env.local)');
+  throw new Error(
+    "DATABASE_URL is required. Set it in your environment (.env.local)"
+  );
 }
 const client = new MongoClient(uri);
 
-export async function createAuditorium(auditoriumData: any, current_userid: string, current_userrole: string) {
+export async function createAuditorium(
+  auditoriumData: any,
+  current_userid: string,
+  current_userrole: string
+) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Auditorium');
+    const collection = db.collection("Auditorium");
 
     const result = await collection.insertOne({
       ...auditoriumData,
       createdBy: {
-        "user_id": current_userid,
-        "user_role": current_userrole
+        user_id: current_userid,
+        user_role: current_userrole,
       },
       createdAt: new Date(),
-
     });
 
     return result;
@@ -36,18 +43,12 @@ export async function updateAuditorium(
   id: string
 ) {
   try {
-
-
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Auditorium');
-
-
+    const collection = db.collection("Auditorium");
 
     // Convert string to ObjectId safely
     const objectId = new ObjectId(id);
-
-
 
     const result = await collection.updateOne(
       { _id: objectId },
@@ -61,8 +62,7 @@ export async function updateAuditorium(
             user_role: current_userrole,
           },
         },
-      },
-
+      }
     );
 
     return result;
@@ -76,7 +76,7 @@ export async function getAuditoriums() {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Auditorium');
+    const collection = db.collection("Auditorium");
 
     return await collection.find({}).sort({ createdAt: -1 }).toArray();
   } catch (error) {
@@ -89,13 +89,13 @@ export async function getAuditoriumById(auditoriumId: string) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Auditorium');
+    const collection = db.collection("Auditorium");
 
     let doc = null as any;
     // Try ObjectId lookup
     try {
       doc = await collection.findOne({ _id: new ObjectId(auditoriumId) });
-    } catch { }
+    } catch {}
     // Try string _id lookup
     if (!doc) {
       doc = await collection.findOne({ _id: auditoriumId as any });
@@ -111,18 +111,19 @@ export async function getAuditoriumById(auditoriumId: string) {
   }
 }
 
-
 export async function deleteAuditorium(auditoriumId: string) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Auditorium');
+    const collection = db.collection("Auditorium");
 
     let doc = null as any;
     // Try ObjectId lookup
     try {
-      doc = await collection.findOneAndDelete({ _id: new ObjectId(auditoriumId) });
-    } catch { }
+      doc = await collection.findOneAndDelete({
+        _id: new ObjectId(auditoriumId),
+      });
+    } catch {}
     // Try string _id lookup
     if (!doc) {
       doc = await collection.findOneAndDelete({ _id: auditoriumId as any });
@@ -145,14 +146,11 @@ export async function getEvents(id: string, userId?: string) {
     const collection = db.collection("Event");
     let result;
     if (id == "null") {
-
       result = await collection
-        .find(
-          {
-            isDeleted: false,
-          }
-        )  
-        .sort({ date: -1 })                  
+        .find({
+          isDeleted: false,
+        })
+        .sort({ date: -1 })
         .toArray();
     } else if (id == "organiser" && userId) {
       // Get events created by specific organiser
@@ -186,15 +184,14 @@ export async function getEvents(id: string, userId?: string) {
         .find({
           isApproved: false,
           isDeleted: false,
-          "createdBy.user_role": "ORGANISER"
-        })  // filter directly here
-        .sort({ date: -1 })                  // sort by most recent
+          "createdBy.user_role": "ORGANISER",
+        }) // filter directly here
+        .sort({ date: -1 }) // sort by most recent
         .toArray();
     } else {
       console.log("ELLLLLSEEEEE");
       result = await collection.findOne({
         _id: new ObjectId(id),
-
       });
     }
 
@@ -209,14 +206,14 @@ export async function createEvent(eventData: any) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Event');
+    const collection = db.collection("Event");
     const result = await collection.insertOne({
       ...eventData,
       isDeleted: false,
       isApproved: false,
       isPriority: false,
       priorityId: 0,
-      createdAt: new Date()
+      createdAt: new Date(),
     });
     return result;
   } catch (error) {
@@ -225,23 +222,21 @@ export async function createEvent(eventData: any) {
   }
 }
 
-
-
 export async function updateEvent(eventData: any, id: string) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Event');
+    const collection = db.collection("Event");
     const result = await collection.updateOne(
       { _id: new ObjectId(id) },
       {
-        $set:
-        {
+        $set: {
           ...eventData,
           isDeleted: false,
-          createdAt: new Date()
-        }
-      });
+          createdAt: new Date(),
+        },
+      }
+    );
     return result;
   } catch (error) {
     // MongoDB Error
@@ -253,19 +248,86 @@ export async function ownerEventApprove(id: string) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Event');
+    const collection = db.collection("Event");
     const result = await collection.updateOne(
       { _id: new ObjectId(id) },
       {
-        $set:
-        {
+        $set: {
           isApproved: true,
-          updatedAt: new Date()
-        }
-      });
+          updatedAt: new Date(),
+        },
+      }
+    );
     return result;
   } catch (error) {
     // MongoDB Error
+    throw error;
+  }
+}
+
+
+
+export async function addFoodItemToEvents(fooditems: any[], id: string) {
+  try {
+   
+    
+
+    const db = client.db();
+    const collection = db.collection("Event");
+
+    const result = await collection.updateOne(
+      { _id: new ObjectId(id) },
+      {
+        
+        $addToSet: {
+          assignedfoodId: { $each: fooditems }, // add only new items
+        },
+        $set: {
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    
+    return result;
+  } catch (error) {
+    console.error("Error adding food items:", error);
+    throw error;
+  }
+}
+
+
+
+
+interface EventDoc {
+  _id: ObjectId;
+  assignedfoodId: string[];
+  name?: string;
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+export async function removeFoodItemFromEvents(fooditems: string[], id: string) {
+  try {
+    
+
+    const db = client.db();
+    
+    const collection = db.collection<EventDoc>("Event");
+
+    const result = await collection.updateOne(
+      { _id: new ObjectId(id) },
+      {
+        
+        $pullAll: { assignedfoodId: fooditems },
+        $set: { updatedAt: new Date() },
+      }
+    );
+
+   
+    return result;
+  } catch (error) {
+    console.error("Error removing food items:", error);
     throw error;
   }
 }
@@ -278,16 +340,14 @@ export async function eventPriority(id: string) {
     const db = client.db();
     const collection = db.collection("Event");
 
-
-
     const lastPriority = await collection
       .find({ isApproved: true, isPriority: true })
       .sort({ priorityId: -1 })
       .limit(1)
       .toArray();
 
-    const nextPriorityId = lastPriority.length > 0 ? lastPriority[0].priorityId + 1 : 1;
-
+    const nextPriorityId =
+      lastPriority.length > 0 ? lastPriority[0].priorityId + 1 : 1;
 
     const result = await collection.updateOne(
       { _id: new ObjectId(id) },
@@ -307,12 +367,11 @@ export async function eventPriority(id: string) {
   }
 }
 
-
 export async function softDeleteEvent(eventId: string) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Event');
+    const collection = db.collection("Event");
 
     // Try ObjectId lookup first
     let query: any;
@@ -323,7 +382,7 @@ export async function softDeleteEvent(eventId: string) {
     }
 
     const result = await collection.updateOne(query, {
-      $set: { isDeleted: true }
+      $set: { isDeleted: true },
     });
 
     return result;
@@ -332,8 +391,6 @@ export async function softDeleteEvent(eventId: string) {
     throw error;
   }
 }
-
-
 
 export async function newBooking(bookingData: any) {
   try {
@@ -348,7 +405,9 @@ export async function newBooking(bookingData: any) {
       : [String(bookingData.seats)];
 
     // 1️⃣ Find event by ID
-    const event = await eventCollection.findOne({ _id: new ObjectId(bookingData.eventId) });
+    const event = await eventCollection.findOne({
+      _id: new ObjectId(bookingData.eventId),
+    });
     if (!event) {
       throw new Error("Event not found");
     }
@@ -358,7 +417,9 @@ export async function newBooking(bookingData: any) {
       ? event.bookedSeats.map((s: string) => String(s))
       : [];
 
-    const updatedSeats = Array.from(new Set([...existingBookedSeats, ...newSeats]));
+    const updatedSeats = Array.from(
+      new Set([...existingBookedSeats, ...newSeats])
+    );
 
     // 3️⃣ Update Event → store newly booked seats
     await eventCollection.updateOne(
@@ -388,51 +449,56 @@ export async function newBooking(bookingData: any) {
   }
 }
 
-
 export async function updateBooking(bookingData: any, id: string) {
   try {
     // connect to database
-    await client.connect()
-    const db = client.db()
-    const bookingCollection = db.collection("Booking")
-    const eventCollection = db.collection("Event")
+    await client.connect();
+    const db = client.db();
+    const bookingCollection = db.collection("Booking");
+    const eventCollection = db.collection("Event");
 
     // normalize new seats to an array of strings
     const newSeats: string[] = Array.isArray(bookingData.seats)
       ? bookingData.seats.map((s) => String(s))
-      : [String(bookingData.seats)]
+      : [String(bookingData.seats)];
 
     // find event document by eventId
-    const event = await eventCollection.findOne({ _id: new ObjectId(bookingData.eventId) })
+    const event = await eventCollection.findOne({
+      _id: new ObjectId(bookingData.eventId),
+    });
     if (!event) {
-      throw new Error("Event not found")
+      throw new Error("Event not found");
     }
 
     // find booking document by id
-    const booking = await bookingCollection.findOne({ _id: new ObjectId(id) })
+    const booking = await bookingCollection.findOne({ _id: new ObjectId(id) });
     if (!booking) {
-      throw new Error("Booking not found")
+      throw new Error("Booking not found");
     }
 
     // extract booked seats from event if available
-    const existingBookedSeatsInEvents: string[] = Array.isArray(event.bookedSeats)
+    const existingBookedSeatsInEvents: string[] = Array.isArray(
+      event.bookedSeats
+    )
       ? event.bookedSeats.map(String)
-      : []
+      : [];
 
     // extract booked seats from current booking if available
     const existingBookedSeatsInBooking: string[] = Array.isArray(booking.seats)
       ? booking.seats.map(String)
-      : []
+      : [];
 
     // remove old seats from event’s booked seats
     const remainingBookedSeats = existingBookedSeatsInEvents.filter(
       (seat) => !existingBookedSeatsInBooking.includes(seat)
-    )
+    );
 
     // add new seats and remove duplicates
-    const updatedSeats = Array.from(new Set([...remainingBookedSeats, ...newSeats]))
+    const updatedSeats = Array.from(
+      new Set([...remainingBookedSeats, ...newSeats])
+    );
 
-    console.log("Updated seats:", updatedSeats)
+    console.log("Updated seats:", updatedSeats);
 
     // update event document with the new booked seats list
     await eventCollection.updateOne(
@@ -443,7 +509,7 @@ export async function updateBooking(bookingData: any, id: string) {
           updatedAt: new Date(),
         },
       }
-    )
+    );
 
     // update booking document with the latest seat and timestamp info
     const result = await bookingCollection.updateOne(
@@ -456,32 +522,29 @@ export async function updateBooking(bookingData: any, id: string) {
           updatedAt: new Date(),
         },
       }
-    )
+    );
 
     // return database operation result
-    return result
+    return result;
   } catch (error) {
     // log and rethrow errors for upstream handling
-    console.error("Error in newBooking:", error)
-    throw error
+    console.error("Error in newBooking:", error);
+    throw error;
   } finally {
     // close database connection
-    await client.close()
+    await client.close();
   }
 }
-
-
-
 
 export async function createPost(postData: any) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Posts');
+    const collection = db.collection("Posts");
     const result = await collection.insertOne({
       ...postData,
       isDeleted: false,
-      createdAt: new Date()
+      createdAt: new Date(),
     });
     return result;
   } catch (error) {
@@ -489,8 +552,6 @@ export async function createPost(postData: any) {
     throw error;
   }
 }
-
-
 
 export async function getPosts(id: string) {
   try {
@@ -500,13 +561,12 @@ export async function getPosts(id: string) {
     let result;
     if (id == "null") {
       result = await collection
-        .find()  // filter directly here
-        .sort({ date: -1 })                  // sort by most recent
+        .find() // filter directly here
+        .sort({ date: -1 }) // sort by most recent
         .toArray();
     } else {
       result = await collection.findOne({
         _id: new ObjectId(id),
-
       });
     }
 
@@ -517,16 +577,15 @@ export async function getPosts(id: string) {
   }
 }
 
-
 export async function createFoodItem(foodData: any) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Food');
+    const collection = db.collection("Food");
     const result = await collection.insertOne({
       ...foodData,
       isDeleted: false,
-      createdAt: new Date()
+      createdAt: new Date(),
     });
     return result;
   } catch (error) {
@@ -543,13 +602,12 @@ export async function getFoodItem(id: string) {
     let result;
     if (id == "null") {
       result = await collection
-        .find()  // filter directly here
-        .sort({ date: -1 })                  // sort by most recent
+        .find() // filter directly here
+        .sort({ date: -1 }) // sort by most recent
         .toArray();
     } else {
       result = await collection.findOne({
         _id: new ObjectId(id),
-
       });
     }
 
@@ -564,14 +622,15 @@ export async function updateFoodItem(updatedData: any, id: string) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Food');
+    const collection = db.collection("Food");
     const result = await collection.updateOne(
       { _id: new ObjectId(id) },
       {
         $set: {
-          ...updatedData, isDeleted: false,
-          createdAt: new Date()
-        }
+          ...updatedData,
+          isDeleted: false,
+          createdAt: new Date(),
+        },
       }
     );
     return result;
@@ -590,11 +649,54 @@ export async function deleteFoodItem(id: string) {
 
     result = await collection.findOneAndDelete({
       _id: new ObjectId(id),
-
     });
 
-
     return result;
+  } catch (error) {
+    // MongoDB Error
+    throw error;
+  }
+}
+
+export async function getDashboardDetails() {
+  try {
+    await client.connect();
+    const db = client.db();
+    const usercollection = db.collection("User");
+    const bookingCollection=db.collection("Booking");
+    const eventCollection=db.collection("Event");
+    let organisercount;
+    let gatekeepercount;
+    let bookingcount;
+    let eventscount;
+    
+      organisercount = await usercollection
+        .find({"role":"ORGANISER"}) // filter directly here
+        .sort({ date: -1 }) // sort by most recent
+        .toArray();
+
+      gatekeepercount=await usercollection
+        .find({"role":"GATEKEEPER"}) // filter directly here
+        .sort({ date: -1 }) // sort by most recent
+        .toArray();
+
+      bookingcount=await bookingCollection
+        .find() // filter directly here
+        .sort({ date: -1 }) // sort by most recent
+        .toArray();
+
+      eventscount=await eventCollection
+        .find() // filter directly here
+        .sort({ date: -1 }) // sort by most recent
+        .toArray();
+  
+
+    return {
+      organiser:organisercount.length,
+      gatekeeper:gatekeepercount.length,
+      booking:bookingcount.length,
+      events:eventscount.length
+    };
   } catch (error) {
     // MongoDB Error
     throw error;
@@ -605,13 +707,13 @@ export async function getSubscriptionCount(eventId: string) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Event');
+    const collection = db.collection("Event");
 
     let doc = null as any;
     // Try ObjectId lookup
     try {
       doc = await collection.findOne({ _id: new ObjectId(eventId) });
-    } catch { }
+    } catch {}
 
     return doc["subscriptioncount"];
   } catch (error) {
@@ -620,31 +722,72 @@ export async function getSubscriptionCount(eventId: string) {
   }
 }
 
-export async function newSubscription(eventId: string) {
+export async function newSubscription(eventId: string, current_userid: string) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Event');
+    const collection = db.collection("Event");
+    const intrestcollection = db.collection("UserAction");
 
     let doc = null as any;
+    let subscriptioncollectiondoc = null as any;
+    let docsubscription;
+    let currentcount;
+    // let subscription;
+    let anyupdate = false;
     // Try ObjectId lookup
     try {
-      doc = await collection.findOne({ _id: new ObjectId(eventId) });
-    } catch { }
+      docsubscription = await intrestcollection.findOne({
+        eventId: eventId,
+        userId: current_userid,
+      });
 
-    let count = parseInt(doc["subscriptioncount"]);
-    count = count + 1;
-
-    const newsubscriptioncount = await collection.findOneAndUpdate(
-      { _id: new ObjectId(eventId) },
-      {
-        $set: {
-          "subscriptioncount": count
-        }
+      console.log(docsubscription);
+      if (!docsubscription) {
+        subscriptioncollectiondoc = await intrestcollection.insertOne({
+          eventId: eventId,
+          userId: current_userid,
+          intrest: false,
+          subscription: true,
+          booked: false,
+        });
+        anyupdate = true;
+      } else if (docsubscription["subscription"] == false) {
+        subscriptioncollectiondoc = await intrestcollection.updateOne(
+          {
+            userId: current_userid,
+            eventId: eventId,
+          },
+          {
+            $set: {
+              subscription: true,
+            },
+          }
+        );
+        anyupdate = true;
       }
-    );
 
-    const currentcount = getSubscriptionCount(eventId);
+      if (anyupdate) {
+        doc = await collection.findOne({ _id: new ObjectId(eventId) });
+
+        let count = parseInt(doc["subscriptioncount"]);
+        count = count + 1;
+
+        const newsubscriptioncount = await collection.findOneAndUpdate(
+          { _id: new ObjectId(eventId) },
+          {
+            $set: {
+              subscriptioncount: count,
+            },
+          }
+        );
+
+        currentcount = getSubscriptionCount(eventId);
+      }
+    } catch (error) {
+      return NextResponse.json({ error: "Already User Liked the Event." });
+    }
+
     return currentcount;
   } catch (error) {
     // MongoDB Error
@@ -652,30 +795,66 @@ export async function newSubscription(eventId: string) {
   }
 }
 
-export async function unSubscription(eventId: string) {
+export async function unSubscription(eventId: string, current_userid: string) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Event');
+    const collection = db.collection("Event");
+    const intrestcollection = db.collection("UserAction");
 
     let doc = null as any;
+    let intrestcollectiondoc = null as any;
+    let docintrest;
+    let currentcount;
+    let intrest;
+    let anyupdate = false;
     // Try ObjectId lookup
     try {
-      doc = await collection.findOne({ _id: new ObjectId(eventId) });
-    } catch { }
+      docintrest = await intrestcollection.findOne({
+        eventId: eventId,
+        userId: current_userid
+      });
 
-    let count = parseInt(doc["subscriptioncount"]);
-    count = count - 1;
 
-    const subscriptioncount = await collection.findOneAndUpdate(
-      { _id: new ObjectId(eventId) },
-      {
-        $set: {
-          "subscriptioncount": count
-        }
+      console.log(current_userid);
+      if (docintrest["subscription"] == true) {
+        intrestcollectiondoc = await intrestcollection.updateOne(
+          {
+            userId: current_userid,
+            eventId: eventId,
+          },
+          {
+            $set: {
+              subscription: false,
+            },
+          }
+        );
+        anyupdate = true;
       }
-    );
-    const currentcount = getSubscriptionCount(eventId);
+
+      if (anyupdate) {
+        doc = await collection.findOne({ _id: new ObjectId(eventId) });
+
+        let count = parseInt(doc["subscriptioncount"]);
+        if (count > 0) {
+          count = count - 1;
+        }
+
+        const newlikecount = await collection.findOneAndUpdate(
+          { _id: new ObjectId(eventId) },
+          {
+            $set: {
+              subscriptioncount: count,
+            },
+          }
+        );
+
+        currentcount = getSubscriptionCount(eventId);
+      }
+    } catch (error) {
+      return NextResponse.json({ error: "Already User Liked the Event." });
+    }
+
     return currentcount;
   } catch (error) {
     // MongoDB Error
@@ -687,13 +866,13 @@ export async function getLikesCount(eventId: string) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Event');
+    const collection = db.collection("Event");
 
     let doc = null as any;
     // Try ObjectId lookup
     try {
       doc = await collection.findOne({ _id: new ObjectId(eventId) });
-    } catch { }
+    } catch {}
 
     return doc["intrestcount"];
   } catch (error) {
@@ -702,31 +881,72 @@ export async function getLikesCount(eventId: string) {
   }
 }
 
-export async function newLike(eventId: string) {
+export async function newLike(eventId: string, current_userid: string) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Event');
+    const collection = db.collection("Event");
+    const intrestcollection = db.collection("UserAction");
 
     let doc = null as any;
+    let intrestcollectiondoc = null as any;
+    let docintrest;
+    let currentcount;
+    let intrest;
+    let anyupdate = false;
     // Try ObjectId lookup
     try {
-      doc = await collection.findOne({ _id: new ObjectId(eventId) });
-    } catch { }
+      docintrest = await intrestcollection.findOne({
+        eventId: eventId,
+        userId: current_userid,
+      });
 
-    let count = parseInt(doc["intrestcount"]);
-    count = count + 1;
-
-    const newlikecount = await collection.findOneAndUpdate(
-      { _id: new ObjectId(eventId) },
-      {
-        $set: {
-          "intrestcount": count
-        }
+      console.log(docintrest);
+      if (!docintrest) {
+        intrestcollectiondoc = await intrestcollection.insertOne({
+          eventId: eventId,
+          userId: current_userid,
+          intrest: true,
+          subscription: false,
+          booked: false,
+        });
+        anyupdate = true;
+      } else if (docintrest["intrest"] == false) {
+        intrestcollectiondoc = await intrestcollection.updateOne(
+          {
+            userId: current_userid,
+            eventId: eventId,
+          },
+          {
+            $set: {
+              intrest: true,
+            },
+          }
+        );
+        anyupdate = true;
       }
-    );
 
-    const currentcount = getLikesCount(eventId);
+      if (anyupdate) {
+        doc = await collection.findOne({ _id: new ObjectId(eventId) });
+
+        let count = parseInt(doc["intrestcount"]);
+        count = count + 1;
+
+        const newlikecount = await collection.findOneAndUpdate(
+          { _id: new ObjectId(eventId) },
+          {
+            $set: {
+              intrestcount: count,
+            },
+          }
+        );
+
+        currentcount = getLikesCount(eventId);
+      }
+    } catch (error) {
+      return NextResponse.json({ error: "Already User Liked the Event." });
+    }
+
     return currentcount;
   } catch (error) {
     // MongoDB Error
@@ -734,33 +954,63 @@ export async function newLike(eventId: string) {
   }
 }
 
-export async function unLike(eventId: string) {
+export async function unLike(eventId: string, current_userid: string) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Event');
+    const collection = db.collection("Event");
+    const intrestcollection = db.collection("UserAction");
 
     let doc = null as any;
+    let intrestcollectiondoc = null as any;
+    let docintrest;
+    let currentcount;
+    let intrest;
+    let anyupdate = false;
     // Try ObjectId lookup
     try {
-      doc = await collection.findOne({ _id: new ObjectId(eventId) });
-    } catch { }
+      docintrest = await intrestcollection.findOne({
+        eventId: eventId,
+        userId: current_userid,
+      });
 
-    let count = parseInt(doc["intrestcount"]);
-    if (count > 0) {
-      count = count - 1;
+      console.log(docintrest);
+      if (docintrest["intrest"] == true) {
+        intrestcollectiondoc = await intrestcollection.updateOne(
+          {
+            userId: current_userid,
+            eventId: eventId,
+          },
+          {
+            $set: {
+              intrest: false,
+            },
+          }
+        );
+        anyupdate = true;
+      }
+
+      if (anyupdate) {
+        doc = await collection.findOne({ _id: new ObjectId(eventId) });
+
+        let count = parseInt(doc["intrestcount"]);
+        count = count - 1;
+
+        const newlikecount = await collection.findOneAndUpdate(
+          { _id: new ObjectId(eventId) },
+          {
+            $set: {
+              intrestcount: count,
+            },
+          }
+        );
+
+        currentcount = getLikesCount(eventId);
+      }
+    } catch (error) {
+      return NextResponse.json({ error: "Already User Liked the Event." });
     }
 
-
-    const likecount = await collection.findOneAndUpdate(
-      { _id: new ObjectId(eventId) },
-      {
-        $set: {
-          "intrestcount": count
-        }
-      }
-    );
-    const currentcount = getLikesCount(eventId);
     return currentcount;
   } catch (error) {
     // MongoDB Error
@@ -772,11 +1022,11 @@ export async function createBooking(bookingData: any) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Booking');
+    const collection = db.collection("Booking");
 
     const result = await collection.insertOne({
       ...bookingData,
-      createdAt: new Date()
+      createdAt: new Date(),
     });
 
     return result;
@@ -790,13 +1040,15 @@ export async function checkExistingBookings(eventId: string, seats: string[]) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Booking');
+    const collection = db.collection("Booking");
 
     // Check if any of the seats are already booked for this event
-    const existing = await collection.find({
-      eventId: eventId,
-      seats: { $in: seats }
-    }).toArray();
+    const existing = await collection
+      .find({
+        eventId: eventId,
+        seats: { $in: seats },
+      })
+      .toArray();
 
     return existing;
   } catch (error) {
@@ -804,10 +1056,6 @@ export async function checkExistingBookings(eventId: string, seats: string[]) {
     throw error;
   }
 }
-
-
-
-
 
 export async function checkSeatExists(eventId: string, seats: string[]) {
   try {
@@ -841,9 +1089,13 @@ export async function checkSeatExists(eventId: string, seats: string[]) {
       }
     }
 
+    console.log(allSeats);
+
     // 4️⃣ Compare with requested seats
     const normalizedAllSeats = new Set(allSeats);
-    const normalizedRequested = (seats || []).map((s) => s.trim().toUpperCase());
+    const normalizedRequested = (seats || []).map((s) =>
+      s.trim().toUpperCase()
+    );
 
     const available: string[] = [];
     const unavailable: string[] = [];
@@ -872,11 +1124,105 @@ export async function checkSeatExists(eventId: string, seats: string[]) {
 
 
 
+export async function getAllAvailableSeats(eventId: string) {
+  try {
+    const uri = process.env.DATABASE_URL as string;
+    const client = new MongoClient(uri);
+    await client.connect();
+
+    const db = client.db();
+    const eventCol = db.collection("Event");
+    const auditoriumCol = db.collection("Auditorium");
+
+    //  Get event details
+    const eventDetails = await eventCol.findOne({ _id: new ObjectId(eventId) });
+    if (!eventDetails) throw new Error("Event not found");
+
+    //  Get auditorium info
+    const auditorium = await auditoriumCol.findOne({
+      _id: new ObjectId(eventDetails.auditoriumId),
+    });
+    if (!auditorium) throw new Error("Auditorium not found");
+
+    //  Prepare lookups
+    const bookedSeats = new Set(
+      (eventDetails.bookedSeats || []).map((s: string) => s.trim().toUpperCase())
+    );
+
+    const availableByCategory: Record<
+      string,
+      { price: number; seats: string[]; totalSeats: number; availableCount: number }
+    > = {};
+
+    const unavailableSeats: string[] = [];
+    let totalSeatCount = 0;
+    let totalAvailableCount = 0;
+
+    //  Loop through each row
+    for (const row of auditorium.rows || []) {
+      const rowLabel = row.label || "";
+      const totalSeats = Number(row.totalSeats) || 0;
+      const category = row.category || "Uncategorized";
+      const price = row.price || 0;
+      const disabled = new Set(row.disabledSeats || []);
+
+      if (!availableByCategory[category]) {
+        availableByCategory[category] = {
+          price,
+          seats: [],
+          totalSeats: 0,
+          availableCount: 0,
+        };
+      }
+
+      availableByCategory[category].totalSeats += totalSeats;
+
+      for (let i = 1; i <= totalSeats; i++) {
+        totalSeatCount++;
+        const seatLabel = `${rowLabel}${i}`.toUpperCase();
+
+        //  Skip disabled seats
+        if (disabled.has(i)) {
+          unavailableSeats.push(seatLabel);
+          continue;
+        }
+
+        //  Skip already booked seats
+        if (bookedSeats.has(seatLabel)) {
+          unavailableSeats.push(seatLabel);
+          continue;
+        }
+
+        //  Available seat
+        availableByCategory[category].seats.push(seatLabel);
+        availableByCategory[category].availableCount++;
+        totalAvailableCount++;
+      }
+    }
+
+    await client.close();
+
+    //  Return everything cleanly structured
+    return {
+      totalSeatCount,          
+      totalAvailableCount,      
+      totalUnavailableCount: unavailableSeats.length,
+      availableSeats: availableByCategory, 
+      unavailableSeats,         
+    };
+  } catch (error) {
+    console.error("Error in getAllAvailableSeats:", error);
+    throw error;
+  }
+}
+
+
+
 export async function deleteBookingByBookingId(bookingId: string) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Booking');
+    const collection = db.collection("Booking");
     const result = await collection.deleteOne({ _id: new ObjectId(bookingId) });
     return result;
   } catch (error) {
@@ -889,7 +1235,7 @@ export async function getBookingByBookingId(bookingId: string) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Booking');
+    const collection = db.collection("Booking");
     const doc = await collection.findOne({ _id: new ObjectId(bookingId) });
     return doc;
   } catch (error) {
@@ -902,8 +1248,11 @@ export async function listRecentBookings(eventId: any) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Booking');
-    const docs = await collection.find({ eventId: eventId }).sort({ createdAt: -1 }).toArray();
+    const collection = db.collection("Booking");
+    const docs = await collection
+      .find({ eventId: eventId })
+      .sort({ createdAt: -1 })
+      .toArray();
     return docs;
   } catch (error) {
     // MongoDB Error
@@ -915,7 +1264,7 @@ export async function listBookingsByEventId(query: string, condition: string) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Booking');
+    const collection = db.collection("Booking");
     let docs;
     try {
       if (condition == "event") {
@@ -926,7 +1275,6 @@ export async function listBookingsByEventId(query: string, condition: string) {
       } else if (condition == "bookingid") {
         docs = await collection.find({ _id: new ObjectId(query) }).toArray();
       }
-
     } catch (objectIdError) {
       // Could not convert to ObjectId, continue with empty results
     }
@@ -942,12 +1290,12 @@ export async function getEventById(eventId: string) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Event');
+    const collection = db.collection("Event");
     let doc = null as any;
     // Try ObjectId lookup
     try {
       doc = await collection.findOne({ _id: new ObjectId(eventId) });
-    } catch { }
+    } catch {}
     // Try string _id lookup
     if (!doc) {
       doc = await collection.findOne({ _id: eventId as any });
@@ -968,12 +1316,21 @@ export async function getBlockedSeats(eventId: string): Promise<string[]> {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('SeatBlock');
+    const collection = db.collection("SeatBlock");
     const now = new Date();
-    const doc = await collection.findOne({ eventId }, { projection: { seats: 1, expiresAt: 1 } });
-    const seats: string[] = Array.isArray((doc as any)?.seats) ? (doc as any).seats : [];
+    const doc = await collection.findOne(
+      { eventId },
+      { projection: { seats: 1, expiresAt: 1 } }
+    );
+    const seats: string[] = Array.isArray((doc as any)?.seats)
+      ? (doc as any).seats
+      : [];
     // If expired, treat as empty (cleanup deferred)
-    if (doc && (doc as any).expiresAt && new Date((doc as any).expiresAt) < now) {
+    if (
+      doc &&
+      (doc as any).expiresAt &&
+      new Date((doc as any).expiresAt) < now
+    ) {
       return [];
     }
     return seats;
@@ -982,21 +1339,34 @@ export async function getBlockedSeats(eventId: string): Promise<string[]> {
   }
 }
 
-export async function addBlockedSeats(params: { eventId: string; seats: string[]; createdBy?: string; reason?: string; expiresAt?: Date | null }) {
+export async function addBlockedSeats(params: {
+  eventId: string;
+  seats: string[];
+  createdBy?: string;
+  reason?: string;
+  expiresAt?: Date | null;
+}) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('SeatBlock');
+    const collection = db.collection("SeatBlock");
     const { eventId, seats, createdBy, reason, expiresAt } = params;
-    const cleanSeats = Array.from(new Set((Array.isArray(seats) ? seats : []).filter(Boolean)));
+    const cleanSeats = Array.from(
+      new Set((Array.isArray(seats) ? seats : []).filter(Boolean))
+    );
     if (cleanSeats.length === 0) return await getBlockedSeats(eventId);
     const now = new Date();
     await collection.updateOne(
       { eventId },
       {
         $setOnInsert: { createdAt: now },
-        $set: { updatedAt: now, createdBy: createdBy || undefined, reason: reason || undefined, expiresAt: expiresAt || undefined },
-        $addToSet: { seats: { $each: cleanSeats } }
+        $set: {
+          updatedAt: now,
+          createdBy: createdBy || undefined,
+          reason: reason || undefined,
+          expiresAt: expiresAt || undefined,
+        },
+        $addToSet: { seats: { $each: cleanSeats } },
       },
       { upsert: true }
     );
@@ -1010,8 +1380,10 @@ export async function removeBlockedSeats(eventId: string, seats: string[]) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('SeatBlock');
-    const cleanSeats = Array.from(new Set((Array.isArray(seats) ? seats : []).filter(Boolean)));
+    const collection = db.collection("SeatBlock");
+    const cleanSeats = Array.from(
+      new Set((Array.isArray(seats) ? seats : []).filter(Boolean))
+    );
     if (cleanSeats.length === 0) return await getBlockedSeats(eventId);
     const now = new Date();
     await collection.updateOne(
@@ -1028,11 +1400,11 @@ export async function createScan(scanData: any) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Scan');
+    const collection = db.collection("Scan");
 
     const result = await collection.insertOne({
       ...scanData,
-      createdAt: new Date()
+      createdAt: new Date(),
     });
 
     return result;
@@ -1042,28 +1414,34 @@ export async function createScan(scanData: any) {
   }
 }
 
-export async function listSeatGroupsByEventId(eventId: string, seats: String[]) {
+export async function listSeatGroupsByEventId(
+  eventId: string,
+  seats: String[]
+) {
   try {
     console.log("I am inside listSeatGroupsByEventId");
     console.log(seats);
     await client.connect();
     const db = client.db();
-    const eventcollection = db.collection('Event');
-    const auditoriumcollection = db.collection('Auditorium');
-    const eventdocs = await eventcollection.find({ _id: new ObjectId(eventId) }).toArray();
-    const auditoriumdocs = await auditoriumcollection.find({ _id: new ObjectId(eventdocs[0]["auditoriumId"]) }).toArray();
+    const eventcollection = db.collection("Event");
+    const auditoriumcollection = db.collection("Auditorium");
+    const eventdocs = await eventcollection
+      .find({ _id: new ObjectId(eventId) })
+      .toArray();
+    const auditoriumdocs = await auditoriumcollection
+      .find({ _id: new ObjectId(eventdocs[0]["auditoriumId"]) })
+      .toArray();
     console.log(eventdocs);
     console.log(auditoriumdocs);
     let seatgroup: Record<string, string>;
     for (const seat of seats) {
       for (const row of auditoriumdocs[0]["rows"]) {
         console.log(seat.substring(0)[0]);
-        console.log(row['label']);
-        if (seat.substring(0) == row['label']) {
+        console.log(row["label"]);
+        if (seat.substring(0) == row["label"]) {
           seatgroup[seat.toString()] = row["category"];
         }
       }
-
     }
     // const docs = await collection.find({ eventId }).toArray();
     return seatgroup;
@@ -1073,17 +1451,22 @@ export async function listSeatGroupsByEventId(eventId: string, seats: String[]) 
   }
 }
 
-export async function createSeatGroup(data: { name: string; price: number; eventId: string; seats: string[] }) {
+export async function createSeatGroup(data: {
+  name: string;
+  price: number;
+  eventId: string;
+  seats: string[];
+}) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('SeatGroup');
+    const collection = db.collection("SeatGroup");
     const result = await collection.insertOne({
       name: data.name,
       price: Number(data.price || 0),
       eventId: data.eventId,
       seats: Array.isArray(data.seats) ? data.seats : [],
-      createdAt: new Date()
+      createdAt: new Date(),
     });
     return { ...data, _id: result.insertedId } as any;
   } catch (error) {
@@ -1096,7 +1479,7 @@ export async function getLastScan(bookingId: string) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Scan');
+    const collection = db.collection("Scan");
 
     const lastScan = await collection.findOne(
       { bookingId },
@@ -1114,29 +1497,29 @@ export async function createDefaultOrganiser() {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection('Organiser');
+    const collection = db.collection("Organiser");
 
     // Check if default organiser already exists
-    const existing = await collection.findOne({ email: 'organiser@example.com' });
+    const existing = await collection.findOne({
+      email: "organiser@example.com",
+    });
     if (existing) {
       // Default organiser already exists
       return existing;
-
-
     }
 
     // Create default organiser
-    const bcrypt = require('bcryptjs');
-    const hashedPassword = await bcrypt.hash('admin123', 10);
+    const bcrypt = require("bcryptjs");
+    const hashedPassword = await bcrypt.hash("admin123", 10);
 
     const defaultOrganiser = {
-      name: 'Default Organiser',
-      email: 'organiser@example.com',
+      name: "Default Organiser",
+      email: "organiser@example.com",
       password: hashedPassword,
-      role: 'ORGANISER',
+      role: "ORGANISER",
       isActive: true,
       createdAt: new Date(),
-      updatedAt: new Date()
+      updatedAt: new Date(),
     };
 
     const result = await collection.insertOne(defaultOrganiser);
