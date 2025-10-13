@@ -151,8 +151,8 @@ export async function getEvents(id: string) {
           {
             isDeleted: false,
           }
-        )  // filter directly here
-        .sort({ date: -1 })                  // sort by most recent
+        )  
+        .sort({ date: -1 })                  
         .toArray();
     } else if (id == "priority") {
       result = await collection
