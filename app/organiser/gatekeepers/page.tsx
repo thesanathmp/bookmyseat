@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import type { FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
 
 interface Event {
   id: string;
@@ -219,7 +220,7 @@ export default function GateKeeperManagement() {
         {/* Back Button */}
         <div className="mb-6">
           <a
-            href="/organiser/events"
+            href="/organiser/dashboard"
             className="inline-flex items-center text-red-500 text-2xl hover:text-gray-900 transition-colors"
           >
             <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">

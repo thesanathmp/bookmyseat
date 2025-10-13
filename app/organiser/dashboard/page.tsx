@@ -1,13 +1,13 @@
-
-
 "use client";
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 
 export default function EventsPage() {
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [eventToDelete, setEventToDelete] = useState<any>(null);
+  const router = useRouter();
   
   function handleSignOut() {
     try {
@@ -59,29 +59,42 @@ export default function EventsPage() {
     async function load() {
       try {
         const t = localStorage.getItem("orgToken");
+        
+        // Check if user is authenticated
         if (!t) {
-          // No token found in localStorage
-          setLoading(false);
-          location.href = "/login";
+          // No token found, redirect to login
+          router.push('/login');
           return;
         }
-        
-        const r = await fetch("/api/events", {
-          headers: { Authorization: `Bearer ${t}` },
+
+        // Verify token is valid by making an authenticated request
+        const r = await fetch("/api/events", { 
+          headers: { Authorization: `Bearer ${t}` } 
         });
+        
         if (r.ok) {
-          setItems(await r.json());
+          const data = await r.json();
+          setItems(data);
+        } else if (r.status === 401) {
+          // Token is invalid or expired, clear storage and redirect
+          localStorage.clear();
+          router.push('/login');
+          return;
         } else {
-          // Failed to fetch events
+          // Other error, still try to load data but show error
+          console.error('Failed to load events:', r.status);
         }
       } catch (error) {
-        // Failed to load events
+        console.error('Error loading events:', error);
+        // On error, redirect to login as well
+        localStorage.clear();
+        router.push('/login');
       } finally {
         setLoading(false);
       }
     }
     load();
-  }, []);
+  }, [router]);
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
@@ -99,7 +112,56 @@ export default function EventsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
+    <>
+      {/* Sidebar */}
+      <div className="fixed inset-y-0 left-0 w-64 bg-white shadow-lg z-30 flex flex-col">
+        <div className="p-3 flex-1 flex flex-col">
+          <div className="flex items-center gap-3 mb-8">
+            <img src="/logo.png" alt="BookMySeat" width={158} height={52} />
+          </div>
+          <nav className="space-y-2 flex-1">
+            <a href="/organiser/dashboard" className="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 flex items-center gap-2 text-gray-800">
+              <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M13 5v6h6" />
+              </svg>
+              <span>Dashboard</span>
+            </a>
+            <a href="/organiser/visual-editor" className="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 flex items-center gap-2 text-gray-800">
+              <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7h18M3 12h18M3 17h18" />
+              </svg>
+              <span>Edit Auditorium</span>
+            </a>
+            <a href="/organiser/create-event" className="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 flex items-center gap-2 text-gray-800">
+              <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v12m6-6H6" />
+              </svg>
+              <span>Create Event</span>
+            </a>
+            <a href="/organiser/make-booking" className="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 flex items-center gap-2 text-gray-800">
+              <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
+              </svg>
+              <span>Make Booking</span>
+            </a>
+            <a href="/organiser/gatekeepers" className="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 flex items-center gap-2 text-gray-800">
+              <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+              </svg>
+              <span>Manage Gatekeepers</span>
+            </a>
+            <button onClick={handleSignOut} className="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 flex items-center gap-2 text-red-700">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a2 2 0 01-2 2H7a2 2 0 01-2-2V7a2 2 0 012-2h4a2 2 0 012 2v1" />
+              </svg>
+              <span>Sign Out</span>
+            </button>
+          </nav>
+        </div>
+      </div>
+
+      {/* Main content */}
+      <div className="min-h-screen bg-gray-50 ml-64 p-6">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-8">
@@ -110,6 +172,53 @@ export default function EventsPage() {
             Manage your events, auditoriums, and bookings
           </p>
         </div>
+
+        {/* Event Summary */}
+        {!loading && items.length > 0 && (
+          <div className="mb-8 grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="bg-white rounded-lg p-6 shadow-sm border border-gray-200">
+              <div className="flex items-center">
+                <div className="p-2 bg-blue-100 rounded-lg">
+                  <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                  </svg>
+                </div>
+                <div className="ml-4">
+                  <p className="text-sm font-medium text-gray-600">Total Events</p>
+                  <p className="text-2xl font-bold text-gray-900">{items.length}</p>
+                </div>
+              </div>
+            </div>
+            
+            <div className="bg-white rounded-lg p-6 shadow-sm border border-gray-200">
+              <div className="flex items-center">
+                <div className="p-2 bg-green-100 rounded-lg">
+                  <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                  </svg>
+                </div>
+                <div className="ml-4">
+                  <p className="text-sm font-medium text-gray-600">Approved</p>
+                  <p className="text-2xl font-bold text-green-600">{items.filter((event: any) => event.isApproved).length}</p>
+                </div>
+              </div>
+            </div>
+            
+            <div className="bg-white rounded-lg p-6 shadow-sm border border-gray-200">
+              <div className="flex items-center">
+                <div className="p-2 bg-yellow-100 rounded-lg">
+                  <svg className="w-6 h-6 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                </div>
+                <div className="ml-4">
+                  <p className="text-sm font-medium text-gray-600">Pending</p>
+                  <p className="text-2xl font-bold text-yellow-600">{items.filter((event: any) => !event.isApproved).length}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Action Buttons */}
         <div className="bg-white rounded-xl shadow-sm p-6 mb-8">
@@ -134,7 +243,7 @@ export default function EventsPage() {
                   d="M3 7h18M3 12h18M3 17h18"
                 />
               </svg>
-              Create Auditorium
+              Edit Auditorium
             </a>
 
             <a
@@ -297,8 +406,12 @@ export default function EventsPage() {
                             Event ID: {event._id ? event._id.slice(-8) : event.id ? event.id.slice(-8) : 'N/A'}
                           </p>
                         </div>
-                        <div className="bg-blue-100 text-blue-800 text-xs font-medium px-2 py-1 rounded-full">
-                          Active
+                        <div className={`text-xs font-medium px-2 py-1 rounded-full ${
+                          event.isApproved 
+                            ? 'bg-green-100 text-green-800' 
+                            : 'bg-yellow-100 text-yellow-800'
+                        }`}>
+                          {event.isApproved ? 'Approved' : 'Pending Approval'}
                         </div>
                       </div>
 
@@ -400,5 +513,8 @@ export default function EventsPage() {
         </div>
       )}
     </div>
+    </>
   );
 }
+
+

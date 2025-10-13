@@ -1,21 +1,24 @@
 
 'use client';
 import React, { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 
 export default function CreateEvent() {
   const [auditoriums, setAuditoriums] = useState<any[]>([]);
   const [name, setName] = useState('');
   const [date, setDate] = useState('');
   const [auditoriumId, setAuditoriumId] = useState('');
+  const [image, setImage] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const router = useRouter();
 
   useEffect(() => {
     async function loadAuditoriums() {
       try {
         const token = localStorage.getItem('orgToken');
         if (!token) {
-          setError('No authentication token found');
+          router.push('/login');
           return;
         }
 
@@ -26,6 +29,11 @@ export default function CreateEvent() {
         if (response.ok) {
           const data = await response.json();
           setAuditoriums(data);
+        } else if (response.status === 401) {
+          // Token is invalid or expired, clear storage and redirect
+          localStorage.clear();
+          router.push('/login');
+          return;
         } else {
           setError('Failed to load auditoriums');
         }
@@ -35,7 +43,7 @@ export default function CreateEvent() {
       }
     }
     loadAuditoriums();
-  }, []);
+  }, [router]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -45,28 +53,48 @@ export default function CreateEvent() {
     try {
       const token = localStorage.getItem('orgToken');
       if (!token) {
-        setError('No authentication token found');
+        router.push('/login');
         return;
+      }
+
+      // Validate required fields
+      if (!name || !date || !auditoriumId) {
+        setError('Please fill in all required fields');
+        return;
+      }
+
+      // Create FormData with default values for optional fields
+      const formData = new FormData();
+      formData.append('name', name);
+      formData.append('date', date);
+      formData.append('auditoriumId', auditoriumId);
+      formData.append('description', ''); // Default empty description
+      formData.append('locationUrl', ''); // Default empty location
+      formData.append('subscription', 'false'); // Default disabled
+      formData.append('foodItem', 'false'); // Default disabled
+      
+      // Only append image if one was selected
+      if (image) {
+        formData.append('image', image);
       }
 
       const response = await fetch('/api/events', {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ name, date, auditoriumId })
+        body: formData
       });
 
       if (response.ok) {
-        alert('Event created successfully!');
-        window.location.href = '/organiser/events';
+        alert('Event created successfully! It will be reviewed by the owner before going live.');
+        router.push('/organiser/dashboard');
       } else {
         const errorData = await response.json();
         setError(errorData.error || 'Failed to create event');
       }
     } catch (error) {
-      
+      console.error('Error creating event:', error);
       setError('Failed to create event');
     } finally {
       setLoading(false);
@@ -79,7 +107,7 @@ export default function CreateEvent() {
         {/* Back Button */}
         <div className="mb-4 sm:mb-6">
           <a
-            href="/organiser/events"
+            href="/organiser/dashboard"
             className="inline-flex items-center text-red-500 text-xl sm:text-2xl hover:text-gray-900 transition-colors"
           >
             <svg className="w-4 h-4 sm:w-5 sm:h-5 mr-1 sm:mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -157,6 +185,21 @@ export default function CreateEvent() {
               )}
             </div>
 
+            {/* Image Upload */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5 sm:mb-2">
+                Event Image <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="file"
+                accept="image/*"
+                className="w-full px-3 sm:px-4 py-2.5 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none text-sm sm:text-base file:mr-4 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                onChange={(e) => setImage(e.target.files?.[0] || null)}
+                required
+              />
+              <p className="text-xs text-gray-500 mt-1">Upload an image for your event (required)</p>
+            </div>
+
             {/* Error Message */}
             {error && (
               <div className="bg-red-50 border border-red-200 rounded-lg p-4 flex items-center space-x-2">
@@ -193,7 +236,7 @@ export default function CreateEvent() {
               </button>
               
               <a
-                href="/organiser/events"
+                href="/organiser/dashboard"
                 className="w-full sm:w-auto px-5 sm:px-6 py-2.5 sm:py-3 border border-gray-300 text-gray-700 font-medium rounded-lg hover:bg-gray-50 transition-colors duration-200 text-center"
               >
                 Cancel

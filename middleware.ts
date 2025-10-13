@@ -16,19 +16,10 @@ const publicRoutes = [
   '/',
   '/api/login',
   '/api/register',
-  // '/api/events'
-  // '/api/organiser/login',
-  // '/api/owner/login',
-  // '/api/bookings',
-
-  // '/api/events/test',
-  // '/ticket',
   // Login pages
   '/login',
-  '/owner/login',
   '/gatekeeper/login',
-  // TEMP: Allow owner dashboard without auth
-  '/owner/dashboard'
+  '/organiser/visual-editor',
 ];
 
 // API routes that require authentication
@@ -41,7 +32,7 @@ const protectedApiRoutes = [
   '/api/auditoriums',
   '/api/owner/organiser',
   '/api/auditoriums/direct',
-  '/api/food'
+  '/api/food',
 ];
 
 function isPublicRoute(pathname: string): boolean {
@@ -96,18 +87,21 @@ export async function middleware(request: NextRequest) {
   // Handle API route authentication
   if (isProtectedApiRoute(pathname)) {
 
-    // Allow public GET access for event metadata and auditorium lookups used by tickets
+    // Allow public GET access for event metadata and ticket-related data
+    // This enables public ticket viewing and QR code scanning without authentication
+    // Authenticated requests (with Authorization header) are still processed normally
     if (request.method === 'GET') {
-      if (pathname === '/api/events') {
+      const hasAuthHeader = request.headers.get('authorization');
+      
+      // Public event listing and details for ticket viewing
+      if (pathname === '/api/events' && !hasAuthHeader) {
         return NextResponse.next();
       }
-      if (pathname.startsWith('/api/events/') && !pathname.endsWith('/scans')) {
+      if (pathname.startsWith('/api/events/') && !pathname.endsWith('/scans') && !hasAuthHeader) {
         return NextResponse.next();
       }
-      // if (pathname.startsWith('/api/auditoriums') || pathname.includes('/auditorium')) {
-      //   return NextResponse.next();
-      // }
-      if (pathname.includes('/groups')) {
+      // Public group data for ticket display
+      if (pathname.includes('/groups') && !hasAuthHeader) {
         return NextResponse.next();
       }
     }
@@ -152,24 +146,9 @@ export async function middleware(request: NextRequest) {
   // Handle page route authentication
   const requiredRoles = getRequiredRole(pathname);
   if (requiredRoles) {
-    const token = extractTokenFromRequest(request);
-
-    if (!token) {
-      // Redirect to appropriate login page
-      if (pathname.startsWith('/owner')) {
-        return NextResponse.redirect(new URL('/owner/login', request.url));
-      } else if (pathname.startsWith('/organiser')) {
-        return NextResponse.redirect(new URL('/login', request.url));
-      } else if (pathname.startsWith('/gatekeeper')) {
-        return NextResponse.redirect(new URL('/gatekeeper/login', request.url));
-      }
-      return NextResponse.redirect(new URL('/', request.url));
-    }
-
-    // For now, just check if token exists (we'll do proper verification in the page)
-    // TODO: Add proper JWT verification here when Edge Runtime supports it
-    // For now, we'll rely on the page components to verify tokens
-
+    // NOTE: Page route authentication is handled client-side by individual page components
+    // This approach allows for better UX with localStorage tokens and client-side navigation
+    // Each protected page component should validate tokens and redirect to login if needed
     return NextResponse.next();
   }
 

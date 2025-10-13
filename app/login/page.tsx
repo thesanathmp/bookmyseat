@@ -29,8 +29,8 @@ export default function UnifiedLogin() {
         setErr(errorData.error || 'Invalid credentials');
       } else { 
         const data = await response.json(); 
-        // Determine role from response (fallback to OWNER if not present)
-        const role = data?.user?.role || data?.role || 'OWNER';
+        // Determine role from response (fallback to USER if not present)
+        const role = data?.user?.role || data?.role || 'USER';
 
         // Store token based on role and redirect
         if (role === 'OWNER') {
@@ -40,7 +40,7 @@ export default function UnifiedLogin() {
         } else if (role === 'ORGANISER') {
           localStorage.setItem('orgToken', data.token);
           if (data.user) localStorage.setItem('orgUser', JSON.stringify(data.user));
-          router.push('/organiser/events');
+          router.push('/organiser/dashboard');
         } else if (role === 'GATEKEEPER') {
           localStorage.setItem('gatekeeper_token', data.token);
           if (data.gateKeeper || data.event) {
@@ -50,10 +50,15 @@ export default function UnifiedLogin() {
             }));
           }
           router.push('/gatekeeper/dashboard');
+        } else if (role === 'USER') {
+          // Regular users go to home page
+          localStorage.setItem('userToken', data.token);
+          if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
+          router.push('/home');
         } else {
-          // Default fallback
-          localStorage.setItem('ownerToken', data.token);
-          router.push('/owner/dashboard');
+          // Default fallback for regular users
+          localStorage.setItem('userToken', data.token);
+          router.push('/home');
         }
       } 
     } catch (error) {

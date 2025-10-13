@@ -106,7 +106,7 @@ export default function VerifyOtp() {
           if (data.user) {
             localStorage.setItem('orgUser', JSON.stringify(data.user));
           }
-          router.push('/organiser/events');
+          router.push('/organiser/dashboard');
         } else if (data.role === 'GATEKEEPER') {
           localStorage.setItem('gatekeeper_token', data.token);
           localStorage.setItem('gatekeeper_data', JSON.stringify({

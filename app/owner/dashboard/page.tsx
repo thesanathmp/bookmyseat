@@ -101,7 +101,7 @@ export default function OwnerDashboard() {
         setOverviewError(null);
         setOverviewLoading(true);
         const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-        const headers = ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} as any;
+        const headers = ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {} as any;
 
         const base = process.env.NEXT_PUBLIC_API_BASE_URL || '';
         const eventsReq = fetch(`${base}/api/events`, { headers });
@@ -187,7 +187,7 @@ export default function OwnerDashboard() {
         setAuditoriumsError(null);
         setAuditoriumsLoading(true);
         const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-        const res = await fetch('/api/auditoriums', { headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} });
+        const res = await fetch('/api/auditoriums', { headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {} });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
           throw new Error(data?.error || 'Failed to load auditoriums');
@@ -209,7 +209,7 @@ export default function OwnerDashboard() {
     try {
       setAuditoriumsError(null);
       const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-      const res = await fetch('/api/auditoriums', { headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} });
+      const res = await fetch('/api/auditoriums', { headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {} });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data?.error || 'Failed to load auditoriums');
@@ -224,7 +224,7 @@ export default function OwnerDashboard() {
   const openAuditoriumEdit = async (id: string) => {
     try {
       const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-      const res = await fetch(`/api/auditoriums/${id}`, { headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} });
+      const res = await fetch(`/api/auditoriums/${id}`, { headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {} });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data?.error || 'Failed to load auditorium');
@@ -264,7 +264,7 @@ export default function OwnerDashboard() {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          ...(ownerToken ? { authorization: `Bearer ${ownerToken}` } : {})
+          ...(ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {})
         },
         body: JSON.stringify({
           name: auditoriumEditDraft.name,
@@ -296,7 +296,7 @@ export default function OwnerDashboard() {
       const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
       const res = await fetch(`/api/auditoriums/${id}`, {
         method: 'DELETE',
-        headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+        headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -316,7 +316,7 @@ export default function OwnerDashboard() {
       setFoodItemsError(null);
       setFoodItemsLoading(true);
       const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-      const res = await fetch('/api/food', { headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} });
+      const res = await fetch('/api/food', { headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {} });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data?.error || 'Failed to load food items');
@@ -337,7 +337,7 @@ export default function OwnerDashboard() {
         setFoodItemsError(null);
         setFoodItemsLoading(true);
         const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-        const res = await fetch('/api/food', { headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} });
+        const res = await fetch('/api/food', { headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {} });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
           throw new Error(data?.error || 'Failed to load food items');
@@ -382,7 +382,7 @@ export default function OwnerDashboard() {
       const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
       const res = await fetch(`/api/food/${id}`, {
         method: 'PUT',
-        headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+        headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
         body: form,
       });
       if (!res.ok) {
@@ -406,7 +406,7 @@ export default function OwnerDashboard() {
       const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
       const res = await fetch(`/api/food/${id}`, {
         method: 'DELETE',
-        headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+        headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -430,7 +430,7 @@ export default function OwnerDashboard() {
         const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
         const res = await fetch('/api/owner/organiser', {
           method: 'GET',
-          headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+          headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
         });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
@@ -458,7 +458,7 @@ export default function OwnerDashboard() {
         const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
         const res = await fetch('/api/events', {
           method: 'GET',
-          headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+          headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
         });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
@@ -486,7 +486,7 @@ export default function OwnerDashboard() {
         const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
         const res = await fetch('/api/events', {
           method: 'GET',
-          headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+          headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
         });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
@@ -515,7 +515,7 @@ export default function OwnerDashboard() {
         setOrganiserDetail(null);
         const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
         const res = await fetch(`/api/owner/organiser/${selectedOrganiserId}`, {
-          headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+          headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
         });
         const data = await res.json();
         setOrganiserDetail(data?.user || null);
@@ -532,7 +532,7 @@ export default function OwnerDashboard() {
         setEventDetail(null);
         const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
         const res = await fetch(`/api/events/${selectedEventId}`, {
-          headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+          headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
         });
         const data = await res.json();
         setEventDetail(data || null);
@@ -540,6 +540,8 @@ export default function OwnerDashboard() {
     };
     fetchEventDetail();
   }, [selectedEventId]);
+
+  
 
   // Close organisers dropdown when clicking outside, but not when in organiser submenu
   useEffect(() => {
@@ -654,7 +656,7 @@ export default function OwnerDashboard() {
       const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
       const res = await fetch(`/api/events/priority/${eventId}`, {
         method: 'PUT',
-        headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+        headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
       });
       
       if (res.ok) {
@@ -663,7 +665,7 @@ export default function OwnerDashboard() {
           try {
             const response = await fetch('/api/events', {
               method: 'GET',
-              headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+              headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
             });
             if (response.ok) {
               const data = await response.json();
@@ -711,7 +713,7 @@ export default function OwnerDashboard() {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(ownerToken ? { 'authorization': `Bearer ${ownerToken}` } : {})
+            ...(ownerToken ? { 'Authorization': `Bearer ${ownerToken}` } : {})
           },
           body: JSON.stringify({
             organiser: {
@@ -833,7 +835,7 @@ export default function OwnerDashboard() {
           setAuditoriumsLoading(true);
           const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
           const res = await fetch('/api/auditoriums', {
-            headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+            headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
           });
           if (res.ok) {
             const data = await res.json();
@@ -876,7 +878,7 @@ export default function OwnerDashboard() {
         const res = await fetch('/api/events', {
           method: 'POST',
           headers: {
-            ...(ownerToken ? { 'authorization': `Bearer ${ownerToken}` } : {})
+            ...(ownerToken ? { 'Authorization': `Bearer ${ownerToken}` } : {})
           },
           body: formData
         });
@@ -1066,7 +1068,7 @@ export default function OwnerDashboard() {
         const res = await fetch('/api/food', {
           method: 'POST',
           headers: {
-            ...(ownerToken ? { 'authorization': `Bearer ${ownerToken}` } : {})
+            ...(ownerToken ? { 'Authorization': `Bearer ${ownerToken}` } : {})
           },
           body: formData
         });
@@ -1403,7 +1405,11 @@ export default function OwnerDashboard() {
               {/* Charts */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                 {/* Left side: Pending lists */}
-                <RecentEventsShortcut maxItems={3} showViewAll={true} />
+                <RecentEventsShortcut 
+                  maxItems={3} 
+                  showViewAll={true} 
+                  onNavigateToManageEvents={() => setActiveSection('manage-events')}
+                />
 
                 {/* Right side: Chart */}
                 <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100 lg:col-start-2">
@@ -1784,7 +1790,7 @@ export default function OwnerDashboard() {
                   <p className="text-gray-600 text-sm">Design your seating layout using the visual seat editor</p>
                 </div>
                 <div className="-m-4">
-                  <OwnerVisualEditor />
+                  <OwnerVisualEditor hideAuditoriumDropdown={true} />
                 </div>
               </div>
             </div>
@@ -1805,6 +1811,7 @@ export default function OwnerDashboard() {
                   <OwnerVisualEditor
                     initialData={auditoriumEditData}
                     submitLabel="Update Auditorium"
+                    hideAuditoriumDropdown={true}
                     onSubmit={async (payload: any) => {
                       try {
                         setAuditoriumEditing(true);
@@ -1814,7 +1821,7 @@ export default function OwnerDashboard() {
                           method: 'PUT',
                           headers: {
                             'Content-Type': 'application/json',
-                            ...(ownerToken ? { authorization: `Bearer ${ownerToken}` } : {})
+                            ...(ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {})
                           },
                           body: JSON.stringify({
                             id: payload.id,
@@ -2205,7 +2212,7 @@ export default function OwnerDashboard() {
                                     const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
                                     const res = await fetch(`/api/events/approve/${event._id || event.id}`, {
                                       method: 'PUT',
-                                      headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {},
+                                      headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
                                     });
                                     
                                     if (res.ok) {
@@ -2240,6 +2247,8 @@ export default function OwnerDashboard() {
                   </div>
                 )}
               </div>
+      
+      
             </div>
           )}
           {/* Organiser List Section */}
@@ -2340,7 +2349,7 @@ export default function OwnerDashboard() {
                     try {
                       setOrganiserDeleting(true);
                       const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-                      const res = await fetch(`/api/owner/organiser/${selectedOrganiserId}`, { method: 'DELETE', headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} });
+                      const res = await fetch(`/api/owner/organiser/${selectedOrganiserId}`, { method: 'DELETE', headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {} });
                       if (res.ok) {
                         setOrganisers((prev) => prev.filter((x) => ((x._id || x.id)?.toString?.() || x._id || x.id) !== selectedOrganiserId));
                         setSelectedOrganiserId(null);
@@ -2357,7 +2366,7 @@ export default function OwnerDashboard() {
                         setOrganiserSaving(true);
                         const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
                         const payload = { organiser: { email: organiserDetail.email, name: organiserDetail.name, role: 'ORGANISER', mobile: organiserDetail.mobile, password: organiserDetail.password || 'Temp1234', status: organiserDetail.status || 'ACTIVE' } };
-                        const res = await fetch(`/api/owner/organiser/${selectedOrganiserId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...(ownerToken ? { authorization: `Bearer ${ownerToken}` } : {}) }, body: JSON.stringify(payload) });
+                        const res = await fetch(`/api/owner/organiser/${selectedOrganiserId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...(ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {}) }, body: JSON.stringify(payload) });
                         if (res.ok) {
                           setOrganisers((prev) => prev.map((x) => (((x._id || x.id)?.toString?.() || x._id || x.id) === selectedOrganiserId ? { ...x, ...organiserDetail } : x)));
                           setSelectedOrganiserId(null);
@@ -2471,7 +2480,7 @@ export default function OwnerDashboard() {
                         const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
                         const res = await fetch(`/api/events/${selectedEventId}`, { 
                           method: 'DELETE', 
-                          headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} 
+                          headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {} 
                         });
                         if (res.ok) {
                           setAllEvents((prev) => prev.filter((x) => ((x._id || x.id)?.toString?.() || x._id || x.id) !== selectedEventId));
@@ -2511,7 +2520,7 @@ export default function OwnerDashboard() {
                           const res = await fetch(`/api/events/${selectedEventId}`, { 
                             method: 'PUT', 
                             headers: { 
-                              ...(ownerToken ? { authorization: `Bearer ${ownerToken}` } : {}) 
+                              ...(ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {}) 
                             }, 
                             body: formData 
                           });
@@ -2576,7 +2585,7 @@ export default function OwnerDashboard() {
                           const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
                           const res = await fetch(`/api/events/${eventToDelete._id || eventToDelete.id}`, { 
                             method: 'DELETE', 
-                            headers: ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} 
+                            headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {} 
                           });
                           if (res.ok) {
                             setAllEvents((prev) => prev.filter((x) => ((x._id || x.id)?.toString?.() || x._id || x.id) !== (eventToDelete._id || eventToDelete.id)));

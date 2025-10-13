@@ -138,7 +138,7 @@ export async function deleteAuditorium(auditoriumId: string) {
   }
 }
 
-export async function getEvents(id: string) {
+export async function getEvents(id: string, userId?: string) {
   try {
     await client.connect();
     const db = client.db();
@@ -153,6 +153,24 @@ export async function getEvents(id: string) {
           }
         )  // filter directly here
         .sort({ date: -1 })                  // sort by most recent
+        .toArray();
+    } else if (id == "organiser" && userId) {
+      // Get events created by specific organiser
+      result = await collection
+        .find({
+          "createdBy.user_id": userId,
+          isDeleted: false,
+        })
+        .sort({ date: -1 })
+        .toArray();
+    } else if (id == "approved") {
+      // Get only approved events
+      result = await collection
+        .find({
+          isApproved: true,
+          isDeleted: false,
+        })
+        .sort({ date: -1 })
         .toArray();
     } else if (id == "priority") {
       result = await collection
