@@ -19,11 +19,13 @@ interface RecentEvent {
 interface RecentEventsShortcutProps {
   maxItems?: number;
   showViewAll?: boolean;
+  onNavigateToManageEvents?: () => void;
 }
 
 export default function RecentEventsShortcut({ 
   maxItems = 3, 
-  showViewAll = true 
+  showViewAll = true,
+  onNavigateToManageEvents
 }: RecentEventsShortcutProps) {
   const [recentEvents, setRecentEvents] = useState<RecentEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -45,11 +47,11 @@ export default function RecentEventsShortcut({
         }
         const data = await res.json();
         const arr: RecentEvent[] = Array.isArray(data) ? data : [];
-        const approved = arr
-          .filter((e: any) => e.isApproved || e.status === 'APPROVED')
+        const pending = arr
+          .filter((e: any) => !e.isApproved && e.status !== 'APPROVED')
           .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
           .slice(0, maxItems);
-        setRecentEvents(approved as any);
+        setRecentEvents(pending as any);
       } catch (e: any) {
         setError(e.message || 'Failed to load events');
       } finally {
@@ -71,11 +73,11 @@ export default function RecentEventsShortcut({
       if (!res.ok) throw new Error('Failed to load events');
       const data = await res.json();
       const arr: RecentEvent[] = Array.isArray(data) ? data : [];
-      const approved = arr
-        .filter((e: any) => e.isApproved || e.status === 'APPROVED')
+      const pending = arr
+        .filter((e: any) => !e.isApproved && e.status !== 'APPROVED')
         .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
         .slice(0, maxItems);
-      setRecentEvents(approved as any);
+      setRecentEvents(pending as any);
     } catch (e: any) {
       setError(e.message || 'Failed to load events');
     } finally {
@@ -84,11 +86,17 @@ export default function RecentEventsShortcut({
   };
 
   const handleEventClick = (eventId: string) => {
-    router.push(`/owner/events/${eventId}`);
+    // Navigate to manage events section instead of external route
+    if (onNavigateToManageEvents) {
+      onNavigateToManageEvents();
+    }
   };
 
   const handleViewAll = () => {
-    router.push('/owner/events');
+    // Navigate to manage events section instead of external route
+    if (onNavigateToManageEvents) {
+      onNavigateToManageEvents();
+    }
   };
 
   if (loading) {
@@ -124,7 +132,7 @@ export default function RecentEventsShortcut({
   return (
     <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-gray-900">Recently Approved Events</h3>
+        <h3 className="text-lg font-semibold text-gray-900">Pending Events</h3>
         <div className="flex items-center gap-2">
           <span className="text-xs bg-[#f09536] px-2 py-0.5 rounded-full">
             {recentEvents.length}
@@ -134,7 +142,7 @@ export default function RecentEventsShortcut({
 
       {recentEvents.length === 0 ? (
         <div className="text-center py-4">
-          <p className="text-sm text-gray-500">No recent events found</p>
+          <p className="text-sm text-gray-500">No pending events found</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -154,8 +162,8 @@ export default function RecentEventsShortcut({
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-xs bg-green-100 text-green-800 px-2 py-0.5 rounded-full">
-                  Approved
+                <span className="text-xs bg-yellow-100 text-yellow-800 px-2 py-0.5 rounded-full">
+                  Pending
                 </span>
                 <svg 
                   className="w-4 h-4 text-gray-400" 

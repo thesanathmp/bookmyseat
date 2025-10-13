@@ -13,13 +13,21 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   try {
-    // const { id} =params;
-    // const current_userid=req.headers.get("user-id");
-    // const current_userrole=req.headers.get("user-role");
-    // console.log("HHHHHHHHHHHHHHHHHHHH");
+    const current_userid = req.headers.get("user-id");
+    const current_userrole = req.headers.get("user-role");
 
-    // Get events for this organiser
-    const list = await getEvents("null");
+    let list;
+    
+    if (current_userrole === "ORGANISER") {
+      // For organisers, get only their events
+      list = await getEvents("organiser", current_userid);
+    } else if (current_userrole === "OWNER") {
+      // For owners, get all events (for approval)
+      list = await getEvents("null");
+    } else {
+      // For other users, get approved events only
+      list = await getEvents("approved");
+    }
 
     return NextResponse.json(list);
   } catch (error) {

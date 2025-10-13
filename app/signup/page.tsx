@@ -28,11 +28,35 @@ export default function SignupPage() {
     }
     setLoading(true);
     try {
-      // Frontend-only stub; integrate API later
-      // await fetch('/api/auth/register', { ... })
-      router.push('/login');
+      const response = await fetch('/api/register', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          name,
+          email,
+          mobile: phoneNumber, // API expects 'mobile' field
+          password,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setErr(data.error || 'Registration failed');
+        return;
+      }
+
+      if (data.created) {
+        // Registration successful
+        router.push('/login');
+      } else {
+        // Customer already exists
+        setErr('An account with this email or phone number already exists');
+      }
     } catch (e) {
-      setErr('Something went wrong.');
+      setErr('Something went wrong. Please try again.');
     } finally {
       setLoading(false);
     }

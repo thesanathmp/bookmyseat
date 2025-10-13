@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import EventCard, { type EventItem } from "../../components/EventCard";
-import { DUMMY_EVENTS } from "../../lib/dummy-events";
 import { CITY_COORDS } from "../../lib/dummy-events";
 import { getUserCoordinates, haversineDistanceKm } from "../../lib/geo";
 import { useRouter } from "next/navigation";
@@ -16,6 +15,12 @@ export default function Home() {
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [geoStatus, setGeoStatus] = useState<"pending" | "ok" | "unavailable">("pending");
   const [sortMode, setSortMode] = useState<SortMode>("distance");
+  const [user, setUser] = useState<any>(null);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [showProfileDropdown, setShowProfileDropdown] = useState(false);
+  const [events, setEvents] = useState<EventItem[]>([]);
+  const [eventsLoading, setEventsLoading] = useState(true);
+  const [eventsError, setEventsError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -32,16 +37,93 @@ export default function Home() {
     return () => { cancelled = true; };
   }, []);
 
-  const baseEvents: EventItem[] = useMemo(() => {
-    return DUMMY_EVENTS.map(e => ({
-      id: e.id,
-      name: e.name,
-      dateISO: e.dateISO,
-      venue: e.venue,
-      city: e.city,
-      bannerUrl: e.bannerUrl,
-      priceFrom: e.priceFrom,
-    }));
+  // Check for user authentication
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const ownerToken = localStorage.getItem("ownerToken");
+      const orgToken = localStorage.getItem("orgToken");
+      const gatekeeperToken = localStorage.getItem("gatekeeper_token");
+      const userToken = localStorage.getItem("userToken");
+      
+      const loggedIn = Boolean(ownerToken || orgToken || gatekeeperToken || userToken);
+      setIsLoggedIn(loggedIn);
+
+      if (loggedIn) {
+        // Try to get user data from localStorage
+        const ownerUser = localStorage.getItem("ownerUser");
+        const orgUser = localStorage.getItem("orgUser");
+        const gatekeeperData = localStorage.getItem("gatekeeper_data");
+        const userData = localStorage.getItem("user");
+
+        if (ownerUser) {
+          setUser(JSON.parse(ownerUser));
+        } else if (orgUser) {
+          setUser(JSON.parse(orgUser));
+        } else if (gatekeeperData) {
+          const data = JSON.parse(gatekeeperData);
+          setUser(data.gateKeeper);
+        } else if (userData) {
+          setUser(JSON.parse(userData));
+        }
+      }
+    }
+  }, []);
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+      if (!target.closest('.profile-dropdown')) {
+        setShowProfileDropdown(false);
+      }
+    };
+
+    if (showProfileDropdown) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [showProfileDropdown]);
+
+  // Fetch events from API
+  useEffect(() => {
+    const fetchEvents = async () => {
+      try {
+        setEventsLoading(true);
+        setEventsError(null);
+        
+        const response = await fetch('/api/events');
+        if (!response.ok) {
+          throw new Error('Failed to fetch events');
+        }
+        
+        const eventsData = await response.json();
+        
+        // Transform API data to match EventItem interface
+        const transformedEvents: EventItem[] = eventsData.map((event: any) => ({
+          id: event._id || event.id,
+          name: event.name,
+          dateISO: new Date(event.date).toISOString(),
+          venue: event.auditoriumId || 'TBD', // We'll need to fetch auditorium details
+          city: 'TBD', // We'll need to add city to events or fetch from auditorium
+          bannerUrl: event.image || '/app-icon.png',
+          priceFrom: 0, // We'll need to add pricing to events
+        }));
+        
+        setEvents(transformedEvents);
+      } catch (error) {
+        console.error('Error fetching events:', error);
+        setEventsError(error instanceof Error ? error.message : 'Failed to fetch events');
+        // Fallback to empty array
+        setEvents([]);
+      } finally {
+        setEventsLoading(false);
+      }
+    };
+
+    fetchEvents();
   }, []);
 
   const filteredAndSorted = useMemo(() => {
@@ -49,11 +131,12 @@ export default function Home() {
     const selectedCityCoords = city && CITY_COORDS[city as keyof typeof CITY_COORDS] ? CITY_COORDS[city as keyof typeof CITY_COORDS] : null;
     const refCoords = selectedCityCoords || userCoords;
 
-    const withDistance = baseEvents.map(e => {
-      const eventDummy = DUMMY_EVENTS.find(d => d.id === e.id)!;
-      const distanceKm = refCoords ? haversineDistanceKm(refCoords, eventDummy.coords) : undefined;
-      return { ...e, distanceKm } as EventItem;
-    });
+    // For now, we'll skip distance calculation since we don't have coordinates for real events
+    // TODO: Add coordinates to events or auditoriums
+    const withDistance = events.map(e => ({
+      ...e,
+      distanceKm: undefined // Will be calculated when we have coordinates
+    }));
 
     const filtered = withDistance.filter(e => {
       const matchesQuery = !q || e.name.toLowerCase().includes(q) || e.city.toLowerCase().includes(q) || e.venue.toLowerCase().includes(q);
@@ -65,14 +148,14 @@ export default function Home() {
       if (sortMode === "date") {
         return new Date(a.dateISO).getTime() - new Date(b.dateISO).getTime();
       }
-      // distance first, undefined at end
+      // For distance sorting, events without coordinates will be sorted to the end
       const da = typeof a.distanceKm === "number" ? a.distanceKm : Number.POSITIVE_INFINITY;
       const db = typeof b.distanceKm === "number" ? b.distanceKm : Number.POSITIVE_INFINITY;
       return da - db;
     });
 
     return sorted;
-  }, [baseEvents, query, city, userCoords, sortMode]);
+  }, [events, query, city, userCoords, sortMode]);
 
   function handleSelect(eventId: string) {
     // Check if user is logged in
@@ -80,7 +163,8 @@ export default function Home() {
       const owner = localStorage.getItem("ownerToken");
       const org = localStorage.getItem("orgToken");
       const gate = localStorage.getItem("gatekeeper_token");
-      const isLoggedIn = Boolean(owner || org || gate);
+      const userToken = localStorage.getItem("userToken");
+      const isLoggedIn = Boolean(owner || org || gate || userToken);
 
       if (isLoggedIn) {
         router.push(`/organiser/make-booking?eventId=${encodeURIComponent(eventId)}`);
@@ -89,6 +173,15 @@ export default function Home() {
       }
     }
   }
+
+  const handleLogout = () => {
+    if (typeof window !== "undefined") {
+      localStorage.clear();
+      setUser(null);
+      setIsLoggedIn(false);
+      router.push('/home');
+    }
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-100">
@@ -113,13 +206,100 @@ export default function Home() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => router.push('/login')}
-              className="px-6 py-2 bg-[#f09536] hover:bg-[#f09536]/80 text-white font-semibold rounded-xl transition-all duration-300 shadow-lg hover:shadow-xl"
-            >
-              Sign In
-            </button>
+            {isLoggedIn ? (
+              <div className="relative profile-dropdown">
+                <button
+                  onClick={() => setShowProfileDropdown(!showProfileDropdown)}
+                  className="flex items-center gap-2 hover:bg-gray-100 rounded-lg p-2 transition-colors"
+                >
+                  <div className="w-8 h-8 bg-[#f09536] rounded-full flex items-center justify-center">
+                    <span className="text-white font-semibold text-sm">
+                      {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
+                    </span>
+                  </div>
+                  <div className="hidden md:block">
+                    <p className="text-sm font-medium text-gray-900">
+                      {user?.name || 'User'}
+                    </p>
+                  </div>
+                  <svg 
+                    className={`w-4 h-4 text-gray-500 transition-transform ${showProfileDropdown ? 'rotate-180' : ''}`}
+                    fill="none" 
+                    stroke="currentColor" 
+                    viewBox="0 0 24 24"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+
+                {/* Dropdown Menu */}
+                {showProfileDropdown && (
+                  <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-lg border border-gray-200 py-2 z-50">
+                    {/* Profile Header */}
+                    <div className="px-4 py-3 border-b border-gray-100">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 bg-[#f09536] rounded-full flex items-center justify-center">
+                          <span className="text-white font-semibold">
+                            {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
+                          </span>
+                        </div>
+                        <div>
+                          <p className="text-sm font-semibold text-gray-900">
+                            {user?.name || 'User'}
+                          </p>
+                          <p className="text-xs text-gray-500">
+                            {user?.email || 'No email'}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Profile Details */}
+                    <div className="px-4 py-2">
+                      <div className="space-y-2 text-sm">
+                        <div className="flex justify-between">
+                          <span className="text-gray-500">Role:</span>
+                          <span className="text-gray-900 font-medium">{user?.role || 'USER'}</span>
+                        </div>
+                        {user?.mobile && (
+                          <div className="flex justify-between">
+                            <span className="text-gray-500">Phone:</span>
+                            <span className="text-gray-900">{user.mobile}</span>
+                          </div>
+                        )}
+                        {user?.orgId && (
+                          <div className="flex justify-between">
+                            <span className="text-gray-500">ID:</span>
+                            <span className="text-gray-900 text-xs">{user.orgId}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Sign Out Button */}
+                    <div className="px-4 py-2 border-t border-gray-100">
+                      <button
+                        onClick={handleLogout}
+                        className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors flex items-center gap-2"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                        </svg>
+                        Sign Out
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => router.push('/login')}
+                className="px-6 py-2 bg-[#f09536] hover:bg-[#f09536]/80 text-white font-semibold rounded-xl transition-all duration-300 shadow-lg hover:shadow-xl"
+              >
+                Sign In
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -167,16 +347,50 @@ export default function Home() {
           </div>
 
           {/* Events grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {filteredAndSorted.map((e) => (
-              <EventCard key={e.id} event={e} onSelect={handleSelect} />
-            ))}
-          </div>
-
-          {filteredAndSorted.length === 0 && (
-            <div className="mt-12 text-center text-gray-600">
-              No events found. Try clearing filters or selecting another city.
+          {eventsLoading ? (
+            <div className="flex items-center justify-center py-16">
+              <div className="flex flex-col items-center gap-4">
+                <div className="relative">
+                  <div className="w-12 h-12 border-4 border-[#f09536]/20 border-t-[#f09536] rounded-full animate-spin"></div>
+                </div>
+                <p className="text-gray-600">Loading events...</p>
+              </div>
             </div>
+          ) : eventsError ? (
+            <div className="bg-red-50 border border-red-200 rounded-xl p-6">
+              <div className="flex items-center gap-3 mb-3">
+                <div className="p-2 bg-red-100 rounded-full">
+                  <svg className="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                </div>
+                <h3 className="text-lg font-semibold text-red-800">Error Loading Events</h3>
+              </div>
+              <p className="text-red-700 mb-4">{eventsError}</p>
+              <button 
+                onClick={() => window.location.reload()}
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-700 bg-red-100 border border-red-200 rounded-lg hover:bg-red-200 transition-colors"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                Try Again
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                {filteredAndSorted.map((e) => (
+                  <EventCard key={e.id} event={e} onSelect={handleSelect} />
+                ))}
+              </div>
+
+              {filteredAndSorted.length === 0 && (
+                <div className="mt-12 text-center text-gray-600">
+                  No events found. Try clearing filters or selecting another city.
+                </div>
+              )}
+            </>
           )}
         </div>
       </main>

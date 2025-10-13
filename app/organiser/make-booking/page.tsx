@@ -1065,7 +1065,7 @@ function MakeBookingContent() {
             <div className="flex-1">
               <div className="flex items-center gap-2 sm:gap-3 mb-2">
                 <a
-                  href="/organiser/events"
+                  href="/organiser/dashboard"
                   className="inline-flex items-center px-2 sm:px-3 py-1.5 sm:py-2 font-medium text-red-500 text-xl sm:text-2xl hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors duration-200"
                   title="Back to Events"
                 >
