@@ -24,7 +24,7 @@ export default function AuthExpiredModal() {
 
   const goToLogin = () => {
     if (pathname.startsWith('/owner')) {
-      router.push('/owner/login');
+      router.push('/login');
     } else if (pathname.startsWith('/organiser')) {
       router.push('/login');
     } else if (pathname.startsWith('/gatekeeper')) {

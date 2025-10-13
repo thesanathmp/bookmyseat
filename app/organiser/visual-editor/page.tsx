@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 
 // Custom scrollbar styles
 const scrollbarStyles = `
@@ -89,9 +89,12 @@ type EditorProps = {
   initialData?: any;
   submitLabel?: string;
   onSubmit?: (payload: any) => Promise<void> | void;
+  hideAuditoriumDropdown?: boolean;
 };
 
-export default function Page({ initialData, submitLabel, onSubmit }: EditorProps) {
+export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriumDropdown = false }: EditorProps) {
+  const [auditoriumsList, setAuditoriumsList] = useState<any[]>([]);
+  const [selectedAuditoriumId, setSelectedAuditoriumId] = useState<string | null>(null);
   const [rows, setRows] = useState<SeatRow[]>(() => Array.isArray(initialData?.rows) && initialData.rows.length > 0 ? initialData.rows : [
     { id: 'row-A', label: 'A', totalSeats: 10, category: '', price: undefined, disabledSeats: [] },
     { id: 'row-B', label: 'B', totalSeats: 12, category: '', price: undefined, disabledSeats: [] },
@@ -103,18 +106,39 @@ export default function Page({ initialData, submitLabel, onSubmit }: EditorProps
   const [newCategory, setNewCategory] = useState<string>('');
   const [newPrice, setNewPrice] = useState<string>('');
   const [auditoriumName, setAuditoriumName] = useState<string>(() => initialData?.name || '');
-
   const [selectedRowIndex, setSelectedRowIndex] = useState<number | null>(null);
   const dragIndexRef = useRef<number | null>(null);
   const [showPreview, setShowPreview] = useState(false);
-  const [sectionAlignment, setSectionAlignment] = useState<'left' | 'center' | 'right'>('center');
   const [preferredCategories, setPreferredCategories] = useState<string[]>([]);
   const [showPreferenceDropdown, setShowPreferenceDropdown] = useState(false);
   const [zoom, setZoom] = useState(1);
-  const [headerAlignments, setHeaderAlignments] = useState<('left' | 'center' | 'right')[]>(() => Array.isArray(initialData?.headerAlignments) ? initialData.headerAlignments : []);
-  const [rightOffset, setRightOffset] = useState(() => typeof initialData?.rightOffset === 'number' ? initialData.rightOffset : 70);
+  const [headerAlignments, setHeaderAlignments] = useState<('left' | 'center' | 'right' | null)[]>(() => Array.isArray(initialData?.headerAlignments) ? initialData.headerAlignments : []);
+  const [columnOffsets, setColumnOffsets] = useState<number[]>(() => {
+    if (Array.isArray(initialData?.columnOffsets)) {
+      return initialData.columnOffsets;
+    } else if (typeof initialData?.rightOffset === 'number') {
+      // Migrate from old single offset to array format
+      return [0, 0, initialData.rightOffset];
+    }
+    return [0, 0, 70]; // Default: no offset for first two columns, 70px for third+
+  });
   const [isMobile, setIsMobile] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+  
+
+  // Load auditoriums list for organiser to choose from
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const res = await fetch('/api/auditoriums');
+        if (res.ok) {
+          const data = await res.json();
+          setAuditoriumsList(Array.isArray(data) ? data : []);
+        }
+      } catch {}
+    };
+    load();
+  }, []);
 
   // Check if device is mobile
   React.useEffect(() => {
@@ -200,15 +224,36 @@ export default function Page({ initialData, submitLabel, onSubmit }: EditorProps
   const generateId = (label: string) => `row-${label}`;
   
   // Header alignment helpers
-  const getHeaderAlignment = (sectionIndex: number): 'left' | 'center' | 'right' => {
-    return headerAlignments[sectionIndex] || 'center';
+  const getHeaderAlignment = (sectionIndex: number): 'left' | 'center' | 'right' | null => {
+    return headerAlignments[sectionIndex] || null;
   };
   
-  const setHeaderAlignment = (sectionIndex: number, alignment: 'left' | 'center' | 'right') => {
+  const setHeaderAlignment = (sectionIndex: number, alignment: 'left' | 'center' | 'right' | null) => {
     setHeaderAlignments(prev => {
       const newAlignments = [...prev];
       newAlignments[sectionIndex] = alignment;
       return newAlignments;
+    });
+  };
+
+  const deleteHeaderAlignment = (sectionIndex: number) => {
+    setHeaderAlignments(prev => {
+      const newAlignments = [...prev];
+      newAlignments[sectionIndex] = null;
+      return newAlignments;
+    });
+  };
+
+  // Column offset helpers
+  const getColumnOffset = (columnIndex: number): number => {
+    return columnOffsets[columnIndex] || 0;
+  };
+  
+  const setColumnOffset = (columnIndex: number, offset: number) => {
+    setColumnOffsets(prev => {
+      const newOffsets = [...prev];
+      newOffsets[columnIndex] = Math.max(0, offset);
+      return newOffsets;
     });
   };
 
@@ -367,10 +412,10 @@ export default function Page({ initialData, submitLabel, onSubmit }: EditorProps
       
       // Import header alignments and right offset
       if (Array.isArray(data?.headerAlignments)) {
-        // Filter out null values and convert to proper alignment values
+        // Keep null values as null (disabled alignments)
         const cleanAlignments = data.headerAlignments.map((alignment: any) => {
           if (alignment === null || alignment === undefined) {
-            return 'center'; // Default to center for null values
+            return null; // Keep null values as null (disabled)
           }
           return alignment;
         });
@@ -378,17 +423,23 @@ export default function Page({ initialData, submitLabel, onSubmit }: EditorProps
       } else if (Array.isArray(data) && Array.isArray(data[0]?.headerAlignments)) {
         const cleanAlignments = data[0].headerAlignments.map((alignment: any) => {
           if (alignment === null || alignment === undefined) {
-            return 'center'; // Default to center for null values
+            return null; // Keep null values as null (disabled)
           }
           return alignment;
         });
         setHeaderAlignments(cleanAlignments);
       }
       
-      if (typeof data?.rightOffset === 'number') {
-        setRightOffset(data.rightOffset);
+      // Handle column offsets (new format) or rightOffset (legacy format)
+      if (Array.isArray(data?.columnOffsets)) {
+        setColumnOffsets(data.columnOffsets);
+      } else if (Array.isArray(data) && Array.isArray(data[0]?.columnOffsets)) {
+        setColumnOffsets(data[0].columnOffsets);
+      } else if (typeof data?.rightOffset === 'number') {
+        // Migrate from legacy single offset
+        setColumnOffsets([0, 0, data.rightOffset]);
       } else if (Array.isArray(data) && typeof data[0]?.rightOffset === 'number') {
-        setRightOffset(data[0].rightOffset);
+        setColumnOffsets([0, 0, data[0].rightOffset]);
       }
       
       setSelectedRowIndex(null);
@@ -465,7 +516,7 @@ export default function Page({ initialData, submitLabel, onSubmit }: EditorProps
           rows: rowsWithPreferences,
           priceCategories: categories,
           headerAlignments: headerAlignments,
-          rightOffset: rightOffset
+          columnOffsets: columnOffsets
         }),
       });
 
@@ -516,7 +567,7 @@ export default function Page({ initialData, submitLabel, onSubmit }: EditorProps
       rows: rowsWithPreferences,
       priceCategories: categories,
       headerAlignments,
-      rightOffset,
+      columnOffsets,
     };
     await onSubmit(payload);
   }
@@ -555,7 +606,7 @@ export default function Page({ initialData, submitLabel, onSubmit }: EditorProps
             <div className="flex-1">
               <div className="flex items-center gap-2 sm:gap-3 mb-2">
                 <a
-                  href="/organiser/events"
+                  href="/organiser/dashboard"
                   className="inline-flex items-center px-2 sm:px-3 py-1.5 sm:py-2 font-medium text-red-500 text-lg sm:text-xl lg:text-2xl hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors duration-200"
                   title="Back to Events"
                 >
@@ -569,7 +620,35 @@ export default function Page({ initialData, submitLabel, onSubmit }: EditorProps
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Visual Seat Editor</h2>
               <p className="text-xs sm:text-sm text-slate-500">Add rows, set categories and preview your layout.</p>
             </div>
-            <div className="flex flex-wrap gap-1.5 sm:gap-2">
+          <div className="flex flex-wrap gap-1.5 sm:gap-2">
+            {!hideAuditoriumDropdown && (
+              <div className="flex items-center gap-2">
+                <label className="text-xs sm:text-sm text-slate-700">Auditorium</label>
+                <select
+                  value={selectedAuditoriumId || ''}
+                  onChange={async (e) => {
+                    const id = e.target.value || null;
+                    setSelectedAuditoriumId(id);
+                    if (!id) return;
+                    try {
+                      const res = await fetch(`/api/auditoriums/${id}`);
+                      if (res.ok) {
+                        const data = await res.json();
+                        const item = Array.isArray(data) ? data[0] : data;
+                        // Apply into editor
+                        safeApplyImported(item || {});
+                      }
+                    } catch {}
+                  }}
+                  className="px-2 sm:px-3 py-1.5 sm:py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+                >
+                  <option value="">Select auditorium…</option>
+                  {auditoriumsList.map((a: any) => (
+                    <option key={a._id || a.id} value={(a._id || a.id)?.toString?.() || a._id || a.id}>{a.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
               <button className="px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-cyan-500 text-white hover:bg-cyan-400 transition-colors inline-flex items-center gap-1 sm:gap-2 text-sm" onClick={addRow} title="Add Row" aria-label="Add Row">
                 <IconPlus className="w-3 h-3 sm:w-4 sm:h-4" />
                 <span className="hidden sm:inline">Add Row</span>
@@ -599,19 +678,6 @@ export default function Page({ initialData, submitLabel, onSubmit }: EditorProps
 
           {/* Section Alignment Control */}
           <div className="mb-4 sm:mb-5 p-3 sm:p-4 border rounded-xl bg-blue-50">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-              <span className="font-semibold text-slate-700 text-sm sm:text-base">Main Section Alignment</span>
-              <select
-                value={sectionAlignment}
-                onChange={(e) => setSectionAlignment(e.target.value as 'left' | 'center' | 'right')}
-                className="px-2 sm:px-3 py-1.5 sm:py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none text-sm w-full sm:w-auto"
-              >
-                <option value="left">Left Align</option>
-                <option value="center">Center Align</option>
-                <option value="right">Right Align</option>
-              </select>
-              <span className="text-xs sm:text-sm text-slate-600">Controls how sections are aligned in the layout</span>
-            </div>
             {/* Preference multi-select (dropdown + checkboxes) */}
             <div className="mt-3 sm:mt-4">
               <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 mb-2">
@@ -670,8 +736,6 @@ export default function Page({ initialData, submitLabel, onSubmit }: EditorProps
               <div className="text-xs text-slate-600">Click dropdown to select allowed categories. Others appear greyed out.</div>
             </div>
           </div>
-
-          
 
           {/* Manage price categories */}
           <div className="mb-4 sm:mb-5 p-3 sm:p-4 border rounded-xl bg-slate-50">
@@ -753,48 +817,110 @@ export default function Page({ initialData, submitLabel, onSubmit }: EditorProps
                 }
                 
                 return Array.from({ length: maxColumns }, (_, idx) => {
-                  // Skip center column (index 1) since we don't show price categories there
-                  if (idx === 1) {
-                    return null;
-                  }
+                  const currentAlignment = getHeaderAlignment(idx);
                   return (
                     <div key={`header-${idx}`} className="flex flex-col sm:flex-row items-start sm:items-center gap-1 sm:gap-2 w-full sm:w-auto">
                       <span className="text-xs sm:text-sm font-medium text-slate-600">Column {idx + 1}</span>
-                      <select
-                        value={getHeaderAlignment(idx)}
-                        onChange={(e)=>{
-                          setHeaderAlignment(idx, e.target.value as 'left'|'center'|'right');
-                        }}
-                        className="px-2 sm:px-3 py-1.5 sm:py-2 border rounded-lg text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-slate-300 w-full sm:w-auto"
-                      >
-                        <option value="left">Left</option>
-                        <option value="center">Center</option>
-                        <option value="right">Right</option>
-                      </select>
+                      <div className="flex items-center gap-1 sm:gap-2">
+                        <select
+                          value={currentAlignment || ''}
+                          onChange={(e)=>{
+                            const value = e.target.value;
+                            setHeaderAlignment(idx, value === '' ? null : value as 'left'|'center'|'right');
+                          }}
+                          className="px-2 sm:px-3 py-1.5 sm:py-2 border rounded-lg text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-slate-300 w-full sm:w-auto"
+                        >
+                          <option value="">No alignment</option>
+                          <option value="left">Left</option>
+                          <option value="center">Center</option>
+                          <option value="right">Right</option>
+                        </select>
+                        {currentAlignment && (
+                          <button
+                            onClick={() => deleteHeaderAlignment(idx)}
+                            className="px-1.5 py-1.5 text-red-600 hover:bg-red-50 rounded-lg inline-flex items-center text-xs"
+                            title="Delete alignment"
+                          >
+                            <IconX className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
-                }).filter(Boolean);
+                });
               })()}
             </div>
           </div>
 
-          {/* Right Offset Control */}
+          {/* Column Offset Controls */}
           <div className="mb-4 sm:mb-5 p-3 sm:p-4 border rounded-xl bg-slate-50">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 gap-1 sm:gap-0">
-              <span className="font-semibold text-slate-700 text-sm sm:text-base">Right Column Offset</span>
-              <span className="text-xs text-slate-500">Adjust horizontal position of right column headers</span>
+              <span className="font-semibold text-slate-700 text-sm sm:text-base">Column Offsets</span>
+              <span className="text-xs text-slate-500">Adjust horizontal position of column headers</span>
             </div>
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-              <label className="text-xs sm:text-sm text-slate-600">Offset (pixels):</label>
-              <input
-                type="number"
-                value={rightOffset}
-                onChange={(e) => setRightOffset(Number(e.target.value) || 0)}
-                className="w-20 sm:w-24 px-2 sm:px-3 py-1.5 sm:py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm"
-                min="0"
-                max="200"
-              />
-              <span className="text-xs text-slate-500">Higher values move text further right</span>
+            <div className="flex flex-wrap gap-2 sm:gap-3 items-center">
+              {(() => {
+                // Get the maximum number of columns across all rows
+                const maxColumns = Math.max(0, ...rows.map(r => {
+                  const cols = getColumnsArray(r);
+                  return cols.length;
+                }));
+                
+                if (maxColumns === 0) {
+                  return <span className="text-xs sm:text-sm text-slate-500">Add sections to rows to configure column offsets</span>;
+                }
+                
+                return Array.from({ length: maxColumns }, (_, idx) => (
+                  <div key={`offset-${idx}`} className="flex flex-col sm:flex-row items-start sm:items-center gap-1 sm:gap-2 w-full sm:w-auto">
+                    <span className="text-xs sm:text-sm font-medium text-slate-600">Column {idx + 1}</span>
+                    <div className="flex items-center gap-1 sm:gap-2">
+                      <input
+                        type="number"
+                        value={getColumnOffset(idx)}
+                        onChange={(e) => setColumnOffset(idx, Number(e.target.value) || 0)}
+                        className="w-16 sm:w-20 px-2 py-1.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300 text-xs"
+                        min="0"
+                        max="200"
+                        placeholder="0"
+                      />
+                      <span className="text-xs text-slate-500">px</span>
+                    </div>
+                  </div>
+                ));
+              })()}
+            </div>
+            <div className="mt-2 text-xs text-slate-500">
+              Higher values move text further right. Set to 0 for no offset.
+            </div>
+          </div>
+
+          {/* Layout Statistics */}
+          <div className="mb-4 sm:mb-5 p-3 sm:p-4 border rounded-xl bg-gradient-to-r from-green-50 to-blue-50">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 gap-1 sm:gap-0">
+              <span className="font-semibold text-slate-700 text-sm sm:text-base">Layout Statistics</span>
+              <span className="text-xs text-slate-500">Current layout overview</span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="bg-white p-2 rounded-lg">
+                <div className="text-slate-500">Total Seats</div>
+                <div className="font-bold text-lg">{rows.reduce((sum, row) => sum + row.totalSeats, 0)}</div>
+              </div>
+              <div className="bg-white p-2 rounded-lg">
+                <div className="text-slate-500">Total Rows</div>
+                <div className="font-bold text-lg text-blue-600">{rows.length}</div>
+              </div>
+              <div className="bg-white p-2 rounded-lg">
+                <div className="text-slate-500">Disabled Seats</div>
+                <div className="font-bold text-lg text-red-600">
+                  {rows.reduce((sum, row) => sum + (row.disabledSeats?.length || 0), 0)}
+                </div>
+              </div>
+              <div className="bg-white p-2 rounded-lg">
+                <div className="text-slate-500">Available Seats</div>
+                <div className="font-bold text-lg text-green-600">
+                  {rows.reduce((sum, row) => sum + row.totalSeats, 0) - rows.reduce((sum, row) => sum + (row.disabledSeats?.length || 0), 0)}
+                </div>
+              </div>
             </div>
           </div>
 
@@ -856,7 +982,7 @@ export default function Page({ initialData, submitLabel, onSubmit }: EditorProps
 
                   {/* Seat quick toggle */}
                   <div className="overflow-x-auto">
-                    <div className={`flex gap-1 sm:gap-1.5 items-center py-2 min-w-max ${sectionAlignment === 'left' ? 'justify-start' : sectionAlignment === 'right' ? 'justify-end' : 'justify-center'}`}>
+                    <div className={`flex gap-1 sm:gap-1.5 items-center py-2 min-w-max justify-center`}>
                       {Array.from({ length: row.totalSeats }).map((_, seatIdx) => {
                         const seatNo = seatIdx + 1;
                         const rowCategoryAllowed = preferredCategories.length === 0 || (row.category ? preferredCategories.includes(row.category) : true);
@@ -1058,27 +1184,28 @@ export default function Page({ initialData, submitLabel, onSubmit }: EditorProps
                             const widthPx = (cnt > 0
                               ? cnt * 28 + Math.max(0, cnt - 1) * 8
                               : 28);
-                            // Skip showing price category in center column (index 1)
-                            if (idx === 1) {
+                            // Get alignment for this column index (global across all rows)
+                            const alignment = getHeaderAlignment(idx);
+                            
+                            // If no alignment is set, don't show header for this column
+                            if (!alignment) {
                               return (
                                 <div key={`hdr_${gi}_${idx}`} className="flex items-center justify-end mr-10 md:mr-14 flex-shrink-0" style={{ width: `${widthPx}px` }}>
-                                  {/* Empty div for center column - no price category shown */}
+                                  {/* Empty div for column with no header alignment */}
                                 </div>
                               );
                             }
-                            // Get alignment for this column index (global across all rows)
-                            const alignment = getHeaderAlignment(idx);
+                            
                             const alignClass = alignment === 'left' ? 'justify-start' : alignment === 'right' ? 'justify-end' : 'justify-center';
                             
-                            // Add manual offset for right columns (index 2+)
-                            const isRightColumn = idx >= 2;
-                            const currentRightOffset = isRightColumn ? rightOffset : 0; // Use state variable for right column text offset
+                            // Get offset for this specific column
+                            const currentColumnOffset = getColumnOffset(idx);
                             
                             return (
                               <div key={`hdr_${gi}_${idx}`} className={`flex items-center ${alignClass} mr-10 md:mr-14 flex-shrink-0`} style={{ width: `${widthPx}px` }}>
                                 <div 
                                   className="text-[11px] md:text-sm font-semibold text-slate-700 whitespace-nowrap text-center"
-                                  style={{ transform: `translateX(${currentRightOffset}px)` }}
+                                  style={{ transform: `translateX(${currentColumnOffset}px)` }}
                                 >
                                   ₹{g.price || 0} {String(g.category || '').toUpperCase()}
                                 </div>
