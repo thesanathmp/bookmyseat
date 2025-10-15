@@ -3,18 +3,22 @@ import { writeFile } from "fs/promises";
 import { NextResponse } from "next/server";
 import path from "path";
 
-export async function GET(req: Request) {
+export async function GET(
+  req: Request,
+  { params }: { params: { id: string } }
+) {
   try {
+    const { id } = params;
     const current_userid = req.headers.get("user-id");
     const current_userrole = req.headers.get("user-role");
 
-    // Get events for this organiser
-    const list = await getPosts("null");
+    // Get posts for this specific event
+    const list = await getPosts("null", id);
 
     return NextResponse.json(list);
   } catch (error) {
     return NextResponse.json(
-      { error: "Failed to fetch events" },
+      { error: "Failed to fetch posts" },
       { status: 500 }
     );
   }

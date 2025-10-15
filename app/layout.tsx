@@ -2,6 +2,7 @@
 import './globals.css';
 import Image from 'next/image';
 import ConditionalHeader from './components/ConditionalHeader';
+import AuthExpiredModal from '@/components/AuthExpiredModal';
 
 export const metadata = {
   title: 'tititai - Stage, Screen & Beyond',
@@ -25,7 +26,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="bg-gray-50 text-gray-900">
         <ConditionalHeader />
         {/* Global auth-expired modal listener */}
-        {typeof window !== 'undefined' ? require('@/components/AuthExpiredModal').default() : null}
+        <AuthExpiredModal />
         {children}
       </body>
     </html>

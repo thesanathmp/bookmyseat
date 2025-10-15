@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
+import { authenticatedFetch } from '@/lib/api-utils';
 
 interface GateKeeperData {
   gateKeeper: {
@@ -68,11 +69,7 @@ export default function GateKeeperDashboard() {
 
   const fetchBookingStats = async (eventId: string) => {
     try {
-      const response = await fetch(`/api/events/${eventId}/stats`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('gatekeeper_token')}`
-        }
-      });
+      const response = await authenticatedFetch(`/api/events/${eventId}/stats`);
 
       if (response.ok) {
         const stats = await response.json();
@@ -94,9 +91,7 @@ export default function GateKeeperDashboard() {
   const fetchScans = async () => {
     if (!gateKeeperData?.event?.id) return;
     try {
-      const res = await fetch(`/api/events/${gateKeeperData.event.id}/scans`, {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('gatekeeper_token')}` }
-      });
+      const res = await authenticatedFetch(`/api/events/${gateKeeperData.event.id}/scans`);
       if (res.ok) {
         const data = await res.json();
         setScans(data.scans || []);

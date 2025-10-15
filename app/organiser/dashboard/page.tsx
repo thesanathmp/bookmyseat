@@ -1,6 +1,7 @@
 "use client";
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { authenticatedFetch } from '@/lib/api-utils';
 
 export default function EventsPage() {
   const [items, setItems] = useState<any[]>([]);
@@ -8,6 +9,19 @@ export default function EventsPage() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [eventToDelete, setEventToDelete] = useState<any>(null);
   const router = useRouter();
+  
+  // Posts management state
+  const [selectedEventForPosts, setSelectedEventForPosts] = useState<string | null>(null);
+  const [eventPosts, setEventPosts] = useState<any[]>([]);
+  const [postsLoading, setPostsLoading] = useState(false);
+  const [postsError, setPostsError] = useState<string | null>(null);
+  const [showCreatePostModal, setShowCreatePostModal] = useState(false);
+  const [createPostLoading, setCreatePostLoading] = useState(false);
+  const [postFormData, setPostFormData] = useState({
+    description: '',
+    image: null as File | null
+  });
+  const [showPostsSection, setShowPostsSection] = useState(false);
   
   function handleSignOut() {
     try {
@@ -32,9 +46,8 @@ export default function EventsPage() {
         return;
       }
       
-      const res = await fetch(`/api/events/${eventToDelete._id || eventToDelete.id}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${t}` }
+      const res = await authenticatedFetch(`/api/events/${eventToDelete._id || eventToDelete.id}`, {
+        method: 'DELETE'
       });
       
       if (res.ok) {
@@ -55,6 +68,73 @@ export default function EventsPage() {
     setEventToDelete(null);
   };
 
+  // Posts management functions
+  const loadEventPosts = async (eventId: string) => {
+    try {
+      setPostsLoading(true);
+      setPostsError(null);
+      const orgToken = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : null;
+      const response = await authenticatedFetch(`/api/events/${eventId}/posts`, {
+        headers: orgToken ? { Authorization: `Bearer ${orgToken}` } : {}
+      });
+      
+      if (response.ok) {
+        const posts = await response.json();
+        setEventPosts(posts);
+      } else {
+        setPostsError('Failed to load posts');
+      }
+    } catch (error) {
+      console.error('Error loading posts:', error);
+      setPostsError('Failed to load posts');
+    } finally {
+      setPostsLoading(false);
+    }
+  };
+
+  const createPost = async () => {
+    if (!selectedEventForPosts || !postFormData.description || !postFormData.image) {
+      alert('Please fill in all fields');
+      return;
+    }
+
+    try {
+      setCreatePostLoading(true);
+      const orgToken = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : null;
+      
+      const formData = new FormData();
+      formData.append('description', postFormData.description);
+      formData.append('image', postFormData.image);
+
+      const response = await authenticatedFetch(`/api/events/${selectedEventForPosts}/posts`, {
+        method: 'POST',
+        body: formData
+        // Don't set Content-Type header - let browser set it automatically for FormData
+      });
+
+      if (response.ok) {
+        setShowCreatePostModal(false);
+        setPostFormData({ description: '', image: null });
+        // Refresh posts
+        await loadEventPosts(selectedEventForPosts);
+        alert('Post created successfully!');
+      } else {
+        const error = await response.json().catch(() => ({}));
+        alert(error.error || 'Failed to create post');
+      }
+    } catch (error) {
+      console.error('Error creating post:', error);
+      alert('Failed to create post');
+    } finally {
+      setCreatePostLoading(false);
+    }
+  };
+
+  const handleEventSelectForPosts = (eventId: string) => {
+    setSelectedEventForPosts(eventId);
+    loadEventPosts(eventId);
+  };
+
   useEffect(() => {
     async function load() {
       try {
@@ -68,12 +148,11 @@ export default function EventsPage() {
         }
 
         // Verify token is valid by making an authenticated request
-        const r = await fetch("/api/events", { 
-          headers: { Authorization: `Bearer ${t}` } 
-        });
+        const r = await authenticatedFetch("/api/events");
         
         if (r.ok) {
           const data = await r.json();
+          console.log('Loaded events for organizer:', data.length, 'events');
           setItems(data);
         } else if (r.status === 401) {
           // Token is invalid or expired, clear storage and redirect
@@ -150,6 +229,15 @@ export default function EventsPage() {
               </svg>
               <span>Manage Gatekeepers</span>
             </a>
+            <button 
+              onClick={() => setShowPostsSection(!showPostsSection)}
+              className="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 flex items-center gap-2 text-gray-800"
+            >
+              <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
+              </svg>
+              <span>Posts Management</span>
+            </button>
             <button onClick={handleSignOut} className="w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 flex items-center gap-2 text-red-700">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a2 2 0 01-2 2H7a2 2 0 01-2-2V7a2 2 0 012-2h4a2 2 0 012 2v1" />
@@ -220,8 +308,8 @@ export default function EventsPage() {
           </div>
         )}
 
-        {/* Action Buttons */}
-        <div className="bg-white rounded-xl shadow-sm p-6 mb-8">
+        {/* Action Buttons - Hidden */}
+        {/* <div className="bg-white rounded-xl shadow-sm p-6 mb-8">
           <h2 className="text-lg font-semibold text-gray-900 mb-4">
             Quick Actions
           </h2>
@@ -326,7 +414,7 @@ export default function EventsPage() {
               Sign Out
             </button>
           </div>
-        </div>
+        </div> */}
 
         {/* Events Section */}
         <div className="bg-white rounded-xl shadow-sm">
@@ -389,7 +477,101 @@ export default function EventsPage() {
                 </a>
               </div>
             ) : (
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <>
+                {/* Posts Management Section */}
+                {showPostsSection && (
+                  <div className="bg-white rounded-xl shadow-sm p-6 mb-8">
+                    <h2 className="text-lg font-semibold text-gray-900 mb-4">Posts Management</h2>
+                    <p className="text-gray-600 mb-6">Create and manage posts for your events to keep subscribers updated.</p>
+                    
+                    {/* Event Selection */}
+                    <div className="mb-6">
+                      <label className="block text-sm font-medium text-gray-700 mb-2">Select Event</label>
+                      {loading ? (
+                        <div className="flex items-center justify-center py-4">
+                          <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+                          <span className="ml-2 text-gray-600">Loading events...</span>
+                        </div>
+                      ) : (
+                        <select
+                          value={selectedEventForPosts || ''}
+                          onChange={(e) => handleEventSelectForPosts(e.target.value)}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        >
+                          <option value="">Choose an event...</option>
+                          {items.map((event) => (
+                            <option key={event._id || event.id} value={event._id || event.id}>
+                              {event.name} - {new Date(event.date).toLocaleDateString()}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      {items.length === 0 && !loading && (
+                        <p className="text-sm text-gray-500 mt-2">No events available</p>
+                      )}
+                    </div>
+
+                    {/* Create Post Button */}
+                    {selectedEventForPosts && (
+                      <div className="mb-6">
+                        <button
+                          onClick={() => setShowCreatePostModal(true)}
+                          className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors duration-200 flex items-center gap-2"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                          </svg>
+                          Create New Post
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Posts List */}
+                    {selectedEventForPosts && (
+                      <div>
+                        <h3 className="text-lg font-semibold text-gray-900 mb-4">Event Posts</h3>
+                        {postsLoading ? (
+                          <div className="flex items-center justify-center py-8">
+                            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+                            <span className="ml-2 text-gray-600">Loading posts...</span>
+                          </div>
+                        ) : postsError ? (
+                          <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-3">{postsError}</div>
+                        ) : eventPosts.length > 0 ? (
+                          <div className="space-y-4">
+                            {eventPosts.map((post, index) => (
+                              <div key={post._id || index} className="bg-gray-50 rounded-lg p-4 border border-gray-200">
+                                <div className="flex items-start gap-4">
+                                  <img 
+                                    src={post.image} 
+                                    alt="Post" 
+                                    className="w-16 h-16 object-cover rounded-lg flex-shrink-0" 
+                                  />
+                                  <div className="flex-1">
+                                    <p className="text-gray-800 mb-2">{post.description}</p>
+                                    <div className="flex items-center justify-between text-sm text-gray-500">
+                                      <span>Posted by {post.createdBy?.user_role || 'Organizer'}</span>
+                                      <span>{new Date(post.createdAt).toLocaleDateString()}</span>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="text-center py-8 text-gray-500">
+                            <svg className="w-12 h-12 mx-auto mb-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
+                            </svg>
+                            <p>No posts available for this event yet.</p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {items.map((event: any) => {
                   const { date, time } = formatDate(event.date);
                   return (
@@ -471,6 +653,7 @@ export default function EventsPage() {
                   );
                 })}
               </div>
+              </>
             )}
           </div>
         </div>
@@ -509,6 +692,57 @@ export default function EventsPage() {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Create Post Modal */}
+      {showCreatePostModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md mx-4">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">Create New Post</h3>
+            
+            <form onSubmit={(e) => { e.preventDefault(); createPost(); }}>
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-2">Description</label>
+                <textarea
+                  value={postFormData.description}
+                  onChange={(e) => setPostFormData({ ...postFormData, description: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  rows={4}
+                  placeholder="Write your post description..."
+                  required
+                />
+              </div>
+              
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 mb-2">Image</label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setPostFormData({ ...postFormData, image: e.target.files?.[0] || null })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  required
+                />
+              </div>
+              
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowCreatePostModal(false)}
+                  className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={createPostLoading}
+                  className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {createPostLoading ? 'Creating...' : 'Create Post'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

@@ -23,6 +23,7 @@ export default function AuthExpiredModal() {
   }, []);
 
   const goToLogin = () => {
+    setOpen(false); // Close the modal first
     if (pathname.startsWith('/owner')) {
       router.push('/login');
     } else if (pathname.startsWith('/organiser')) {
@@ -30,7 +31,7 @@ export default function AuthExpiredModal() {
     } else if (pathname.startsWith('/gatekeeper')) {
       router.push('/gatekeeper/login');
     } else {
-      router.push('/');
+      router.push('/login');
     }
   };
 

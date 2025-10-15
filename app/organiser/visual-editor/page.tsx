@@ -117,8 +117,8 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
     if (Array.isArray(initialData?.columnOffsets)) {
       return initialData.columnOffsets;
     } else if (typeof initialData?.rightOffset === 'number') {
-      // Migrate from old single offset to array format
-      return [0, 0, initialData.rightOffset];
+      // Legacy migration - no longer supported
+      return [0, 0, 0];
     }
     return [0, 0, 70]; // Default: no offset for first two columns, 70px for third+
   });
@@ -126,8 +126,10 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
   const importInputRef = useRef<HTMLInputElement | null>(null);
   
 
-  // Load auditoriums list for organiser to choose from
+  // Load auditoriums list for organiser to choose from (only if dropdown is not hidden)
   useEffect(() => {
+    if (hideAuditoriumDropdown) return;
+    
     const load = async () => {
       try {
         const res = await fetch('/api/auditoriums');
@@ -138,7 +140,7 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
       } catch {}
     };
     load();
-  }, []);
+  }, [hideAuditoriumDropdown]);
 
   // Check if device is mobile
   React.useEffect(() => {
@@ -430,16 +432,11 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
         setHeaderAlignments(cleanAlignments);
       }
       
-      // Handle column offsets (new format) or rightOffset (legacy format)
+      // Handle column offsets (new format only)
       if (Array.isArray(data?.columnOffsets)) {
         setColumnOffsets(data.columnOffsets);
       } else if (Array.isArray(data) && Array.isArray(data[0]?.columnOffsets)) {
         setColumnOffsets(data[0].columnOffsets);
-      } else if (typeof data?.rightOffset === 'number') {
-        // Migrate from legacy single offset
-        setColumnOffsets([0, 0, data.rightOffset]);
-      } else if (Array.isArray(data) && typeof data[0]?.rightOffset === 'number') {
-        setColumnOffsets([0, 0, data[0].rightOffset]);
       }
       
       setSelectedRowIndex(null);

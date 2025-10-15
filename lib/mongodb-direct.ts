@@ -553,17 +553,29 @@ export async function createPost(postData: any) {
   }
 }
 
-export async function getPosts(id: string) {
+export async function getPosts(id: string, eventId?: string) {
   try {
     await client.connect();
     const db = client.db();
     const collection = db.collection("Posts");
     let result;
     if (id == "null") {
-      result = await collection
-        .find() // filter directly here
-        .sort({ date: -1 }) // sort by most recent
-        .toArray();
+      if (eventId) {
+        // Get posts for specific event
+        result = await collection
+          .find({ 
+            eventId: eventId,
+            isDeleted: false 
+          })
+          .sort({ createdAt: -1 }) // sort by most recent
+          .toArray();
+      } else {
+        // Get all posts
+        result = await collection
+          .find({ isDeleted: false })
+          .sort({ createdAt: -1 }) // sort by most recent
+          .toArray();
+      }
     } else {
       result = await collection.findOne({
         _id: new ObjectId(id),
@@ -797,6 +809,16 @@ export async function newSubscription(eventId: string, current_userid: string) {
 
 export async function unSubscription(eventId: string, current_userid: string) {
   try {
+    // Validate input parameters
+    if (!eventId || !current_userid) {
+      throw new Error("Missing required parameters: eventId and current_userid");
+    }
+
+    // Validate ObjectId format
+    if (!ObjectId.isValid(eventId)) {
+      throw new Error("Invalid eventId format");
+    }
+
     await client.connect();
     const db = client.db();
     const collection = db.collection("Event");
@@ -806,18 +828,16 @@ export async function unSubscription(eventId: string, current_userid: string) {
     let intrestcollectiondoc = null as any;
     let docintrest;
     let currentcount;
-    let intrest;
     let anyupdate = false;
-    // Try ObjectId lookup
+
     try {
       docintrest = await intrestcollection.findOne({
         eventId: eventId,
         userId: current_userid
       });
 
-
       console.log(current_userid);
-      if (docintrest["subscription"] == true) {
+      if (docintrest && docintrest["subscription"] == true) {
         intrestcollectiondoc = await intrestcollection.updateOne(
           {
             userId: current_userid,
@@ -830,12 +850,19 @@ export async function unSubscription(eventId: string, current_userid: string) {
           }
         );
         anyupdate = true;
+      } else {
+        // User is not subscribed
+        throw new Error("User is not subscribed to this event");
       }
 
       if (anyupdate) {
         doc = await collection.findOne({ _id: new ObjectId(eventId) });
 
-        let count = parseInt(doc["subscriptioncount"]);
+        if (!doc) {
+          throw new Error("Event not found");
+        }
+
+        let count = parseInt(doc["subscriptioncount"]) || 0;
         if (count > 0) {
           count = count - 1;
         }
@@ -849,10 +876,11 @@ export async function unSubscription(eventId: string, current_userid: string) {
           }
         );
 
-        currentcount = getSubscriptionCount(eventId);
+        currentcount = await getSubscriptionCount(eventId);
       }
-    } catch (error) {
-      return NextResponse.json({ error: "Already User Liked the Event." });
+    } catch (error: any) {
+      // Re-throw the error instead of returning a NextResponse
+      throw new Error(error.message || "Failed to process unsubscription");
     }
 
     return currentcount;
@@ -883,6 +911,16 @@ export async function getLikesCount(eventId: string) {
 
 export async function newLike(eventId: string, current_userid: string) {
   try {
+    // Validate input parameters
+    if (!eventId || !current_userid) {
+      throw new Error("Missing required parameters: eventId and current_userid");
+    }
+
+    // Validate ObjectId format
+    if (!ObjectId.isValid(eventId)) {
+      throw new Error("Invalid eventId format");
+    }
+
     await client.connect();
     const db = client.db();
     const collection = db.collection("Event");
@@ -892,9 +930,8 @@ export async function newLike(eventId: string, current_userid: string) {
     let intrestcollectiondoc = null as any;
     let docintrest;
     let currentcount;
-    let intrest;
     let anyupdate = false;
-    // Try ObjectId lookup
+
     try {
       docintrest = await intrestcollection.findOne({
         eventId: eventId,
@@ -924,12 +961,19 @@ export async function newLike(eventId: string, current_userid: string) {
           }
         );
         anyupdate = true;
+      } else {
+        // User is already interested
+        throw new Error("User is already interested in this event");
       }
 
       if (anyupdate) {
         doc = await collection.findOne({ _id: new ObjectId(eventId) });
 
-        let count = parseInt(doc["intrestcount"]);
+        if (!doc) {
+          throw new Error("Event not found");
+        }
+
+        let count = parseInt(doc["intrestcount"]) || 0;
         count = count + 1;
 
         const newlikecount = await collection.findOneAndUpdate(
@@ -941,10 +985,11 @@ export async function newLike(eventId: string, current_userid: string) {
           }
         );
 
-        currentcount = getLikesCount(eventId);
+        currentcount = await getLikesCount(eventId);
       }
-    } catch (error) {
-      return NextResponse.json({ error: "Already User Liked the Event." });
+    } catch (error: any) {
+      // Re-throw the error instead of returning a NextResponse
+      throw new Error(error.message || "Failed to process interest");
     }
 
     return currentcount;
@@ -956,6 +1001,16 @@ export async function newLike(eventId: string, current_userid: string) {
 
 export async function unLike(eventId: string, current_userid: string) {
   try {
+    // Validate input parameters
+    if (!eventId || !current_userid) {
+      throw new Error("Missing required parameters: eventId and current_userid");
+    }
+
+    // Validate ObjectId format
+    if (!ObjectId.isValid(eventId)) {
+      throw new Error("Invalid eventId format");
+    }
+
     await client.connect();
     const db = client.db();
     const collection = db.collection("Event");
@@ -965,9 +1020,8 @@ export async function unLike(eventId: string, current_userid: string) {
     let intrestcollectiondoc = null as any;
     let docintrest;
     let currentcount;
-    let intrest;
     let anyupdate = false;
-    // Try ObjectId lookup
+
     try {
       docintrest = await intrestcollection.findOne({
         eventId: eventId,
@@ -975,7 +1029,7 @@ export async function unLike(eventId: string, current_userid: string) {
       });
 
       console.log(docintrest);
-      if (docintrest["intrest"] == true) {
+      if (docintrest && docintrest["intrest"] == true) {
         intrestcollectiondoc = await intrestcollection.updateOne(
           {
             userId: current_userid,
@@ -988,13 +1042,22 @@ export async function unLike(eventId: string, current_userid: string) {
           }
         );
         anyupdate = true;
+      } else {
+        // User is not interested
+        throw new Error("User is not interested in this event");
       }
 
       if (anyupdate) {
         doc = await collection.findOne({ _id: new ObjectId(eventId) });
 
-        let count = parseInt(doc["intrestcount"]);
-        count = count - 1;
+        if (!doc) {
+          throw new Error("Event not found");
+        }
+
+        let count = parseInt(doc["intrestcount"]) || 0;
+        if (count > 0) {
+          count = count - 1;
+        }
 
         const newlikecount = await collection.findOneAndUpdate(
           { _id: new ObjectId(eventId) },
@@ -1005,10 +1068,11 @@ export async function unLike(eventId: string, current_userid: string) {
           }
         );
 
-        currentcount = getLikesCount(eventId);
+        currentcount = await getLikesCount(eventId);
       }
-    } catch (error) {
-      return NextResponse.json({ error: "Already User Liked the Event." });
+    } catch (error: any) {
+      // Re-throw the error instead of returning a NextResponse
+      throw new Error(error.message || "Failed to process uninterest");
     }
 
     return currentcount;
@@ -1388,7 +1452,10 @@ export async function removeBlockedSeats(eventId: string, seats: string[]) {
     const now = new Date();
     await collection.updateOne(
       { eventId },
-      { $set: { updatedAt: now }, $pull: { seats: { $in: cleanSeats } } }
+      { 
+        $set: { updatedAt: now }, 
+        $pull: { seats: { $in: cleanSeats } } 
+      } as any
     );
     return await getBlockedSeats(eventId);
   } catch (error) {
