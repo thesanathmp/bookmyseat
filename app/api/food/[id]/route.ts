@@ -120,6 +120,28 @@ export async function PUT(
         message: "Food item updated successfully!",
         data: result,
       });
+    } else {
+      // No new file uploaded, update without changing image
+      const updateData = {
+        name,
+        category,
+        description,
+        price,
+        image: imagePath, // keep existing image
+        updatedAt: new Date(),
+        createdBy: {
+          user_id: current_userid,
+          user_role: current_userrole,
+        },
+      };
+
+      // Update in DB
+      const result = await updateFoodItem(updateData, id);
+
+      return NextResponse.json({
+        message: "Food item updated successfully!",
+        data: result,
+      });
     }
   } catch (error: any) {
     console.error(" Error updating food item:", error);

@@ -8,6 +8,7 @@ import SeatMap from '@/components/SeatMap';
 import WhatsAppShareButton from '@/components/WhatsAppShareButton';
 // @ts-ignore - html2canvas types not available
 import html2canvas from 'html2canvas';
+import { authenticatedFetch } from '@/lib/api-utils';
 
 function MakeBookingContent() {
   const [events, setEvents] = useState<any[]>([]);
@@ -47,7 +48,6 @@ function MakeBookingContent() {
   const [zoom, setZoom] = useState(1);
   const [showAmount, setShowAmount] = useState(true);
   const [headerAlignments, setHeaderAlignments] = useState<('left' | 'center' | 'right')[]>([]);
-  const [rightOffset, setRightOffset] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   // Removed category filter from make booking page
@@ -117,16 +117,20 @@ function MakeBookingContent() {
   useEffect(() => {
     async function loadEvents() {
       try {
-        const token = localStorage.getItem('orgToken');
+        // Check for any valid authentication token
+        const orgToken = localStorage.getItem('orgToken');
+        const userToken = localStorage.getItem('userToken');
+        const ownerToken = localStorage.getItem('ownerToken');
+        const gatekeeperToken = localStorage.getItem('gatekeeper_token');
+        
+        const token = orgToken || userToken || ownerToken || gatekeeperToken;
         if (!token) {
-          setError('No authentication token found');
+          setError('No authentication token found. Please log in to access this page.');
           setLoading(false);
           return;
         }
 
-        const response = await fetch('/api/events', {
-          headers: { Authorization: `Bearer ${token}` }
-        });
+        const response = await authenticatedFetch('/api/events');
         
         if (response.ok) {
           const data = await response.json();
@@ -185,7 +189,6 @@ function MakeBookingContent() {
         });
         // Load layout settings from auditorium data
         setHeaderAlignments(audData.headerAlignments || []);
-        setRightOffset(audData.rightOffset || 0);
       } else {
         
       }
@@ -805,9 +808,15 @@ function MakeBookingContent() {
         return;
       }
       
-      const token = localStorage.getItem('orgToken');
+      // Check for any valid authentication token
+      const orgToken = localStorage.getItem('orgToken');
+      const userToken = localStorage.getItem('userToken');
+      const ownerToken = localStorage.getItem('ownerToken');
+      const gatekeeperToken = localStorage.getItem('gatekeeper_token');
+      
+      const token = orgToken || userToken || ownerToken || gatekeeperToken;
       if (!token) {
-        alert('No authentication token found');
+        alert('No authentication token found. Please log in to make a booking.');
         setLoading(false);
         return;
       }
@@ -1174,7 +1183,6 @@ function MakeBookingContent() {
                     sectioned={auditoriumMeta?.layoutType === 'sectioned'}
                     zoom={zoom}
                     headerAlignments={headerAlignments}
-                    rightOffset={rightOffset}
                     interactionMode={blockMode ? 'block' : 'book'}
                   />
                 </div>

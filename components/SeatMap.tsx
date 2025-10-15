@@ -20,7 +20,7 @@ const scrollbarStyles = `
   }
 `;
 
-export default function SeatMap({ rows, booked, blocked = [], groups, selected, onToggle, curved = false, sectioned = false, zoom = 1, headerAlignments = [], rightOffset = 0, interactionMode = 'book', highlight = [] }: any) {
+export default function SeatMap({ rows, booked, blocked = [], groups, selected, onToggle, curved = false, sectioned = false, zoom = 1, headerAlignments = [], interactionMode = 'book', highlight = [] }: any) {
   // Calculate optimal seat size based on total seats
   const maxSeatsInRow = Math.max(...rows.map((r: any) => r.totalSeats));
   // Track scroll container to compute full-width divider line independent of viewport
@@ -429,9 +429,8 @@ export default function SeatMap({ rows, booked, blocked = [], groups, selected, 
                         const alignment = headerAlignments[idx] || 'center';
                         const alignClass = alignment === 'left' ? 'justify-start' : alignment === 'right' ? 'justify-end' : 'justify-center';
                         
-                        // Add manual offset for right columns (index 2+)
-                        const isRightColumn = idx >= 2;
-                        const currentRightOffset = isRightColumn ? rightOffset : 0;
+                        // Column offset handling (now managed via columnOffsets array)
+                        const currentRightOffset = 0; // Legacy offset removed
                         
                         return (
                           <div key={`hdr_${gi}_${idx}`} className={`flex items-center ${alignClass} mr-10 md:mr-14 flex-shrink-0`} style={{ width: `${widthPx}px` }}>

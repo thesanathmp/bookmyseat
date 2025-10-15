@@ -39,7 +39,7 @@ model Auditorium {
   curved           Boolean  @default(false)
   rows             Json     // Array of SeatRow objects: [{id, label, totalSeats, category?, price?, disabledSeats?, sections?}]
   headerAlignments Json?    // Array of alignment strings: ["left", "center", "right"]
-  rightOffset      Int?     @default(0) // Manual offset for right column positioning
+  columnOffsets    Json?    // Array of column offsets: [0, 0, 70] for each column
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 }

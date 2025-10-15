@@ -20,7 +20,7 @@ export async function GET(
             curved: aud.curved,
             rows: aud.rows, // This is already JSON
             headerAlignments: aud.headerAlignments || [],
-            rightOffset: aud.rightOffset || 0,
+            columnOffsets: aud.columnOffsets || [0, 0, 0],
           });
         }
       }
@@ -48,7 +48,7 @@ export async function GET(
       curved: aud.curved,
       rows: aud.rows, // This is already JSON
       headerAlignments: aud.headerAlignments || [],
-      rightOffset: aud.rightOffset || 0,
+      columnOffsets: aud.columnOffsets || [0, 0, 0],
     });
   } catch (error) {
     return NextResponse.json(

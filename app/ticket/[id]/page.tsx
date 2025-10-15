@@ -124,7 +124,6 @@ async function getAuditoriumData(eventId: string) {
         curved: only.curved,
         rows: only.rows,
         headerAlignments: only.headerAlignments || [],
-        rightOffset: only.rightOffset || 0
       } as any;
     }
   } catch {}
@@ -156,7 +155,6 @@ async function getAuditoriumDataForSeats(eventId: string, seats: string[] | unde
         curved: only.curved,
         rows: only.rows,
         headerAlignments: only.headerAlignments || [],
-        rightOffset: only.rightOffset || 0
       } as any;
     }
 
@@ -174,7 +172,6 @@ async function getAuditoriumDataForSeats(eventId: string, seats: string[] | unde
             curved: a.curved,
             rows: a.rows,
             headerAlignments: a.headerAlignments || [],
-            rightOffset: a.rightOffset || 0
           } as any;
         }
       }
@@ -188,7 +185,6 @@ async function getAuditoriumDataForSeats(eventId: string, seats: string[] | unde
       curved: a.curved,
       rows: a.rows,
       headerAlignments: a.headerAlignments || [],
-      rightOffset: a.rightOffset || 0
     } as any;
   } catch {}
   // Final fallback: attempt to read local seed JSON (bookmyseat.Auditorium.json)
@@ -222,7 +218,6 @@ async function getAuditoriumDataForSeats(eventId: string, seats: string[] | unde
           curved: a.curved,
           rows: a.rows,
           headerAlignments: a.headerAlignments || [],
-          rightOffset: a.rightOffset || 0
         } as any;
       }
     }

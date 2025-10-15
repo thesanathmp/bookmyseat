@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import RecentEventsShortcut from '@/components/RecentEventsShortcut';
-
+import { authenticatedFetch } from '@/lib/api-utils';
 const EventsByMonthChart = dynamic(() => import('../../../components/EventsByMonthChart'), { ssr: false });
 const OwnerVisualEditor = dynamic(() => import('../../organiser/visual-editor/page'), { ssr: false });
 
@@ -75,6 +75,24 @@ export default function OwnerDashboard() {
   const [foodEditing, setFoodEditing] = useState(false);
   const [foodDeletingId, setFoodDeletingId] = useState<string | null>(null);
   const [foodEditDraft, setFoodEditDraft] = useState<any | null>(null);
+  const [selectedEventForFood, setSelectedEventForFood] = useState<string | null>(null);
+  const [selectedFoodItems, setSelectedFoodItems] = useState<string[]>([]);
+  const [foodAssignmentLoading, setFoodAssignmentLoading] = useState(false);
+  const [foodAssignmentError, setFoodAssignmentError] = useState<string | null>(null);
+  const [eventAssignedFood, setEventAssignedFood] = useState<string[]>([]);
+  const [refreshingAfterOperation, setRefreshingAfterOperation] = useState(false);
+  
+  // Posts management state
+  const [selectedEventForPosts, setSelectedEventForPosts] = useState<string | null>(null);
+  const [eventPosts, setEventPosts] = useState<any[]>([]);
+  const [postsLoading, setPostsLoading] = useState(false);
+  const [postsError, setPostsError] = useState<string | null>(null);
+  const [showCreatePostModal, setShowCreatePostModal] = useState(false);
+  const [createPostLoading, setCreatePostLoading] = useState(false);
+  const [postFormData, setPostFormData] = useState({
+    description: '',
+    image: null as File | null
+  });
 
 
   // Close dropdown when clicking outside, but not when in dropdown submenu
@@ -187,7 +205,7 @@ export default function OwnerDashboard() {
         setAuditoriumsError(null);
         setAuditoriumsLoading(true);
         const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-        const res = await fetch('/api/auditoriums', { headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {} });
+        const res = await authenticatedFetch('/api/auditoriums');
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
           throw new Error(data?.error || 'Failed to load auditoriums');
@@ -224,7 +242,7 @@ export default function OwnerDashboard() {
   const openAuditoriumEdit = async (id: string) => {
     try {
       const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-      const res = await fetch(`/api/auditoriums/${id}`, { headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {} });
+      const res = await authenticatedFetch(`/api/auditoriums/${id}`);
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data?.error || 'Failed to load auditorium');
@@ -238,7 +256,7 @@ export default function OwnerDashboard() {
         rows: item?.rows || [],
         priceCategories: item?.priceCategories || [],
         headerAlignments: item?.headerAlignments || [],
-        rightOffset: item?.rightOffset || 0,
+        columnOffsets: item?.columnOffsets || [0, 0, 0],
       };
       setAuditoriumEditDraft(draft);
       setAuditoriumEditData(draft);
@@ -272,7 +290,7 @@ export default function OwnerDashboard() {
           rows: auditoriumEditDraft.rows,
           priceCategories: auditoriumEditDraft.priceCategories,
           headerAlignments: auditoriumEditDraft.headerAlignments,
-          rightOffset: auditoriumEditDraft.rightOffset,
+          columnOffsets: auditoriumEditDraft.columnOffsets,
         }),
       });
       if (!res.ok) {
@@ -316,7 +334,7 @@ export default function OwnerDashboard() {
       setFoodItemsError(null);
       setFoodItemsLoading(true);
       const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-      const res = await fetch('/api/food', { headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {} });
+      const res = await authenticatedFetch('/api/food');
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data?.error || 'Failed to load food items');
@@ -337,20 +355,21 @@ export default function OwnerDashboard() {
         setFoodItemsError(null);
         setFoodItemsLoading(true);
         const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-        const res = await fetch('/api/food', { headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {} });
+        const res = await authenticatedFetch('/api/food');
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
           throw new Error(data?.error || 'Failed to load food items');
         }
         const data = await res.json();
-        setFoodItems(Array.isArray(data) ? data : []);
+        const foodItems = Array.isArray(data) ? data : [];
+        setFoodItems(foodItems);
       } catch (e: any) {
         setFoodItemsError(e.message || 'Error loading food items');
       } finally {
         setFoodItemsLoading(false);
       }
     };
-    if (activeSection === 'manage-food-items') {
+    if (activeSection === 'manage-food-items' || activeSection === 'assign-food-events') {
       loadFoods();
     }
   }, [activeSection]);
@@ -421,6 +440,160 @@ export default function OwnerDashboard() {
     }
   };
 
+  // Food assignment functions
+  const handleFoodItemToggle = (foodItemId: string) => {
+    setSelectedFoodItems(prev => 
+      prev.includes(foodItemId) 
+        ? prev.filter(id => id !== foodItemId)
+        : [...prev, foodItemId]
+    );
+  };
+
+  const loadEventAssignedFood = async (eventId: string) => {
+    try {
+      const event = allEvents.find(e => String(e._id || e.id) === eventId);
+      if (event && event.assignedfoodId) {
+        setEventAssignedFood(event.assignedfoodId);
+      } else {
+        setEventAssignedFood([]);
+      }
+    } catch (error) {
+      console.error('Error loading assigned food:', error);
+      setEventAssignedFood([]);
+    }
+  };
+
+  // Watch for changes in allEvents and update assigned food if we have a selected event
+  useEffect(() => {
+    if (selectedEventForFood && allEvents.length > 0) {
+      loadEventAssignedFood(selectedEventForFood);
+    }
+  }, [allEvents, selectedEventForFood]);
+
+  const assignFoodToEvent = async () => {
+    if (!selectedEventForFood || selectedFoodItems.length === 0) {
+      setFoodAssignmentError('Please select an event and at least one food item');
+      return;
+    }
+
+    try {
+      setFoodAssignmentLoading(true);
+      setFoodAssignmentError(null);
+      
+      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const res = await fetch('/api/food/assign', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(ownerToken ? { 'Authorization': `Bearer ${ownerToken}` } : {})
+        },
+        body: JSON.stringify({
+          eventId: selectedEventForFood,
+          foodItemIds: selectedFoodItems
+        })
+      });
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error || 'Failed to assign food items');
+      }
+
+      // Reset selections and refresh events data
+      setSelectedFoodItems([]);
+      setRefreshingAfterOperation(true);
+      
+      // Refresh events data to get updated assigned food items
+      const refreshEvents = async () => {
+        try {
+          const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+          const res = await fetch('/api/events', {
+            method: 'GET',
+            headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
+          });
+          if (res.ok) {
+            const data = await res.json();
+            const events = Array.isArray(data) ? data : [];
+            setAllEvents(events);
+            
+            // The useEffect will automatically update assigned food when allEvents changes
+          }
+        } catch (error) {
+          console.error('Error refreshing events:', error);
+        } finally {
+          setRefreshingAfterOperation(false);
+        }
+      };
+      
+      await refreshEvents();
+    } catch (e: any) {
+      setFoodAssignmentError(e.message || 'Failed to assign food items');
+    } finally {
+      setFoodAssignmentLoading(false);
+    }
+  };
+
+  const removeFoodFromEvent = async () => {
+    if (!selectedEventForFood || selectedFoodItems.length === 0) {
+      setFoodAssignmentError('Please select an event and at least one food item');
+      return;
+    }
+
+    try {
+      setFoodAssignmentLoading(true);
+      setFoodAssignmentError(null);
+      
+      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const res = await fetch('/api/food/assign', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(ownerToken ? { 'Authorization': `Bearer ${ownerToken}` } : {})
+        },
+        body: JSON.stringify({
+          eventId: selectedEventForFood,
+          foodItemIds: selectedFoodItems
+        })
+      });
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error || 'Failed to remove food items');
+      }
+
+      // Reset selections and refresh events data
+      setSelectedFoodItems([]);
+      setRefreshingAfterOperation(true);
+      
+      // Refresh events data to get updated assigned food items
+      const refreshEvents = async () => {
+        try {
+          const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+          const res = await fetch('/api/events', {
+            method: 'GET',
+            headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
+          });
+          if (res.ok) {
+            const data = await res.json();
+            const events = Array.isArray(data) ? data : [];
+            setAllEvents(events);
+            
+            // The useEffect will automatically update assigned food when allEvents changes
+          }
+        } catch (error) {
+          console.error('Error refreshing events:', error);
+        } finally {
+          setRefreshingAfterOperation(false);
+        }
+      };
+      
+      await refreshEvents();
+    } catch (e: any) {
+      setFoodAssignmentError(e.message || 'Failed to remove food items');
+    } finally {
+      setFoodAssignmentLoading(false);
+    }
+  };
+
   // Fetch organisers list when list section is active
   useEffect(() => {
     const fetchOrganisers = async () => {
@@ -465,14 +638,16 @@ export default function OwnerDashboard() {
           throw new Error(data?.error || 'Failed to load events');
         }
         const data = await res.json();
-        setAllEvents(Array.isArray(data) ? data : []);
+        const events = Array.isArray(data) ? data : [];
+        console.log('Loaded events for posts management:', events.length, 'events');
+        setAllEvents(events);
       } catch (e: any) {
         setAllEventsError(e.message || 'Error loading events');
       } finally {
         setAllEventsLoading(false);
       }
     };
-    if (activeSection === 'manage-events') {
+    if (activeSection === 'manage-events' || activeSection === 'assign-food-events' || activeSection === 'posts-management') {
       fetchAllEvents();
     }
   }, [activeSection]);
@@ -586,6 +761,10 @@ export default function OwnerDashboard() {
         {
           label: 'Event Priority',
           action: () => setActiveSection('event-priority')
+        },
+        {
+          label: 'Posts Management',
+          action: () => setActiveSection('posts-management')
         }
       ]
     },
@@ -622,6 +801,10 @@ export default function OwnerDashboard() {
         {
           label: 'Manage Food Items',
           action: () => setActiveSection('manage-food-items')
+        },
+        {
+          label: 'Assign Food to Events',
+          action: () => setActiveSection('assign-food-events')
         }
       ]
     },
@@ -687,6 +870,73 @@ export default function OwnerDashboard() {
     } finally {
       setSettingPriority(null);
     }
+  };
+
+  // Posts management functions
+  const loadEventPosts = async (eventId: string) => {
+    try {
+      setPostsLoading(true);
+      setPostsError(null);
+      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const response = await authenticatedFetch(`/api/events/${eventId}/posts`, {
+        headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {}
+      });
+      
+      if (response.ok) {
+        const posts = await response.json();
+        setEventPosts(posts);
+      } else {
+        setPostsError('Failed to load posts');
+      }
+    } catch (error) {
+      console.error('Error loading posts:', error);
+      setPostsError('Failed to load posts');
+    } finally {
+      setPostsLoading(false);
+    }
+  };
+
+  const createPost = async () => {
+    if (!selectedEventForPosts || !postFormData.description || !postFormData.image) {
+      alert('Please fill in all fields');
+      return;
+    }
+
+    try {
+      setCreatePostLoading(true);
+      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      
+      const formData = new FormData();
+      formData.append('description', postFormData.description);
+      formData.append('image', postFormData.image);
+
+      const response = await authenticatedFetch(`/api/events/${selectedEventForPosts}/posts`, {
+        method: 'POST',
+        body: formData
+        // Don't set Content-Type header - let browser set it automatically for FormData
+      });
+
+      if (response.ok) {
+        setShowCreatePostModal(false);
+        setPostFormData({ description: '', image: null });
+        // Refresh posts
+        await loadEventPosts(selectedEventForPosts);
+        alert('Post created successfully!');
+      } else {
+        const error = await response.json().catch(() => ({}));
+        alert(error.error || 'Failed to create post');
+      }
+    } catch (error) {
+      console.error('Error creating post:', error);
+      alert('Failed to create post');
+    } finally {
+      setCreatePostLoading(false);
+    }
+  };
+
+  const handleEventSelectForPosts = (eventId: string) => {
+    setSelectedEventForPosts(eventId);
+    loadEventPosts(eventId);
   };
 
   function OrganiserCreateForm() {
@@ -1185,9 +1435,9 @@ export default function OwnerDashboard() {
                   }}
                   className={`w-full flex items-center justify-between px-4 py-3 rounded-lg text-left transition-colors ${
                     activeSection === item.id || 
-                    (item.id === 'events' && (activeSection === 'event-create' || activeSection === 'manage-events' || activeSection === 'event-priority' || eventsDropdownOpen)) ||
+                    (item.id === 'events' && (activeSection === 'event-create' || activeSection === 'manage-events' || activeSection === 'event-priority' || activeSection === 'posts-management' || eventsDropdownOpen)) ||
                     (item.id === 'organisers' && (activeSection === 'organiser-create' || activeSection === 'manage-organisers' || organisersDropdownOpen)) ||
-                    (item.id === 'food-items' && (activeSection === 'add-food-item' || activeSection === 'manage-food-items' || foodDropdownOpen)) ||
+                    (item.id === 'food-items' && (activeSection === 'add-food-item' || activeSection === 'manage-food-items' || activeSection === 'assign-food-events' || foodDropdownOpen)) ||
                     (item.id === 'auditoriums' && (activeSection === 'all-audi' || activeSection === 'manage-audi' || auditoriumsDropdownOpen))
                       ? 'bg-[#f09536] text-white'
                       : 'text-gray-700 hover:bg-gray-100'
@@ -1195,9 +1445,9 @@ export default function OwnerDashboard() {
                 >
                   <div className="flex items-center gap-3">
                     <span className={`${activeSection === item.id || 
-                      (item.id === 'events' && (activeSection === 'event-create' || activeSection === 'manage-events' || activeSection === 'event-priority' || eventsDropdownOpen)) ||
+                      (item.id === 'events' && (activeSection === 'event-create' || activeSection === 'manage-events' || activeSection === 'event-priority' || activeSection === 'posts-management' || eventsDropdownOpen)) ||
                       (item.id === 'organisers' && (activeSection === 'organiser-create' || activeSection === 'manage-organisers' || organisersDropdownOpen)) ||
-                      (item.id === 'food-items' && (activeSection === 'add-food-item' || activeSection === 'manage-food-items' || foodDropdownOpen)) ||
+                      (item.id === 'food-items' && (activeSection === 'add-food-item' || activeSection === 'manage-food-items' || activeSection === 'assign-food-events' || foodDropdownOpen)) ||
                       (item.id === 'auditoriums' && (activeSection === 'all-audi' || activeSection === 'manage-audi' || auditoriumsDropdownOpen))
                         ? 'text-white' : 'text-gray-700'}`}>{item.icon}</span>
                     <span className="font-medium">{item.label}</span>
@@ -1282,6 +1532,7 @@ export default function OwnerDashboard() {
                           className={`w-full flex items-center justify-between px-4 py-2 text-sm rounded-lg transition-colors ml-2 ${
                             (dropdownItem.label === 'Add Food Item' && activeSection === 'add-food-item') ||
                             (dropdownItem.label === 'Manage Food Items' && activeSection === 'manage-food-items') ||
+                            (dropdownItem.label === 'Assign Food to Events' && activeSection === 'assign-food-events') ||
                             (dropdownItem.label === 'Manage  Audi' && activeSection === 'manage-audi') ||
                             (dropdownItem.label === 'Create Audi' && activeSection === 'create-audi') ||
                             (dropdownItem.label === 'Manage Audi' && activeSection === 'manage-audi')
@@ -1446,6 +1697,105 @@ export default function OwnerDashboard() {
             <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
               <h2 className="text-xl font-semibold text-gray-900 mb-4">Auditoriums</h2>
               <p className="text-gray-600">Auditorium management interface will be implemented here.</p>
+            </div>
+          )}
+
+          {/* Posts Management Section */}
+          {activeSection === 'posts-management' && (
+            <div className="space-y-6">
+              <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
+                <h2 className="text-xl font-semibold text-gray-900 mb-4">Posts Management</h2>
+                <p className="text-gray-600 mb-6">Create and manage posts for events to keep subscribers updated.</p>
+                
+                {/* Event Selection */}
+                <div className="mb-6">
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Select Event</label>
+                  {allEventsLoading ? (
+                    <div className="flex items-center justify-center py-4">
+                      <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-[#f09536]"></div>
+                      <span className="ml-2 text-gray-600">Loading events...</span>
+                    </div>
+                  ) : allEventsError ? (
+                    <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-3">
+                      {allEventsError}
+                    </div>
+                  ) : (
+                    <select
+                      value={selectedEventForPosts || ''}
+                      onChange={(e) => handleEventSelectForPosts(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#f09536] focus:border-transparent"
+                    >
+                      <option value="">Choose an event...</option>
+                      {allEvents.map((event) => (
+                        <option key={event._id || event.id} value={event._id || event.id}>
+                          {event.name} - {new Date(event.date).toLocaleDateString()}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {allEvents.length === 0 && !allEventsLoading && !allEventsError && (
+                    <p className="text-sm text-gray-500 mt-2">No events available</p>
+                  )}
+                </div>
+
+                {/* Create Post Button */}
+                {selectedEventForPosts && (
+                  <div className="mb-6">
+                    <button
+                      onClick={() => setShowCreatePostModal(true)}
+                      className="bg-[#f09536] text-white px-4 py-2 rounded-lg hover:bg-[#e0852e] transition-colors duration-200 flex items-center gap-2"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                      </svg>
+                      Create New Post
+                    </button>
+                  </div>
+                )}
+
+                {/* Posts List */}
+                {selectedEventForPosts && (
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-900 mb-4">Event Posts</h3>
+                    {postsLoading ? (
+                      <div className="flex items-center justify-center py-8">
+                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-[#f09536]"></div>
+                        <span className="ml-2 text-gray-600">Loading posts...</span>
+                      </div>
+                    ) : postsError ? (
+                      <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-3">{postsError}</div>
+                    ) : eventPosts.length > 0 ? (
+                      <div className="space-y-4">
+                        {eventPosts.map((post, index) => (
+                          <div key={post._id || index} className="bg-gray-50 rounded-lg p-4 border border-gray-200">
+                            <div className="flex items-start gap-4">
+                              <img 
+                                src={post.image} 
+                                alt="Post" 
+                                className="w-16 h-16 object-cover rounded-lg flex-shrink-0" 
+                              />
+                              <div className="flex-1">
+                                <p className="text-gray-800 mb-2">{post.description}</p>
+                                <div className="flex items-center justify-between text-sm text-gray-500">
+                                  <span>Posted by {post.createdBy?.user_role || 'Owner'}</span>
+                                  <span>{new Date(post.createdAt).toLocaleDateString()}</span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-center py-8 text-gray-500">
+                        <svg className="w-12 h-12 mx-auto mb-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
+                        </svg>
+                        <p>No posts available for this event yet.</p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -1657,6 +2007,202 @@ export default function OwnerDashboard() {
             </div>
           )}
 
+          {/* Assign Food to Events Section */}
+          {activeSection === 'assign-food-events' && (
+            <div className="space-y-6">
+              <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
+                <div className="mb-6">
+                  <h2 className="text-2xl font-semibold text-gray-900">Assign Food Items to Events</h2>
+                  <p className="text-gray-600 text-sm">Select an event and assign food items to it</p>
+                </div>
+
+                {/* Event Selection */}
+                <div className="mb-6">
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Select Event</label>
+                  {allEventsLoading ? (
+                    <div className="flex items-center justify-center py-4 border border-gray-300 rounded-lg">
+                      <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-[#f09536]"></div>
+                      <span className="ml-2 text-gray-600">Loading events...</span>
+                    </div>
+                  ) : allEventsError ? (
+                    <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-3">
+                      {allEventsError}
+                    </div>
+                  ) : (
+                    <select
+                      value={selectedEventForFood || ''}
+                      onChange={(e) => {
+                        const eventId = e.target.value || null;
+                        setSelectedEventForFood(eventId);
+                        setSelectedFoodItems([]);
+                        if (eventId) {
+                          loadEventAssignedFood(eventId);
+                        } else {
+                          setEventAssignedFood([]);
+                        }
+                      }}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#f09536] focus:border-transparent"
+                    >
+                      <option value="">Choose an event...</option>
+                      {allEvents.filter(event => event.isApproved).map((event: any) => (
+                        <option key={event._id || event.id} value={event._id || event.id}>
+                          {event.name} - {new Date(event.date).toLocaleDateString()}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {!allEventsLoading && !allEventsError && allEvents.filter(event => event.isApproved).length === 0 && (
+                    <div className="text-center py-4 text-gray-500">
+                      No approved events available for food assignment.
+                    </div>
+                  )}
+                </div>
+
+                {/* Currently Assigned Food Items */}
+                {selectedEventForFood && (
+                  <div className="mb-6">
+                    <label className="block text-sm font-medium text-gray-700 mb-3">
+                      Currently Assigned Food Items
+                    </label>
+                    {eventAssignedFood.length > 0 ? (
+                      <div className="grid gap-2 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+                        {eventAssignedFood.map((foodId: string) => {
+                          const food = foodItems.find(f => String(f._id || f.id) === foodId);
+                          return food ? (
+                            <div key={foodId} className="border border-green-200 rounded-lg p-3 bg-green-50">
+                              <div className="flex items-center gap-2">
+                                {food.image ? (
+                                  <img src={food.image} alt={food.name} className="w-6 h-6 rounded object-cover" />
+                                ) : (
+                                  <div className="w-6 h-6 rounded bg-green-100 flex items-center justify-center text-green-600 text-xs">✓</div>
+                                )}
+                                <div className="flex-1">
+                                  <div className="font-medium text-green-900">{food.name}</div>
+                                  <div className="text-xs text-green-600">₹{Number(food.price || 0)}</div>
+                                </div>
+                              </div>
+                            </div>
+                          ) : null;
+                        })}
+                      </div>
+                    ) : (
+                      <div className="text-center py-4 text-gray-500 border border-gray-200 rounded-lg bg-gray-50">
+                        No food items assigned to this event yet.
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Food Items Selection */}
+                {selectedEventForFood && (
+                  <div className="mb-6">
+                    <label className="block text-sm font-medium text-gray-700 mb-3">Select Food Items to Assign/Remove</label>
+                    {foodItemsLoading ? (
+                      <div className="flex items-center justify-center py-8">
+                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-[#f09536]"></div>
+                        <span className="ml-2 text-gray-600">Loading food items...</span>
+                      </div>
+                    ) : foodItemsError ? (
+                      <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-3">
+                        {foodItemsError}
+                      </div>
+                    ) : foodItems.length === 0 ? (
+                      <div className="text-center py-8 text-gray-500">
+                        No food items available. <button onClick={() => setActiveSection('add-food-item')} className="text-[#f09536] hover:underline">Add some first</button>
+                      </div>
+                    ) : (
+                      <div className="grid gap-3 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+                        {foodItems.map((food: any) => (
+                          <div key={food._id || food.id} className="border border-gray-200 rounded-lg p-3 hover:shadow-sm">
+                            <label className="flex items-start gap-3 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={selectedFoodItems.includes(String(food._id || food.id))}
+                                onChange={() => handleFoodItemToggle(String(food._id || food.id))}
+                                className="mt-1 h-4 w-4 text-[#f09536] focus:ring-[#f09536] border-gray-300 rounded"
+                              />
+                              <div className="flex-1">
+                                <div className="flex items-center gap-2">
+                                  {food.image ? (
+                                    <img src={food.image} alt={food.name} className="w-8 h-8 rounded object-cover" />
+                                  ) : (
+                                    <div className="w-8 h-8 rounded bg-orange-50 flex items-center justify-center text-orange-600 text-sm">🍔</div>
+                                  )}
+                                  <div>
+                                    <div className="font-medium text-gray-900">{food.name}</div>
+                                    <div className="text-xs text-gray-500">{food.category}</div>
+                                  </div>
+                                </div>
+                                <div className="text-sm text-gray-600 mt-1">{food.description}</div>
+                                <div className="text-sm font-semibold text-gray-900 mt-1">₹{Number(food.price || 0)}</div>
+                              </div>
+                            </label>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Action Buttons */}
+                {selectedEventForFood && selectedFoodItems.length > 0 && (
+                  <div className="flex gap-3">
+                    <button
+                      onClick={assignFoodToEvent}
+                      disabled={foodAssignmentLoading || refreshingAfterOperation}
+                      className="px-4 py-2 bg-[#f09536] text-white rounded-lg hover:bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                    >
+                      {foodAssignmentLoading ? (
+                        <>
+                          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                          Assigning...
+                        </>
+                      ) : (
+                        'Assign Selected Food Items'
+                      )}
+                    </button>
+                    <button
+                      onClick={removeFoodFromEvent}
+                      disabled={foodAssignmentLoading || refreshingAfterOperation}
+                      className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                    >
+                      {foodAssignmentLoading ? (
+                        <>
+                          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                          Removing...
+                        </>
+                      ) : (
+                        'Remove Selected Food Items'
+                      )}
+                    </button>
+                  </div>
+                )}
+
+                {/* Error Message */}
+                {foodAssignmentError && (
+                  <div className="mt-4 bg-red-50 border border-red-200 text-red-800 rounded-lg p-3">
+                    {foodAssignmentError}
+                  </div>
+                )}
+
+                {/* Selected Items Summary */}
+                {selectedFoodItems.length > 0 && (
+                  <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                    <div className="text-sm font-medium text-blue-900 mb-2">
+                      Selected Food Items ({selectedFoodItems.length}):
+                    </div>
+                    <div className="text-sm text-blue-700">
+                      {selectedFoodItems.map(foodId => {
+                        const food = foodItems.find(f => String(f._id || f.id) === foodId);
+                        return food ? food.name : 'Unknown';
+                      }).join(', ')}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* All Auditoriums Section */}
           {activeSection === 'all-audi' && (
             <div className="space-y-6">
@@ -1830,7 +2376,7 @@ export default function OwnerDashboard() {
                             rows: payload.rows,
                             priceCategories: payload.priceCategories,
                             headerAlignments: payload.headerAlignments,
-                            rightOffset: payload.rightOffset
+                            columnOffsets: payload.columnOffsets,
                           }),
                         });
                         if (!res.ok) {
@@ -2349,7 +2895,7 @@ export default function OwnerDashboard() {
                     try {
                       setOrganiserDeleting(true);
                       const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-                      const res = await fetch(`/api/owner/organiser/${selectedOrganiserId}`, { method: 'DELETE', headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {} });
+                      const res = await authenticatedFetch(`/api/owner/organiser/${selectedOrganiserId}`, { method: 'DELETE' });
                       if (res.ok) {
                         setOrganisers((prev) => prev.filter((x) => ((x._id || x.id)?.toString?.() || x._id || x.id) !== selectedOrganiserId));
                         setSelectedOrganiserId(null);
@@ -2366,7 +2912,7 @@ export default function OwnerDashboard() {
                         setOrganiserSaving(true);
                         const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
                         const payload = { organiser: { email: organiserDetail.email, name: organiserDetail.name, role: 'ORGANISER', mobile: organiserDetail.mobile, password: organiserDetail.password || 'Temp1234', status: organiserDetail.status || 'ACTIVE' } };
-                        const res = await fetch(`/api/owner/organiser/${selectedOrganiserId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...(ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {}) }, body: JSON.stringify(payload) });
+                        const res = await authenticatedFetch(`/api/owner/organiser/${selectedOrganiserId}`, { method: 'PUT', body: JSON.stringify(payload) });
                         if (res.ok) {
                           setOrganisers((prev) => prev.map((x) => (((x._id || x.id)?.toString?.() || x._id || x.id) === selectedOrganiserId ? { ...x, ...organiserDetail } : x)));
                           setSelectedOrganiserId(null);
@@ -2607,6 +3153,57 @@ export default function OwnerDashboard() {
           )}
         </div>
       </div>
+
+      {/* Create Post Modal */}
+      {showCreatePostModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md mx-4">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">Create New Post</h3>
+            
+            <form onSubmit={(e) => { e.preventDefault(); createPost(); }}>
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-2">Description</label>
+                <textarea
+                  value={postFormData.description}
+                  onChange={(e) => setPostFormData({ ...postFormData, description: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#f09536] focus:border-transparent"
+                  rows={4}
+                  placeholder="Write your post description..."
+                  required
+                />
+              </div>
+              
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 mb-2">Image</label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setPostFormData({ ...postFormData, image: e.target.files?.[0] || null })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#f09536] focus:border-transparent"
+                  required
+                />
+              </div>
+              
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowCreatePostModal(false)}
+                  className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={createPostLoading}
+                  className="flex-1 px-4 py-2 bg-[#f09536] text-white rounded-lg hover:bg-[#e0852e] disabled:opacity-50"
+                >
+                  {createPostLoading ? 'Creating...' : 'Create Post'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

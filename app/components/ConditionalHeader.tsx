@@ -5,8 +5,8 @@ import { usePathname } from 'next/navigation';
 export default function ConditionalHeader() {
   const pathname = usePathname();
   
-  // Hide header on homepage, /home, owner dashboard, and organiser dashboard pages
-  if (pathname === '/' || pathname === '/home' || pathname.startsWith('/owner') || pathname.startsWith('/organiser/dashboard')) {
+  // Hide header on homepage, /home, owner dashboard, organiser dashboard, and booking pages
+  if (pathname === '/' || pathname === '/home' || pathname.startsWith('/owner') || pathname.startsWith('/organiser/dashboard') || pathname.startsWith('/booking')) {
     return null;
   }
 

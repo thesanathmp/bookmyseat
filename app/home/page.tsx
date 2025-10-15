@@ -167,9 +167,9 @@ export default function Home() {
       const isLoggedIn = Boolean(owner || org || gate || userToken);
 
       if (isLoggedIn) {
-        router.push(`/organiser/make-booking?eventId=${encodeURIComponent(eventId)}`);
+        router.push(`/booking?event=${encodeURIComponent(eventId)}`);
       } else {
-        router.push(`/login?redirect=${encodeURIComponent(`/organiser/make-booking?eventId=${eventId}`)}`);
+        router.push(`/login?redirect=${encodeURIComponent(`/booking?event=${eventId}`)}`);
       }
     }
   }
