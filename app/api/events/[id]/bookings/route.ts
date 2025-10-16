@@ -183,6 +183,7 @@ export async function POST(req: Request) {
     remaining: remaining,
     status: status,
     showUnPaidStatus: body.showUnPaidStatus,
+    food:body.food,
     createdBy: {
       user_id: current_userid,
       user_role: current_userrole,

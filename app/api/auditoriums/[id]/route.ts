@@ -30,7 +30,7 @@ export async function PUT(
     const { id } = params;
     const current_userrole = req.headers.get("user-role");
     const current_userid = req.headers.get("user-id");
-    if (current_userrole != "OWNER") {
+    if (current_userrole != "OWNER"&& current_userrole!="ORGANISER") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

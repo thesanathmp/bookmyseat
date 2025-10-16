@@ -58,6 +58,7 @@ export async function POST(req: NextRequest) {
           user_id: current_userid,
           user_role: current_userrole,
         },
+        isDeleted:false,
         createdAt: new Date(), // current timestamp
       });
 

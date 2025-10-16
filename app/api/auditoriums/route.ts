@@ -47,6 +47,7 @@ export async function POST(req: Request) {
       })),
       headerAlignments: headerAlignments || [],
       columnOffsets: columnOffsets || [0, 0, 0],
+     
     };
 
     const result = await mongoCreateAuditorium(
@@ -72,6 +73,7 @@ export async function POST(req: Request) {
       priceCategories: auditoriumData.priceCategories,
       headerAlignments: auditoriumData.headerAlignments,
       columnOffsets: auditoriumData.columnOffsets,
+      isDeleted:false
     });
   } catch (error: any) {
     return NextResponse.json(

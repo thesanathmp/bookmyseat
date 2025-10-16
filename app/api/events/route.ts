@@ -7,6 +7,7 @@ import {
 } from "@/lib/mongodb-direct";
 import path from "path";
 import { writeFile } from "fs/promises";
+import sharp from "sharp";
 
 // Force dynamic rendering
 export const dynamic = "force-dynamic";
@@ -47,6 +48,18 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    async function getImageDimensionsFromBuffer(buffer) {
+      try {
+        const metadata = await sharp(buffer).metadata();
+        console.log(metadata);
+        return { width: metadata.width, height: metadata.height };
+      } catch (error) {
+        console.error('Error getting image dimensions:', error);
+        return null;
+      }
+    }
+
+
     const formData = await req.formData();
 
     const name = formData.get("name")?.toString();
@@ -56,11 +69,12 @@ export async function POST(req: Request) {
     const subscription = formData.get("subscription") === "false";
     const foodItem = formData.get("foodItem") === "false";
     const locationUrl = formData.get("locationUrl")?.toString() || "";
+    const assignedorganisers=formData.get("organisers")?.toString()||"";
     const subscriptioncount = 0;
     const intrestcount = 0;
 
-    const exists = await getAuditoriumById(auditoriumId);
-    if (!exists) {
+    const auditorium = await getAuditoriumById(auditoriumId);
+    if (!auditorium) {
       return NextResponse.json(
         { error: "Auditorium Not Found." },
         { status: 409 }
@@ -68,6 +82,9 @@ export async function POST(req: Request) {
     }
 
     const file = formData.get("image") as File | null;
+    console.log(file);
+    // const dimensions = await getImageDimensions(file.size);
+    // console.log(dimensions);
 
     if (!name || !date || !auditoriumId || !file) {
       return NextResponse.json(
@@ -80,7 +97,36 @@ export async function POST(req: Request) {
 
     if (file) {
       const bytes = await file.arrayBuffer();
-      const buffer = Buffer.from(bytes);
+  const buffer = Buffer.from(bytes);
+
+  // ✅ Get dimensions before saving
+  const dimensions = await getImageDimensionsFromBuffer(buffer);
+
+  if (!dimensions) {
+    return NextResponse.json(
+      { error: "Unable to read image dimensions" },
+      { status: 400 }
+    );
+  }
+
+  // ✅ Example: Validate min/max size
+  if (dimensions.width < 1280 || dimensions.height < 640) {
+    return NextResponse.json(
+      {
+        error: `Allowed: 1280x640 or 500x750. Uploaded: ${dimensions.width}x${dimensions.height}`,
+      },
+      { status: 400 }
+    );
+  }
+
+  if (dimensions.width > 500 || dimensions.height > 750) {
+    return NextResponse.json(
+      {
+        error: `Allowed: 1280x640 or 500x750. Uploaded: ${dimensions.width}x${dimensions.height}`,
+      },
+      { status: 400 }
+    );
+  }
 
       const ext = path.extname(file.name);
       const fileName = `${Date.now()}_event_template${ext}`;
@@ -94,6 +140,8 @@ export async function POST(req: Request) {
       name,
       date: new Date(date),
       auditoriumId,
+      auditorium,
+      organisers: assignedorganisers,
       image: imagePath,
       bookedSeats: [],
       subscription,
@@ -106,6 +154,7 @@ export async function POST(req: Request) {
         user_id: current_userid,
         user_role: current_userrole,
       },
+      isApproved: current_userrole=="OWNER"?true:false,
       createdAt: new Date(),
       updatedAt: new Date(),
     };

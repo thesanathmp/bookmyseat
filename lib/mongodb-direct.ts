@@ -26,6 +26,7 @@ export async function createAuditorium(
         user_id: current_userid,
         user_role: current_userrole,
       },
+       isDeleted:false,
       createdAt: new Date(),
     });
 
@@ -139,6 +140,31 @@ export async function deleteAuditorium(auditoriumId: string) {
   }
 }
 
+export async function softdeleteAuditorium(auditoriumId: string) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection("Auditorium");
+
+    let doc = null as any;
+    // Try ObjectId lookup
+    try {
+      doc = await collection.findOneAndUpdate({
+        _id: new ObjectId(auditoriumId)
+      },{
+        $set:{
+          isDeleted:true
+        }
+      });
+    } catch {}
+    
+    return doc;
+  } catch (error) {
+    // MongoDB Error
+    throw error;
+  }
+}
+
 export async function getEvents(id: string, userId?: string) {
   try {
     await client.connect();
@@ -210,7 +236,7 @@ export async function createEvent(eventData: any) {
     const result = await collection.insertOne({
       ...eventData,
       isDeleted: false,
-      isApproved: false,
+      
       isPriority: false,
       priorityId: 0,
       createdAt: new Date(),
@@ -392,6 +418,29 @@ export async function softDeleteEvent(eventId: string) {
   }
 }
 
+export async function deleteEvent(eventId: string) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection("Event");
+
+    // Try ObjectId lookup first
+    let query: any;
+    try {
+      query = { _id: new ObjectId(eventId) };
+    } catch {
+      query = { _id: eventId as any };
+    }
+
+    const result = await collection.deleteOne(query);
+
+    return result;
+  } catch (error) {
+    // MongoDB Error
+    throw error;
+  }
+}
+
 export async function newBooking(bookingData: any) {
   try {
     await client.connect();
@@ -436,6 +485,7 @@ export async function newBooking(bookingData: any) {
     const result = await bookingCollection.insertOne({
       ...bookingData,
       seats: newSeats,
+      isDeleted:false,
       createdAt: new Date(),
       updatedAt: new Date(),
     });
@@ -1172,7 +1222,7 @@ export async function checkSeatExists(eventId: string, seats: string[]) {
       }
     }
 
-    await client.close();
+    console.log(unavailable);
 
     // 5️⃣ Return result
     return {
@@ -1288,6 +1338,21 @@ export async function deleteBookingByBookingId(bookingId: string) {
     const db = client.db();
     const collection = db.collection("Booking");
     const result = await collection.deleteOne({ _id: new ObjectId(bookingId) });
+    return result;
+  } catch (error) {
+    // MongoDB Error
+    throw error;
+  }
+}
+
+export async function softdeleteBookingByBookingId(bookingId: string) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection("Booking");
+    const result = await collection.findOneAndUpdate({ _id: new ObjectId(bookingId) },{$set:{
+      isDelete:true
+    }});
     return result;
   } catch (error) {
     // MongoDB Error

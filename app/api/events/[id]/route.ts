@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
   createEvent,
+  deleteEvent,
   getEventById,
   getEvents,
   softDeleteEvent,
@@ -47,7 +48,7 @@ export async function PUT(
     const current_userid = req.headers.get("user-id");
     const current_userrole = req.headers.get("user-role");
 
-    // ✅ Authorization check
+    // Authorization check
     if (!["ORGANISER", "OWNER"].includes(current_userrole || "")) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
@@ -57,13 +58,14 @@ export async function PUT(
     const name = formData.get("name")?.toString();
     const date = formData.get("date")?.toString();
     const auditoriumId = formData.get("auditoriumId")?.toString();
+    const auditorium=formData.get("auditorium")?.toString;
     const description = formData.get("description")?.toString() || "";
     const subscription = formData.get("subscription");
     const foodItem = formData.get("foodItem");
     const locationUrl = formData.get("locationUrl")?.toString();
     const file = formData.get("image") as File | null;
 
-    if (!name || !date || !auditoriumId) {
+    if (!name || !date || !auditoriumId||!auditorium) {
       return NextResponse.json(
         { error: "Missing required fields" },
         { status: 400 }
@@ -107,6 +109,7 @@ export async function PUT(
       name,
       date: new Date(date),
       auditoriumId,
+      auditorium,
       image: imagePath,
       subscription,
       foodItem,
@@ -153,9 +156,10 @@ export async function DELETE(
     }
 
     // Perform soft delete
-    const result = await softDeleteEvent(params.id);
-    if (result.matchedCount === 0) {
-      return NextResponse.json({ error: "Event not found" }, { status: 404 });
+    const result = await deleteEvent(params.id);
+    const details= await getEventById(params.id);
+    if (details) {
+      return NextResponse.json({ error: "Event Not Deleted." }, { status: 404 });
     }
 
     return NextResponse.json({
