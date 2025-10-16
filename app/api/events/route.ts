@@ -18,7 +18,7 @@ export async function GET(req: Request) {
     const current_userrole = req.headers.get("user-role");
 
     let list;
-    
+
     if (current_userrole === "ORGANISER") {
       // For organisers, get only their events
       list = await getEvents("organiser", current_userid);
@@ -51,14 +51,13 @@ export async function POST(req: Request) {
     async function getImageDimensionsFromBuffer(buffer) {
       try {
         const metadata = await sharp(buffer).metadata();
-        console.log(metadata);
+       
         return { width: metadata.width, height: metadata.height };
       } catch (error) {
-        console.error('Error getting image dimensions:', error);
+        console.error("Error getting image dimensions:", error);
         return null;
       }
     }
-
 
     const formData = await req.formData();
 
@@ -69,7 +68,7 @@ export async function POST(req: Request) {
     const subscription = formData.get("subscription") === "false";
     const foodItem = formData.get("foodItem") === "false";
     const locationUrl = formData.get("locationUrl")?.toString() || "";
-    const assignedorganisers=formData.get("organisers")?.toString()||"";
+    const assignedorganisers = formData.get("organisers")?.toString() || "";
     const subscriptioncount = 0;
     const intrestcount = 0;
 
@@ -97,36 +96,31 @@ export async function POST(req: Request) {
 
     if (file) {
       const bytes = await file.arrayBuffer();
-  const buffer = Buffer.from(bytes);
+      const buffer = Buffer.from(bytes);
 
-  // ✅ Get dimensions before saving
-  const dimensions = await getImageDimensionsFromBuffer(buffer);
+      
+      const dimensions = await getImageDimensionsFromBuffer(buffer);
 
-  if (!dimensions) {
-    return NextResponse.json(
-      { error: "Unable to read image dimensions" },
-      { status: 400 }
-    );
-  }
+      if (!dimensions) {
+        return NextResponse.json(
+          { error: "Unable to read image dimensions" },
+          { status: 400 }
+        );
+      }
 
-  // ✅ Example: Validate min/max size
-  if (dimensions.width < 1280 || dimensions.height < 640) {
-    return NextResponse.json(
-      {
-        error: `Allowed: 1280x640 or 500x750. Uploaded: ${dimensions.width}x${dimensions.height}`,
-      },
-      { status: 400 }
-    );
-  }
-
-  if (dimensions.width > 500 || dimensions.height > 750) {
-    return NextResponse.json(
-      {
-        error: `Allowed: 1280x640 or 500x750. Uploaded: ${dimensions.width}x${dimensions.height}`,
-      },
-      { status: 400 }
-    );
-  }
+      if (
+        !(
+          (dimensions.width === 1280 && dimensions.height === 640) ||
+          (dimensions.width === 500 && dimensions.height === 750)
+        )
+      ) {
+        return NextResponse.json(
+          {
+            error: `Allowed image dimensions: 1280x640 or 500x750. Uploaded: ${dimensions.width}x${dimensions.height}`,
+          },
+          { status: 400 }
+        );
+      }
 
       const ext = path.extname(file.name);
       const fileName = `${Date.now()}_event_template${ext}`;
@@ -154,7 +148,7 @@ export async function POST(req: Request) {
         user_id: current_userid,
         user_role: current_userrole,
       },
-      isApproved: current_userrole=="OWNER"?true:false,
+      isApproved: current_userrole == "OWNER" ? true : false,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
