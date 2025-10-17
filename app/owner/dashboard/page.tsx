@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import RecentEventsShortcut from '@/components/RecentEventsShortcut';
 import { authenticatedFetch } from '@/lib/api-utils';
-const EventsByMonthChart = dynamic(() => import('../../../components/EventsByMonthChart'), { ssr: false });
+const EventsByMonthChart = dynamic(() => import('@/components/EventsByMonthChart'), { ssr: false });
 const OwnerVisualEditor = dynamic(() => import('../../organiser/visual-editor/page'), { ssr: false });
 
 export default function OwnerDashboard() {
@@ -1077,6 +1077,9 @@ export default function OwnerDashboard() {
     const [error, setError] = useState<string | null>(null);
     const [auditoriums, setAuditoriums] = useState<any[]>([]);
     const [auditoriumsLoading, setAuditoriumsLoading] = useState(false);
+    const [organisers, setOrganisers] = useState<any[]>([]);
+    const [organisersLoading, setOrganisersLoading] = useState(false);
+    const [selectedOrganisers, setSelectedOrganisers] = useState<string[]>([]);
 
     // Load auditoriums on component mount
     useEffect(() => {
@@ -1100,6 +1103,29 @@ export default function OwnerDashboard() {
       loadAuditoriums();
     }, []);
 
+    // Load organisers on component mount
+    useEffect(() => {
+      const loadOrganisers = async () => {
+        try {
+          setOrganisersLoading(true);
+          const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+          const res = await fetch('/api/owner/organiser/', {
+            headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
+          });
+          if (res.ok) {
+            const data = await res.json();
+            // The API returns organisers in a 'user' property
+            setOrganisers(Array.isArray(data.user) ? data.user : []);
+          }
+        } catch (e) {
+          console.error('Error loading organisers:', e);
+        } finally {
+          setOrganisersLoading(false);
+        }
+      };
+      loadOrganisers();
+    }, []);
+
     const handleSubmit = async (e: React.FormEvent) => {
       e.preventDefault();
       setError(null);
@@ -1121,6 +1147,7 @@ export default function OwnerDashboard() {
         formData.append('locationUrl', locationUrl);
         formData.append('subscription', subscription.toString());
         formData.append('foodItem', foodItem.toString());
+        formData.append('organisers', selectedOrganisers.join(','));
         if (image) {
           formData.append('image', image);
         }
@@ -1148,6 +1175,7 @@ export default function OwnerDashboard() {
         setSubscription(false);
         setFoodItem(false);
         setImage(null);
+        setSelectedOrganisers([]);
       } catch (err: any) {
         setError(err.message || 'Something went wrong');
       } finally {
@@ -1220,6 +1248,43 @@ export default function OwnerDashboard() {
               placeholder="https://maps.google.com/..."
             />
           </div>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-2">Assign Organisers (Optional)</label>
+          {organisersLoading ? (
+            <div className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-500">
+              Loading organisers...
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="max-h-40 overflow-y-auto border border-gray-200 rounded-lg bg-white">
+                {organisers.map((organiser) => (
+                  <label key={organiser._id || organiser.id} className="flex items-center px-4 py-2 hover:bg-gray-50 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={selectedOrganisers.includes(String(organiser._id || organiser.id))}
+                      onChange={(e) => {
+                        const organiserId = String(organiser._id || organiser.id);
+                        if (e.target.checked) {
+                          setSelectedOrganisers([...selectedOrganisers, organiserId]);
+                        } else {
+                          setSelectedOrganisers(selectedOrganisers.filter(id => id !== organiserId));
+                        }
+                      }}
+                      className="h-4 w-4 text-[#f09536] focus:ring-[#f09536] border-gray-300 rounded"
+                    />
+                    <span className="ml-3 text-sm text-gray-700">
+                      {organiser.name} ({organiser.email})
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {organisers.length === 0 && (
+                <p className="text-sm text-gray-500 text-center py-2">No organisers available</p>
+              )}
+            </div>
+          )}
         </div>
 
         <div>
@@ -2327,16 +2392,21 @@ export default function OwnerDashboard() {
 
           {/* Editor sidebar removed as requested */}
 
-          {/* Create Auditorium Section - Visual Seat Editor */}
+          {/* Create Venue Section - Visual Seat Editor */}
           {activeSection === 'create-audi' && (
             <div className="space-y-6">
               <div className="bg-white rounded-xl shadow-sm p-4 border border-gray-100">
                 <div className="mb-4">
-                  <h2 className="text-2xl font-semibold text-gray-900">Create Auditorium</h2>
+                  <h2 className="text-2xl font-semibold text-gray-900">Create Venue</h2>
                   <p className="text-gray-600 text-sm">Design your seating layout using the visual seat editor</p>
                 </div>
                 <div className="-m-4">
-                  <OwnerVisualEditor hideAuditoriumDropdown={true} />
+                  <OwnerVisualEditor 
+                    hideAuditoriumDropdown={true} 
+                    isCreateMode={true} 
+                    submitLabel="Create Venue"
+                    initialData={{ name: '' }}
+                  />
                 </div>
               </div>
             </div>
@@ -2601,15 +2671,16 @@ export default function OwnerDashboard() {
                       .map((event: any) => (
                       <div key={event._id || event.id} className="group bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-xl hover:border-[#f09536]/20 transition-all duration-300 transform hover:-translate-y-1">
                         {/* Event Image Header */}
-                        <div className="relative h-48 bg-gradient-to-br from-[#f09536]/10 to-orange-100">
+                        <div className="relative bg-gradient-to-br from-[#f09536]/10 to-orange-100">
                           {event.image ? (
                             <img 
                               src={event.image} 
                               alt={event.name}
-                              className="w-full h-full object-cover"
+                              className="w-full h-auto"
+                              style={{ aspectRatio: 'auto' }}
                             />
                           ) : (
-                            <div className="w-full h-full flex items-center justify-center">
+                            <div className="w-full h-48 flex items-center justify-center">
                               <div className="text-6xl text-[#f09536]/30">
                                 🎪
                               </div>

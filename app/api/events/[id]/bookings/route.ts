@@ -195,6 +195,12 @@ export async function POST(req: Request) {
   const newbookingresult = await getBookingByBookingId(
     res.insertedId.toString()
   );
+  
+  // Convert MongoDB _id to string for proper JSON serialization
+  if (newbookingresult && newbookingresult._id) {
+    (newbookingresult as any).id = newbookingresult._id.toString();
+    (newbookingresult as any).bookingId = newbookingresult._id.toString();
+  }
 
   // Attempt to send ticket link via WhatsApp and SMS (optional)
   try {

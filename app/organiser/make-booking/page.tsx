@@ -48,6 +48,7 @@ function MakeBookingContent() {
   const [zoom, setZoom] = useState(1);
   const [showAmount, setShowAmount] = useState(true);
   const [headerAlignments, setHeaderAlignments] = useState<('left' | 'center' | 'right')[]>([]);
+  const [columnOffsets, setColumnOffsets] = useState<number[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   // Removed category filter from make booking page
@@ -189,6 +190,7 @@ function MakeBookingContent() {
         });
         // Load layout settings from auditorium data
         setHeaderAlignments(audData.headerAlignments || []);
+        setColumnOffsets(audData.columnOffsets || [0, 0, 0]);
       } else {
         
       }
@@ -1018,6 +1020,40 @@ function MakeBookingContent() {
     }
   }
 
+  async function changeBookingStatus(bookingId: string, newStatus: string) {
+    const statusText = newStatus === 'PAID' ? 'BOOKED' : newStatus;
+    const confirmChange = confirm(`Change booking ${bookingId} status to ${statusText}?`);
+    if (!confirmChange) return;
+    
+    try {
+      const token = localStorage.getItem('orgToken');
+      if (!token) {
+        alert('No authentication token found');
+        return;
+      }
+      
+      const res = await fetch(`/api/bookings/${bookingId}`, {
+        method: 'PUT',
+        headers: { 
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}` 
+        },
+        body: JSON.stringify({ status: newStatus })
+      });
+      
+      if (res.ok) {
+        alert(`Booking status changed to ${statusText} successfully`);
+        // Refresh the bookings list and seat map
+        loadEventData();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err?.error || 'Failed to change booking status');
+      }
+    } catch (e) {
+      alert('Failed to change booking status');
+    }
+  }
+
   function editBooking(booking: any) {
     setEditingBooking(booking);
     setEditTotal(booking.total?.toString() || '');
@@ -1183,6 +1219,7 @@ function MakeBookingContent() {
                     sectioned={auditoriumMeta?.layoutType === 'sectioned'}
                     zoom={zoom}
                     headerAlignments={headerAlignments}
+                    columnOffsets={columnOffsets}
                     interactionMode={blockMode ? 'block' : 'book'}
                   />
                 </div>
@@ -1668,6 +1705,7 @@ function MakeBookingContent() {
                     <th className="py-2 pr-4 whitespace-nowrap text-left">Phone</th>
                     <th className="py-2 pr-4 text-left">Seats</th>
                     <th className="py-2 pr-4 text-left">Seat Category</th>
+                    <th className="py-2 pr-4 whitespace-nowrap text-left">Status</th>
                     <th className="py-2 pr-4 whitespace-nowrap text-left">Paid</th>
                     <th className="py-2 pr-4 whitespace-nowrap text-left">Remaining</th>
                     <th className="py-2 pr-4 whitespace-nowrap text-left">Created</th>
@@ -1675,7 +1713,22 @@ function MakeBookingContent() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredBookings.map((b: any) => (
+                  {filteredBookings.map((b: any) => {
+                    const getStatusDisplay = (status: string) => {
+                      switch (status) {
+                        case 'RESERVED':
+                          return { text: 'RESERVED', color: 'text-yellow-800 bg-yellow-100' };
+                        case 'PAID':
+                          return { text: 'BOOKED', color: 'text-green-800 bg-green-100' };
+                        case 'PENDING':
+                          return { text: 'PENDING', color: 'text-orange-800 bg-orange-100' };
+                        default:
+                          return { text: status || 'PENDING', color: 'text-gray-800 bg-gray-100' };
+                      }
+                    };
+                    const statusDisplay = getStatusDisplay(b.status);
+                    
+                    return (
                     <tr key={b.bookingId || b.id} className="border-t">
                       <td className="py-2 pr-4 whitespace-nowrap text-left">{b.bookingId || b.id}</td>
                       <td className="py-2 pr-4 whitespace-nowrap text-left">{typeof b.bookingNumber === 'number' ? b.bookingNumber : '-'}</td>
@@ -1683,6 +1736,11 @@ function MakeBookingContent() {
                       <td className="py-2 pr-4 whitespace-nowrap text-left">{b.phone ?? '-'}</td>
                       <td className="py-2 pr-4 max-w-[140px] truncate text-left">{(b.seats || []).join(', ')}</td>
                       <td className="py-2 pr-4 max-w-[160px] truncate text-left">{formatSeatCategoriesOnly(b.seats || [])}</td>
+                        <td className="py-2 pr-4 whitespace-nowrap text-left">
+                          <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${statusDisplay.color}`}>
+                            {statusDisplay.text}
+                          </span>
+                        </td>
                       <td className="py-2 pr-4 whitespace-nowrap text-left">{b.paid ?? '-'}</td>
                       <td className="py-2 pr-4 whitespace-nowrap text-left">{(b.remaining ?? ((b.total ?? 0) - (b.paid ?? 0)))}</td>
                       <td className="py-2 pr-4 whitespace-nowrap text-left">{b.createdAt ? formatCreatedDisplay(b.createdAt) : '-'}</td>
@@ -1699,6 +1757,18 @@ function MakeBookingContent() {
                             </svg>
                             View
                           </button>
+                            {b.status === 'RESERVED' && (
+                              <button
+                                onClick={() => changeBookingStatus(b.bookingId || b.id, 'PAID')}
+                                className="inline-flex items-center gap-1 text-green-600 hover:text-green-800 text-xs font-medium px-2 py-1 rounded hover:bg-green-50 transition-colors"
+                                title="Mark as Booked"
+                              >
+                                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                                </svg>
+                                Book
+                              </button>
+                            )}
                           <button
                             onClick={() => editBooking(b)}
                             className="inline-flex items-center gap-1 text-green-600 hover:text-green-800 text-xs font-medium px-2 py-1 rounded hover:bg-green-50 transition-colors"
@@ -1722,7 +1792,8 @@ function MakeBookingContent() {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
                 </table>
                 {filteredBookings.length === 0 && (

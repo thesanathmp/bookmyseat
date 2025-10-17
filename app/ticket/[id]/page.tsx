@@ -471,7 +471,8 @@ async function getEventTimeString(eventId: string) {
 }
 
 export default async function Ticket({ params }: any) {
-  const booking = await getBooking(params.id);
+  const resolvedParams = await params;
+  const booking = await getBooking(resolvedParams.id);
   if(!booking) return notFound();
   
   const resolvedEventName = booking.eventName || (booking.eventId ? await getEventName(booking.eventId) : '');
@@ -495,14 +496,30 @@ export default async function Ticket({ params }: any) {
   
   // No debug info in production
   
+  // Determine ticket background color based on status
+  const isReserved = booking.status === 'RESERVED';
+  const isPaid = booking.status === 'PAID' || booking.status === 'BOOKED';
+  const ticketBgClass = isReserved ? 'bg-amber-50' : isPaid ? 'bg-green-50' : 'bg-white';
+  const headerBgClass = isReserved ? 'bg-gradient-to-r from-amber-600 to-orange-600' : 'bg-gradient-to-r from-slate-800 to-slate-700';
+  
   return (
     <div className="max-w-xl mx-auto">
-      <div className="bg-white rounded-2xl shadow-lg ring-1 ring-black/5 overflow-hidden">
+      <div className={`${ticketBgClass} rounded-2xl shadow-lg ring-1 ring-black/5 overflow-hidden`}>
         {/* Header */}
-        <div className="px-6 py-5 bg-gradient-to-r from-slate-800 to-slate-700 text-white flex items-center justify-between">
+        <div className={`px-6 py-5 ${headerBgClass} text-white flex items-center justify-between`}>
           <div>
             <p className="text-xs uppercase tracking-wider text-white/70">Booking ID</p>
             <h3 className="text-2xl font-semibold">#{booking.bookingId}</h3>
+            {isReserved && (
+              <span className="inline-block mt-2 px-3 py-1 bg-amber-400 text-amber-900 text-xs font-bold rounded-full">
+                RESERVED
+              </span>
+            )}
+            {isPaid && (
+              <span className="inline-block mt-2 px-3 py-1 bg-green-400 text-green-900 text-xs font-bold rounded-full">
+                PAID
+              </span>
+            )}
           </div>
           {/* App Icon Logo */}
           <div className="flex items-center">
@@ -560,15 +577,37 @@ export default async function Ticket({ params }: any) {
               <p className="font-semibold text-slate-800">{Array.isArray(booking.seats) ? booking.seats.length : 0}</p>
             </div>
             {booking?.showAmount !== false && (
-              <div className="bg-slate-50 rounded-lg p-3">
-                <p className="text-xs text-slate-500">Amount</p>
-                <p className="font-semibold text-slate-900">₹{Number(booking.total || 0)}</p>
-                {/* {booking?.showUnPaidStatus === true && typeof booking?.remaining === 'number' && booking.remaining > 0 && (
-                  <p className="text-sm text-amber-700 mt-1">Remaining: ₹{Number(booking.remaining).toFixed(0)}</p>
-                )} */}
+              <div className={`rounded-lg p-3 ${isReserved ? 'bg-amber-100 border border-amber-300' : 'bg-slate-50'}`}>
+                <p className="text-xs text-slate-500">{isReserved ? 'To Pay' : 'Amount'}</p>
+                <p className={`font-semibold ${isReserved ? 'text-amber-900' : 'text-slate-900'}`}>₹{Number(booking.total || 0)}</p>
+                {isReserved && (
+                  <p className="text-xs text-amber-700 mt-1">⚠️ Payment Pending</p>
+                )}
               </div>
             )}
           </div>
+
+          {/* Reserved Payment Notice */}
+          {isReserved && (
+            <div className="mb-4 p-4 bg-amber-100 border-2 border-amber-400 rounded-xl">
+              <div className="flex items-start gap-3">
+                <div className="p-2 bg-amber-200 rounded-lg">
+                  <svg className="w-5 h-5 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                  </svg>
+                </div>
+                <div className="flex-1">
+                  <h4 className="font-bold text-amber-900 mb-1">Reservation - Payment Required</h4>
+                  <p className="text-sm text-amber-800">
+                    Your seats are reserved. Please contact the event organizer to complete payment and confirm your booking.
+                  </p>
+                  <p className="text-sm font-semibold text-amber-900 mt-2">
+                    Amount to Pay: ₹{Number(booking.total || 0)}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* QR */}
           <QRCodeDisplay bookingId={booking.bookingId} booking={booking} />

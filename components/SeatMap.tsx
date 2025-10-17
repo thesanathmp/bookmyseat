@@ -20,7 +20,7 @@ const scrollbarStyles = `
   }
 `;
 
-export default function SeatMap({ rows, booked, blocked = [], groups, selected, onToggle, curved = false, sectioned = false, zoom = 1, headerAlignments = [], interactionMode = 'book', highlight = [] }: any) {
+export default function SeatMap({ rows, booked, blocked = [], groups, selected, onToggle, curved = false, sectioned = false, zoom = 1, headerAlignments = [], columnOffsets = [], interactionMode = 'book', highlight = [] }: any) {
   // Calculate optimal seat size based on total seats
   const maxSeatsInRow = Math.max(...rows.map((r: any) => r.totalSeats));
   // Track scroll container to compute full-width divider line independent of viewport
@@ -410,33 +410,36 @@ export default function SeatMap({ rows, booked, blocked = [], groups, selected, 
               <div ref={contentRef} className="space-y-6 w-full pr-4">
               {groupedRows.map((g, gi) => (
                 <div key={`grp_${gi}`} className="space-y-3">
-                  {/* Per-column header with price and category centered for each section */}
+                  {/* Per-column header with price and category aligned for each section */}
                   <div className="w-full">
                     <div className="flex items-center justify-start">
                       {maxPerIndex.map((cnt, idx) => {
                         const widthPx = (cnt > 0
                           ? cnt * BLOCK_SEAT_PX + Math.max(0, cnt - 1) * BLOCK_GAP_PX
                           : BLOCK_SEAT_PX);
-                        // Skip showing price category in center column (index 1)
-                        if (idx === 1) {
+                        
+                        // Get alignment for this column index (global across all rows)
+                        const alignment = headerAlignments[idx];
+                        
+                        // If no alignment is set, don't show header for this column
+                        if (!alignment) {
                           return (
                             <div key={`hdr_${gi}_${idx}`} className="flex items-center justify-end mr-10 md:mr-14 flex-shrink-0" style={{ width: `${widthPx}px` }}>
-                              {/* Empty div for center column - no price category shown */}
+                              {/* Empty div for column with no header alignment */}
                             </div>
                           );
                         }
-                        // Get alignment for this column index
-                        const alignment = headerAlignments[idx] || 'center';
+                        
                         const alignClass = alignment === 'left' ? 'justify-start' : alignment === 'right' ? 'justify-end' : 'justify-center';
                         
-                        // Column offset handling (now managed via columnOffsets array)
-                        const currentRightOffset = 0; // Legacy offset removed
+                        // Get offset for this specific column
+                        const currentColumnOffset = columnOffsets[idx] || 0;
                         
                         return (
                           <div key={`hdr_${gi}_${idx}`} className={`flex items-center ${alignClass} mr-10 md:mr-14 flex-shrink-0`} style={{ width: `${widthPx}px` }}>
                             <div 
                               className="text-[11px] md:text-sm font-semibold text-slate-700 whitespace-nowrap text-center"
-                              style={{ transform: `translateX(${currentRightOffset}px)` }}
+                              style={{ transform: `translateX(${currentColumnOffset}px)` }}
                             >
                               ₹{g.price || 0} {String(g.category || '').toUpperCase()}
                             </div>

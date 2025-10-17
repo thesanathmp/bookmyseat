@@ -65,8 +65,8 @@ export async function POST(req: Request) {
     const date = formData.get("date")?.toString();
     const auditoriumId = formData.get("auditoriumId")?.toString();
     const description = formData.get("description")?.toString() || "";
-    const subscription = formData.get("subscription") === "false";
-    const foodItem = formData.get("foodItem") === "false";
+    const subscription = formData.get("subscription") === "true";
+    const foodItem = formData.get("foodItem") === "true";
     const locationUrl = formData.get("locationUrl")?.toString() || "";
     const assignedorganisers = formData.get("organisers")?.toString() || "";
     const subscriptioncount = 0;

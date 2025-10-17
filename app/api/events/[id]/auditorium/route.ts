@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getEventById, getAuditoriumById } from "@/lib/mongodb-direct";
+import { getEventById, getAuditoriumById, updateAuditorium } from "@/lib/mongodb-direct";
 
 export async function GET(
   req: Request,
@@ -53,6 +53,93 @@ export async function GET(
   } catch (error) {
     return NextResponse.json(
       { error: "Failed to fetch auditorium" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PUT(
+  req: Request,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const eventId = params.id;
+    const current_userid = req.headers.get("user-id");
+    const current_userrole = req.headers.get("user-role");
+
+    // Authorization check - allow both ORGANISER and OWNER
+    if (!["ORGANISER", "OWNER"].includes(current_userrole || "")) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    // Get the event to find the auditorium ID
+    const event = await getEventById(eventId);
+    if (!event || !event.auditoriumId) {
+      return NextResponse.json({ error: "Event or auditorium not found" }, { status: 404 });
+    }
+
+    const body = await req.json();
+    const {
+      name,
+      rows,
+      layoutType,
+      curved,
+      priceCategories,
+      headerAlignments,
+      columnOffsets,
+    } = body;
+
+    if (!name || !rows || !Array.isArray(rows)) {
+      return NextResponse.json(
+        {
+          error: "Invalid data: name and rows are required",
+          received: { name: !!name, rows: Array.isArray(rows) },
+        },
+        { status: 400 }
+      );
+    }
+
+    const auditoriumData = {
+      name,
+      layoutType: layoutType || "sectioned",
+      curved: layoutType === "sectioned" ? true : !!curved,
+      rows,
+      priceCategories: (priceCategories || []).map((cat: any) => ({
+        name: cat.name,
+        price: cat.price,
+      })),
+      headerAlignments: headerAlignments || [],
+      columnOffsets: columnOffsets || [0, 0, 0],
+    };
+
+    const result = await updateAuditorium(
+      auditoriumData,
+      current_userid,
+      current_userrole,
+      event.auditoriumId
+    );
+
+    return NextResponse.json({
+      message: {
+        status: "success",
+        message: "Auditorium Updated Successfully.",
+      },
+      id: event.auditoriumId,
+      name: auditoriumData.name,
+      createdBy: {
+        user_id: current_userid,
+        user_role: current_userrole,
+      },
+      layoutType: auditoriumData.layoutType,
+      curved: auditoriumData.curved,
+      rows: auditoriumData.rows,
+      priceCategories: auditoriumData.priceCategories,
+      headerAlignments: auditoriumData.headerAlignments,
+      columnOffsets: auditoriumData.columnOffsets,
+    });
+  } catch (error: any) {
+    return NextResponse.json(
+      { error: "Failed to update auditorium", details: error?.message },
       { status: 500 }
     );
   }

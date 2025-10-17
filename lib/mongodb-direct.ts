@@ -1368,8 +1368,8 @@ export async function getBookingByBookingId(bookingId: string) {
     const doc = await collection.findOne({ _id: new ObjectId(bookingId) });
     return doc;
   } catch (error) {
-    // MongoDB Error
-    throw error;
+    // MongoDB Error or invalid ObjectId format
+    return null;
   }
 }
 
@@ -1659,6 +1659,24 @@ export async function createDefaultOrganiser() {
     return { ...defaultOrganiser, _id: result.insertedId };
   } catch (error) {
     // Error creating default organiser
+    throw error;
+  }
+}
+
+export async function getOrganisers() {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection("Organiser");
+    
+    const organisers = await collection
+      .find({ role: "ORGANISER", isActive: true })
+      .project({ password: 0 }) // Exclude password from results
+      .toArray();
+    
+    return organisers;
+  } catch (error) {
+    console.error("Error fetching organisers:", error);
     throw error;
   }
 }

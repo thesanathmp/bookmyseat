@@ -20,6 +20,7 @@ function BookingContent() {
   const [error, setError] = useState('');
   const [zoom, setZoom] = useState(1);
   const [headerAlignments, setHeaderAlignments] = useState<('left' | 'center' | 'right')[]>([]);
+  const [columnOffsets, setColumnOffsets] = useState<number[]>([]);
   
   // Random seat selection state
   const [randomMode, setRandomMode] = useState(false);
@@ -231,6 +232,7 @@ function BookingContent() {
             setAuditorium(auditoriumData.rows || []);
             setAuditoriumMeta(auditoriumData);
             setHeaderAlignments(auditoriumData.headerAlignments || []);
+            setColumnOffsets(auditoriumData.columnOffsets || [0, 0, 0]);
             
             // Load available categories for random selection after auditorium is loaded
             await loadAvailableCategories();
@@ -811,6 +813,7 @@ function BookingContent() {
                           sectioned={auditoriumMeta?.layoutType === 'sectioned'}
                           zoom={zoom}
                           headerAlignments={headerAlignments}
+                          columnOffsets={columnOffsets}
                           interactionMode="book"
                         />
                       </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useRef } from 'react';
+import { authenticatedFetch } from '@/lib/api-utils';
 
 // Custom scrollbar styles
 const scrollbarStyles = `
@@ -90,11 +91,38 @@ type EditorProps = {
   submitLabel?: string;
   onSubmit?: (payload: any) => Promise<void> | void;
   hideAuditoriumDropdown?: boolean;
+  isCreateMode?: boolean; // New prop to indicate create venue mode
+  isOrganiserMode?: boolean; // New prop to indicate organiser-only mode (price editing only)
 };
 
-export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriumDropdown = false }: EditorProps) {
+export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriumDropdown = false, isCreateMode = false, isOrganiserMode = false }: EditorProps) {
   const [auditoriumsList, setAuditoriumsList] = useState<any[]>([]);
   const [selectedAuditoriumId, setSelectedAuditoriumId] = useState<string | null>(null);
+  
+  // Auto-detect organiser mode if not explicitly set
+  const [userRole, setUserRole] = useState<string | null>(() => {
+    // Check user role from localStorage synchronously on initial render
+    if (typeof window !== 'undefined') {
+      const token = localStorage.getItem('orgToken'); // Fixed: was 'organiserToken'
+      if (token) {
+        return 'ORGANISER';
+      }
+      const ownerToken = localStorage.getItem('ownerToken');
+      if (ownerToken) {
+        return 'OWNER';
+      }
+    }
+    return null;
+  });
+  
+  const actualIsOrganiserMode = isOrganiserMode || (userRole === 'ORGANISER');
+  
+  // Debug logging (can be removed in production)
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'development') {
+      console.log('Visual Editor - User Role:', userRole, '| Organiser Mode:', actualIsOrganiserMode);
+    }
+  }, [userRole, actualIsOrganiserMode]);
   const [rows, setRows] = useState<SeatRow[]>(() => Array.isArray(initialData?.rows) && initialData.rows.length > 0 ? initialData.rows : [
     { id: 'row-A', label: 'A', totalSeats: 10, category: '', price: undefined, disabledSeats: [] },
     { id: 'row-B', label: 'B', totalSeats: 12, category: '', price: undefined, disabledSeats: [] },
@@ -124,7 +152,32 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
   });
   const [isMobile, setIsMobile] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [updateMessage, setUpdateMessage] = useState<string | null>(null);
   
+  // Clean up preferred categories when categories are removed
+  useEffect(() => {
+    const currentCategoryNames = categories.map(c => c.name);
+    const validPreferredCategories = preferredCategories.filter(name => currentCategoryNames.includes(name));
+    
+    if (validPreferredCategories.length !== preferredCategories.length) {
+      setPreferredCategories(validPreferredCategories);
+    }
+  }, [categories, preferredCategories]);
+
+  // Clean up rows that have categories that no longer exist
+  useEffect(() => {
+    const currentCategoryNames = categories.map(c => c.name);
+    const hasInvalidCategories = rows.some(row => row.category && !currentCategoryNames.includes(row.category));
+    
+    if (hasInvalidCategories) {
+      setRows(prev => prev.map(row => ({
+        ...row,
+        category: row.category && currentCategoryNames.includes(row.category) ? row.category : '',
+        price: row.category && currentCategoryNames.includes(row.category) ? row.price : undefined
+      })));
+    }
+  }, [categories, rows]);
 
   // Load auditoriums list for organiser to choose from (only if dropdown is not hidden)
   useEffect(() => {
@@ -132,7 +185,7 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
     
     const load = async () => {
       try {
-        const res = await fetch('/api/auditoriums');
+        const res = await authenticatedFetch('/api/auditoriums');
         if (res.ok) {
           const data = await res.json();
           setAuditoriumsList(Array.isArray(data) ? data : []);
@@ -537,10 +590,6 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
   // Save/update auditorium via callback if provided
   async function saveAuditorium() {
     if (!onSubmit) return;
-    if (!auditoriumName.trim()) {
-      alert('Please enter an auditorium name');
-      return;
-    }
     if (rows.length === 0) {
       alert('Please add at least one row');
       return;
@@ -559,7 +608,7 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
 
     const payload = {
       id: initialData?._id || initialData?.id,
-      name: auditoriumName.trim(),
+      name: auditoriumName.trim() || initialData?.name || 'Updated Auditorium',
       layoutType: 'sectioned',
       rows: rowsWithPreferences,
       priceCategories: categories,
@@ -567,6 +616,124 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
       columnOffsets,
     };
     await onSubmit(payload);
+  }
+
+  // Update auditorium directly for organiser
+  async function updateAuditoriumDirect() {
+    if (rows.length === 0) {
+      alert('Please add at least one row');
+      return;
+    }
+
+    if (!selectedAuditoriumId) {
+      alert('Please select an auditorium to update');
+      return;
+    }
+
+    setIsUpdating(true);
+
+    // Apply preference-based disabled seats to rows before saving
+    const rowsWithPreferences = rows.map((row: any) => {
+      const manualDisabled = row.disabledSeats || [];
+      let preferenceDisabled: number[] = [];
+      if (preferredCategories.length > 0 && row.category && !preferredCategories.includes(row.category)) {
+        preferenceDisabled = Array.from({ length: row.totalSeats }, (_, i) => i + 1);
+      }
+      const allDisabled = Array.from(new Set([...manualDisabled, ...preferenceDisabled])).sort((a, b) => a - b);
+      return { ...row, disabledSeats: allDisabled };
+    });
+
+    try {
+      const response = await authenticatedFetch(`/api/auditoriums/${selectedAuditoriumId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          name: auditoriumName.trim() || initialData?.name || 'Updated Auditorium',
+          layoutType: 'sectioned',
+          rows: rowsWithPreferences,
+          priceCategories: categories,
+          headerAlignments,
+          columnOffsets,
+        }),
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        setUpdateMessage(`Auditorium "${result.name}" updated successfully!`);
+        setTimeout(() => setUpdateMessage(null), 5000); // Clear message after 5 seconds
+      } else {
+        const errorData = await response.json();
+        setUpdateMessage('Failed to update auditorium: ' + (errorData.error || 'Unknown error'));
+        setTimeout(() => setUpdateMessage(null), 5000); // Clear message after 5 seconds
+      }
+    } catch (error) {
+      console.error('Error updating auditorium:', error);
+      alert('Error updating auditorium. Please try again.');
+    } finally {
+      setIsUpdating(false);
+    }
+  }
+
+  // Create venue directly for owner
+  async function createVenueDirect() {
+    if (!auditoriumName.trim()) {
+      alert('Please enter a venue name');
+      return;
+    }
+    if (rows.length === 0) {
+      alert('Please add at least one row');
+      return;
+    }
+
+    // Apply preference-based disabled seats to rows before saving
+    const rowsWithPreferences = rows.map((row: any) => {
+      const manualDisabled = row.disabledSeats || [];
+      let preferenceDisabled: number[] = [];
+      if (preferredCategories.length > 0 && row.category && !preferredCategories.includes(row.category)) {
+        preferenceDisabled = Array.from({ length: row.totalSeats }, (_, i) => i + 1);
+      }
+      const allDisabled = Array.from(new Set([...manualDisabled, ...preferenceDisabled])).sort((a, b) => a - b);
+      return { ...row, disabledSeats: allDisabled };
+    });
+
+    try {
+      const response = await authenticatedFetch('/api/auditoriums', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          name: auditoriumName.trim() || 'New Venue',
+          layoutType: 'sectioned',
+          rows: rowsWithPreferences,
+          priceCategories: categories,
+          headerAlignments,
+          columnOffsets,
+        }),
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        alert(`Venue "${result.name}" created successfully!`);
+        // Reset form after successful creation
+        setAuditoriumName('');
+        setRows([
+          { id: 'row-A', label: 'A', totalSeats: 10, category: '', price: undefined, disabledSeats: [] },
+          { id: 'row-B', label: 'B', totalSeats: 12, category: '', price: undefined, disabledSeats: [] },
+        ]);
+        setCategories([]);
+        setHeaderAlignments([]);
+        setColumnOffsets([0, 0, 0]);
+      } else {
+        const errorData = await response.json();
+        alert('Failed to create venue: ' + (errorData.error || 'Unknown error'));
+      }
+    } catch (error) {
+      console.error('Error creating venue:', error);
+      alert('Error creating venue. Please try again.');
+    }
   }
 
   return (
@@ -614,9 +781,16 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
                   <span className="xs:hidden">Back</span>
                 </a>
               </div>
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Visual Seat Editor</h2>
-              <p className="text-xs sm:text-sm text-slate-500">Add rows, set categories and preview your layout.</p>
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+                {actualIsOrganiserMode ? 'Price Category Editor' : 'Visual Seat Editor'}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-500">
+                {actualIsOrganiserMode ? 'Edit price categories for your assigned auditorium.' : 'Add rows, set categories and preview your layout.'}
+              </p>
             </div>
+
+
+
           <div className="flex flex-wrap gap-1.5 sm:gap-2">
             {!hideAuditoriumDropdown && (
               <div className="flex items-center gap-2">
@@ -628,7 +802,7 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
                     setSelectedAuditoriumId(id);
                     if (!id) return;
                     try {
-                      const res = await fetch(`/api/auditoriums/${id}`);
+                      const res = await authenticatedFetch(`/api/auditoriums/${id}`);
                       if (res.ok) {
                         const data = await res.json();
                         const item = Array.isArray(data) ? data[0] : data;
@@ -644,97 +818,161 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
                     <option key={a._id || a.id} value={(a._id || a.id)?.toString?.() || a._id || a.id}>{a.name}</option>
                   ))}
                 </select>
+                {/* Update Auditorium Button for organiser mode - positioned near dropdown */}
+                {actualIsOrganiserMode && (
+                  <button
+                    onClick={updateAuditoriumDirect}
+                    disabled={isUpdating || !selectedAuditoriumId}
+                    className="px-3 py-1.5 sm:py-2 rounded-lg bg-blue-500 text-white hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors inline-flex items-center gap-1 sm:gap-2 text-sm font-medium whitespace-nowrap shadow-sm"
+                    title={!selectedAuditoriumId ? "Please select an auditorium first" : "Update Auditorium"}
+                    aria-label="Update Auditorium"
+                  >
+                    {isUpdating ? (
+                      <>
+                        <div className="animate-spin rounded-full h-3 w-3 sm:h-4 sm:w-4 border-b-2 border-white"></div>
+                        <span className="hidden sm:inline">Updating...</span>
+                      </>
+                    ) : (
+                      <>
+                        <svg className="w-3 h-3 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                        </svg>
+                        <span className="hidden sm:inline">Update Audi</span>
+                        <span className="sm:hidden">Update</span>
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
             )}
-              <button className="px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-cyan-500 text-white hover:bg-cyan-400 transition-colors inline-flex items-center gap-1 sm:gap-2 text-sm" onClick={addRow} title="Add Row" aria-label="Add Row">
-                <IconPlus className="w-3 h-3 sm:w-4 sm:h-4" />
-                <span className="hidden sm:inline">Add Row</span>
-                <span className="sm:hidden">Add</span>
-              </button>
-              <button className="px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 transition-colors inline-flex items-center gap-1 sm:gap-2 text-sm" onClick={handleImportClick} title="Import JSON" aria-label="Import JSON">
-                <svg className="w-3 h-3 sm:w-4 sm:h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="M12 3v12" /><path d="M8 11l4 4 4-4" /><path d="M20 21H4" />
-                </svg>
-                <span className="hidden sm:inline">Import JSON</span>
-                <span className="sm:hidden">Import</span>
-              </button>
+              {!actualIsOrganiserMode && (
+                <button className="px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-cyan-500 text-white hover:bg-cyan-400 transition-colors inline-flex items-center gap-1 sm:gap-2 text-sm" onClick={addRow} title="Add Row" aria-label="Add Row">
+                  <IconPlus className="w-3 h-3 sm:w-4 sm:h-4" />
+                  <span className="hidden sm:inline">Add Row</span>
+                  <span className="sm:hidden">Add</span>
+                </button>
+              )}
+              {!actualIsOrganiserMode && (
+                <button className="px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 transition-colors inline-flex items-center gap-1 sm:gap-2 text-sm" onClick={handleImportClick} title="Import JSON" aria-label="Import JSON">
+                  <svg className="w-3 h-3 sm:w-4 sm:h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d="M12 3v12" /><path d="M8 11l4 4 4-4" /><path d="M20 21H4" />
+                  </svg>
+                  <span className="hidden sm:inline">Import JSON</span>
+                  <span className="sm:hidden">Import</span>
+                </button>
+              )}
+              {/* Preview button - Available for both owners and organisers */}
               <button className="px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-lime-300 transition-colors inline-flex items-center gap-1 sm:gap-2 text-sm" onClick={()=>setShowPreview(true)} title="Preview" aria-label="Preview">
                 <IconEye className="w-3 h-3 sm:w-4 sm:h-4" />
                 <span className="hidden sm:inline">Preview</span>
                 <span className="sm:hidden">View</span>
               </button>
-              {onSubmit && (
-                <button className="px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 transition-colors inline-flex items-center gap-1 sm:gap-2 text-sm" onClick={saveAuditorium} title={submitLabel || 'Save Changes'} aria-label={submitLabel || 'Save Changes'}>
-                  <IconPlus className="w-3 h-3 sm:w-4 sm:h-4" />
-                  <span className="hidden sm:inline">{submitLabel || 'Save Changes'}</span>
-                  <span className="sm:hidden">Save</span>
+            </div>
+          </div>
+
+          {/* Venue/Auditorium Name Input */}
+          <div className="mb-4 sm:mb-5 p-3 sm:p-4 border rounded-xl bg-slate-50">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+              <label className="font-semibold text-slate-700 text-sm sm:text-base min-w-0 sm:w-32">
+                {isCreateMode ? 'Venue Name' : 'Auditorium Name'}
+              </label>
+              <input
+                type="text"
+                value={auditoriumName}
+                onChange={(e) => setAuditoriumName(e.target.value)}
+                placeholder={isCreateMode ? 'Enter venue name...' : 'Enter auditorium name...'}
+                disabled={actualIsOrganiserMode}
+                className={`flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm ${actualIsOrganiserMode ? 'bg-gray-100 cursor-not-allowed' : ''}`}
+              />
+              {/* Create/Update Button positioned near the name field - hidden for organiser mode */}
+              {!actualIsOrganiserMode && (
+                <button 
+                  className="px-4 py-2 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 transition-colors inline-flex items-center gap-2 text-sm font-medium whitespace-nowrap shadow-sm" 
+                  onClick={onSubmit ? saveAuditorium : (isCreateMode ? createVenueDirect : updateAuditoriumDirect)} 
+                  title={submitLabel || (isCreateMode ? "Create Venue" : "Update Auditorium")} 
+                  aria-label={submitLabel || (isCreateMode ? "Create Venue" : "Update Auditorium")}
+                >
+                  <IconPlus className="w-4 h-4" />
+                  <span>{submitLabel || (isCreateMode ? "Create Venue" : "Update Auditorium")}</span>
                 </button>
               )}
             </div>
-          </div>
-
-          {/* Section Alignment Control */}
-          <div className="mb-4 sm:mb-5 p-3 sm:p-4 border rounded-xl bg-blue-50">
-            {/* Preference multi-select (dropdown + checkboxes) */}
-            <div className="mt-3 sm:mt-4">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 mb-2">
-                <span className="font-semibold text-slate-700 text-sm sm:text-base">Preference</span>
-                <div className="relative w-full sm:w-auto">
-                  <button
-                    onClick={()=>setShowPreferenceDropdown(prev=>!prev)}
-                    className="w-full sm:w-auto px-2 sm:px-3 py-1.5 sm:py-2 border border-gray-300 rounded-lg bg-white hover:bg-gray-50 transition-colors inline-flex items-center justify-between gap-2 text-sm"
-                  >
-                    <span>{preferredCategories.length === 0 ? 'All Categories' : `${preferredCategories.length} Selected`}</span>
-                    <svg className="w-3 h-3 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </button>
-                  {showPreferenceDropdown && (
-                    <div className="absolute top-full left-0 right-0 sm:right-auto mt-1 w-full sm:w-64 bg-white border border-gray-300 rounded-lg shadow-lg z-10 p-2 sm:p-3">
-                      <div className="mb-2">
-                        <label className="inline-flex items-center gap-2 text-xs sm:text-sm cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={preferredCategories.length === 0}
-                            onChange={(e)=>{
-                              if (e.target.checked) setPreferredCategories([]); // All
-                              else setPreferredCategories(categories.map(c=>c.name));
-                            }}
-                          />
-                          <span>All Categories</span>
-                        </label>
-                      </div>
-                      <div className="space-y-1 max-h-32 overflow-y-auto">
-                        {Array.from(new Set([...(categories.map(c=>c.name)), ...rows.map(r=>r.category||'').filter(Boolean) as string[]]))
-                          .map((name)=> (
-                          <label key={name} className="flex items-center gap-2 text-xs sm:text-sm cursor-pointer hover:bg-gray-50 p-1 rounded">
-                            <input
-                              type="checkbox"
-                              checked={preferredCategories.length===0 ? true : preferredCategories.includes(name)}
-                              onChange={(e)=>{
-                                if (preferredCategories.length === 0) {
-                                  // When switching from All to explicit, seed with all then toggle one
-                                  const all = Array.from(new Set([...(categories.map(c=>c.name)), ...rows.map(r=>r.category||'').filter(Boolean) as string[]]));
-                                  const next = e.target.checked ? all : all.filter(n=>n!==name);
-                                  setPreferredCategories(next);
-                                } else {
-                                  setPreferredCategories(prev => e.target.checked ? Array.from(new Set([...prev, name])) : prev.filter(n=>n!==name));
-                                }
-                              }}
-                            />
-                            <span>{name}</span>
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+            {actualIsOrganiserMode && (
+              <div className="mt-2 space-y-2">
+                {updateMessage && (
+                  <div className={`p-3 rounded-lg text-sm ${
+                    updateMessage.includes('successfully') 
+                      ? 'bg-green-50 border border-green-200 text-green-800' 
+                      : 'bg-red-50 border border-red-200 text-red-800'
+                  }`}>
+                    {updateMessage}
+                  </div>
+                )}
+                <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
+                  <p className="text-xs text-gray-500">Note: You can only edit price categories and seat availability as an organiser.</p>
                 </div>
               </div>
-              <div className="text-xs text-slate-600">Click dropdown to select allowed categories. Others appear greyed out.</div>
-            </div>
+            )}
           </div>
 
-          {/* Manage price categories */}
+          {/* Preferred Categories - Available for organisers */}
+          <div className="mb-4 sm:mb-5 p-3 sm:p-4 border rounded-xl bg-blue-50">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 mb-2">
+              <span className="font-semibold text-slate-700 text-sm sm:text-base">Preferred Categories</span>
+              <div className="relative w-full sm:w-auto">
+                <button
+                  onClick={()=>setShowPreferenceDropdown(prev=>!prev)}
+                  className="w-full sm:w-auto px-2 sm:px-3 py-1.5 sm:py-2 border border-gray-300 rounded-lg bg-white hover:bg-gray-50 transition-colors inline-flex items-center justify-between gap-2 text-sm"
+                >
+                  <span>{preferredCategories.length === 0 ? 'All Categories' : `${preferredCategories.length} Selected`}</span>
+                  <svg className="w-3 h-3 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+                {showPreferenceDropdown && (
+                  <div className="absolute top-full left-0 right-0 sm:right-auto mt-1 w-full sm:w-64 bg-white border border-gray-300 rounded-lg shadow-lg z-10 p-2 sm:p-3">
+                    <div className="mb-2">
+                      <label className="inline-flex items-center gap-2 text-xs sm:text-sm cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={preferredCategories.length === 0}
+                          onChange={(e)=>{
+                            if (e.target.checked) setPreferredCategories([]); // All
+                            else setPreferredCategories(categories.map(c=>c.name));
+                          }}
+                        />
+                        <span>All Categories</span>
+                      </label>
+                    </div>
+                    <div className="space-y-1 max-h-32 overflow-y-auto">
+                      {categories.map(({name})=> (
+                        <label key={name} className="flex items-center gap-2 text-xs sm:text-sm cursor-pointer hover:bg-gray-50 p-1 rounded">
+                          <input
+                            type="checkbox"
+                            checked={preferredCategories.length===0 ? true : preferredCategories.includes(name)}
+                            onChange={(e)=>{
+                              if (preferredCategories.length === 0) {
+                                // When switching from All to explicit, seed with all then toggle one
+                                const all = categories.map(c=>c.name);
+                                const next = e.target.checked ? all : all.filter(n=>n!==name);
+                                setPreferredCategories(next);
+                              } else {
+                                setPreferredCategories(prev => e.target.checked ? Array.from(new Set([...prev, name])) : prev.filter(n=>n!==name));
+                              }
+                            }}
+                          />
+                          <span>{name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="text-xs text-slate-600">Select which price categories to show. Unselected categories will appear greyed out.</div>
+          </div>
+
+          {/* Manage price categories - Always visible, this is what organisers can edit */}
           <div className="mb-4 sm:mb-5 p-3 sm:p-4 border rounded-xl bg-slate-50">
             <div className="flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center gap-2 sm:gap-3">
               <span className="font-semibold text-slate-700 text-sm sm:text-base">Price Categories</span>
@@ -795,7 +1033,8 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
             )}
           </div>
 
-          {/* Global Header Alignment Controls */}
+          {/* Global Header Alignment Controls - Disabled for organiser mode */}
+          {!actualIsOrganiserMode && (
           <div className="mb-4 sm:mb-5 p-3 sm:p-4 border rounded-xl bg-slate-50">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 gap-1 sm:gap-0">
               <span className="font-semibold text-slate-700 text-sm sm:text-base">Header Alignment</span>
@@ -848,8 +1087,10 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
               })()}
             </div>
           </div>
+          )}
 
-          {/* Column Offset Controls */}
+          {/* Column Offset Controls - Disabled for organiser mode */}
+          {!actualIsOrganiserMode && (
           <div className="mb-4 sm:mb-5 p-3 sm:p-4 border rounded-xl bg-slate-50">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 gap-1 sm:gap-0">
               <span className="font-semibold text-slate-700 text-sm sm:text-base">Column Offsets</span>
@@ -890,8 +1131,10 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
               Higher values move text further right. Set to 0 for no offset.
             </div>
           </div>
+          )}
 
-          {/* Layout Statistics */}
+          {/* Layout Statistics - Disabled for organiser mode */}
+          {!actualIsOrganiserMode && (
           <div className="mb-4 sm:mb-5 p-3 sm:p-4 border rounded-xl bg-gradient-to-r from-green-50 to-blue-50">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 gap-1 sm:gap-0">
               <span className="font-semibold text-slate-700 text-sm sm:text-base">Layout Statistics</span>
@@ -920,6 +1163,7 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
               </div>
             </div>
           </div>
+          )}
 
           <div className="space-y-3">
             {rows.length === 0 && (
@@ -946,14 +1190,20 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
 
                     <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 w-full sm:w-auto">
                       <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
-                        <input 
-                          type="number" 
-                          min={0} 
-                          value={row.totalSeats} 
-                          onChange={(e)=>setSeatCount(rowIndex, Number(e.target.value))} 
-                          className="w-full sm:w-24 px-2 sm:px-3 py-1.5 sm:py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm" 
-                          placeholder="Seats"
-                        />
+                        {!actualIsOrganiserMode ? (
+                          <input 
+                            type="number" 
+                            min={0} 
+                            value={row.totalSeats} 
+                            onChange={(e)=>setSeatCount(rowIndex, Number(e.target.value))} 
+                            className="w-full sm:w-24 px-2 sm:px-3 py-1.5 sm:py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm" 
+                            placeholder="Seats"
+                          />
+                        ) : (
+                          <div className="w-full sm:w-24 px-2 sm:px-3 py-1.5 sm:py-2 border rounded-lg bg-gray-100 text-sm text-gray-500 flex items-center">
+                            {row.totalSeats} seats
+                          </div>
+                        )}
                         <select 
                           value={row.category} 
                           onChange={(e)=>{ const sel = e.target.value; const cat = categories.find(c=>c.name===sel); updateRow(rowIndex, { category: sel, price: cat?.price }); }} 
@@ -969,15 +1219,17 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
                           ))}
                         </select>
                       </div>
-                      <button className="px-2 sm:px-2.5 py-1.5 text-xs sm:text-sm text-red-600 hover:bg-red-50 rounded-lg inline-flex items-center gap-1 sm:gap-2 w-full sm:w-auto justify-center" onClick={()=>removeRow(rowIndex)} title="Delete Row" aria-label="Delete Row">
-                        <IconTrash className="w-3 h-3 sm:w-4 sm:h-4" />
-                        <span className="hidden sm:inline">Delete</span>
-                        <span className="sm:hidden">Delete Row</span>
-                      </button>
+                      {!actualIsOrganiserMode && (
+                        <button className="px-2 sm:px-2.5 py-1.5 text-xs sm:text-sm text-red-600 hover:bg-red-50 rounded-lg inline-flex items-center gap-1 sm:gap-2 w-full sm:w-auto justify-center" onClick={()=>removeRow(rowIndex)} title="Delete Row" aria-label="Delete Row">
+                          <IconTrash className="w-3 h-3 sm:w-4 sm:h-4" />
+                          <span className="hidden sm:inline">Delete</span>
+                          <span className="sm:hidden">Delete Row</span>
+                        </button>
+                      )}
                     </div>
                   </div>
 
-                  {/* Seat quick toggle */}
+                  {/* Seat quick toggle - Enabled for organisers */}
                   <div className="overflow-x-auto">
                     <div className={`flex gap-1 sm:gap-1.5 items-center py-2 min-w-max justify-center`}>
                       {Array.from({ length: row.totalSeats }).map((_, seatIdx) => {
@@ -993,7 +1245,8 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
                     </div>
                   </div>
 
-                  {/* Sections editor (multi-section) */}
+                  {/* Sections editor (multi-section) - Disabled for organiser mode */}
+                  {!actualIsOrganiserMode && (
                   <div className="flex flex-col gap-2 text-xs sm:text-sm">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <span className="font-medium">Sections</span>
@@ -1063,40 +1316,12 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
                     )}
                     <div className="text-xs text-slate-500">Row total seats auto-sum from section sizes.</div>
                   </div>
+                  )}
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Create Venue Section (moved to bottom) */}
-          {!onSubmit && (
-          <div className="mt-4 sm:mt-5 p-3 sm:p-4 border rounded-xl bg-slate-50">
-            <div className="flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center gap-2 sm:gap-3">
-              <span className="font-semibold text-slate-700 text-sm sm:text-base">Create Venue</span>
-              <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 w-full sm:w-auto">
-                <input
-                  className="px-2 sm:px-3 py-1.5 sm:py-2 border rounded-lg w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm"
-                  placeholder="Enter auditorium name"
-                  value={auditoriumName}
-                  onChange={(e)=>setAuditoriumName(e.target.value)}
-                />
-                <button
-                  className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 transition-colors inline-flex items-center justify-center gap-1 sm:gap-2 text-sm w-full sm:w-auto"
-                  onClick={createAuditorium}
-                  title="Create Venue"
-                  aria-label="Create Venue"
-                >
-                  <IconPlus className="w-3 h-3 sm:w-4 sm:h-4" />
-                  <span className="hidden sm:inline">Create Venue</span>
-                  <span className="sm:hidden">Create Venue</span>
-                </button>
-              </div>
-            </div>
-            <div className="mt-2 text-xs text-slate-500">
-              Save your seat layout and price categories as a new auditorium venue.
-            </div>
-          </div>
-          )}
 
         </div>
 
