@@ -27,7 +27,7 @@ export async function GET(
           organisers = [];
         }
       }
-      return organisers.includes(userId);
+      return organisers.includes(userId)|| ev.createdBy.user_id==userId;
     });
 
     const profile = await users.findOne({ _id: new ObjectId(userId) });

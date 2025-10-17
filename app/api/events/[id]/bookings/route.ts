@@ -170,7 +170,12 @@ export async function POST(req: Request) {
   // Use provided remaining amount if specified, otherwise calculate it
   const remaining =
     body.remaining !== undefined ? Number(body.remaining) : total - paid;
-  const status = paid==0?"RESERVED": remaining <= 0 ? "PAID" : "PENDING"; // Consider overpayment as paid
+  const status =
+    current_userrole != "ORGANISER" && paid == 0
+      ? "RESERVED"
+      : current_userrole == "ORGANISER" && remaining <= 0
+      ? "PAID"
+      : "PENDING"; // Consider overpayment as paid
   const bookingdetails = await listRecentBookings(body.eventId);
   const newBookingdata = {
     eventId: body.eventId,
@@ -183,7 +188,7 @@ export async function POST(req: Request) {
     remaining: remaining,
     status: status,
     showUnPaidStatus: body.showUnPaidStatus,
-    food:body.food,
+    food: body.food,
     createdBy: {
       user_id: current_userid,
       user_role: current_userrole,
@@ -195,7 +200,7 @@ export async function POST(req: Request) {
   const newbookingresult = await getBookingByBookingId(
     res.insertedId.toString()
   );
-  
+
   // Convert MongoDB _id to string for proper JSON serialization
   if (newbookingresult && newbookingresult._id) {
     (newbookingresult as any).id = newbookingresult._id.toString();
