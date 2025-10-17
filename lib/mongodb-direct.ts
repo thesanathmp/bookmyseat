@@ -804,8 +804,7 @@ export async function newSubscription(eventId: string, current_userid: string) {
         userId: current_userid,
       });
 
-      console.log(docsubscription);
-      if (!docsubscription) {
+      if (docsubscription==null) {
         subscriptioncollectiondoc = await intrestcollection.insertOne({
           eventId: eventId,
           userId: current_userid,
@@ -813,6 +812,7 @@ export async function newSubscription(eventId: string, current_userid: string) {
           subscription: true,
           booked: false,
         });
+        console.log(subscriptioncollectiondoc);
         anyupdate = true;
       } else if (docsubscription["subscription"] == false) {
         subscriptioncollectiondoc = await intrestcollection.updateOne(
@@ -826,6 +826,7 @@ export async function newSubscription(eventId: string, current_userid: string) {
             },
           }
         );
+        console.log(subscriptioncollectiondoc);
         anyupdate = true;
       }
 
@@ -844,8 +845,10 @@ export async function newSubscription(eventId: string, current_userid: string) {
           }
         );
 
-        currentcount = getSubscriptionCount(eventId);
+       
+        
       }
+       currentcount =await getSubscriptionCount(eventId);
     } catch (error) {
       return NextResponse.json({ error: "Already User Liked the Event." });
     }
@@ -988,7 +991,7 @@ export async function newLike(eventId: string, current_userid: string) {
         userId: current_userid,
       });
 
-      console.log(docintrest);
+      
       if (!docintrest) {
         intrestcollectiondoc = await intrestcollection.insertOne({
           eventId: eventId,

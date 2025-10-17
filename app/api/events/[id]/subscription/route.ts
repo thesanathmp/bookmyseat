@@ -44,8 +44,13 @@ export async function POST(
     const current_userid = req.headers.get("user-id");
     const current_userrole = req.headers.get("user-role");
 
+    console.log("sub");
+    console.log(current_userid);
+
     // Get events for this organiser
     const result = await newSubscription(id,current_userid);
+
+    // console.log(result);
 
     return NextResponse.json(result);
   } catch (error) {

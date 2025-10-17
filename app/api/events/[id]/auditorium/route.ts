@@ -6,12 +6,13 @@ export async function GET(
   req: Request,
   { params }: { params: { id: string } }
 ) {
+  let aud;
   try {
     // Try MongoDB first
     try {
       const ev = await getEventById(params.id);
       if (ev && ev.auditoriumId) {
-        const aud = await getAuditoriumById(ev.auditoriumId);
+         aud = await getAuditoriumById(ev.auditoriumId);
         if (aud) {
           return NextResponse.json({
             id: aud._id || aud.id,
@@ -31,10 +32,10 @@ export async function GET(
     if (!ev)
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
 
-    const aud = await prisma.auditorium.findUnique({
+    const aud1 = await prisma.auditorium.findUnique({
       where: { id: ev.auditoriumId },
     });
-    if (!aud)
+    if (!aud1)
       return NextResponse.json(
         { error: "Auditorium not found" },
         { status: 404 }
@@ -42,12 +43,12 @@ export async function GET(
 
     // Return the auditorium with rows as JSON
     return NextResponse.json({
-      id: aud.id,
-      name: aud.name,
-      layoutType: aud.layoutType,
-      curved: aud.curved,
-      rows: aud.rows, // This is already JSON
-      headerAlignments: aud.headerAlignments || [],
+      id: aud1.id,
+      name: aud1.name,
+      layoutType: aud1.layoutType,
+      curved: aud1.curved,
+      rows: aud1.rows, // This is already JSON
+      headerAlignments: aud1.headerAlignments || [],
       columnOffsets: aud.columnOffsets || [0, 0, 0],
     });
   } catch (error) {

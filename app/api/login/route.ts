@@ -28,7 +28,7 @@ export async function POST(req: Request) {
 
     const customerdetails = await customer.findOne({ email: email });
 
-    
+    console.log(customerdetails);
 
     if (!userdetails || !comparePass(password, userdetails.password)) {
       if (
@@ -47,10 +47,10 @@ export async function POST(req: Request) {
     } else if (customerdetails) {
       loggedinuserdetails = customerdetails;
     }
-
+console.log(String(loggedinuserdetails["_id"]));
     // Generate tokens
     const tokenPayload = {
-      id: String(loggedinuserdetails.id),
+      id: String(loggedinuserdetails["_id"]),
       role: loggedinuserdetails.role,
     };
     const accessToken = signToken(tokenPayload);
