@@ -58,7 +58,7 @@ export async function PUT(
     const name = formData.get("name")?.toString();
     const date = formData.get("date")?.toString();
     const auditoriumId = formData.get("auditoriumId")?.toString();
-    const auditorium=formData.get("auditorium")?.toString;
+    const auditorium=JSON.parse(formData.get("auditorium")?.toString());
     const description = formData.get("description")?.toString() || "";
     const subscription = formData.get("subscription");
     const foodItem = formData.get("foodItem");
@@ -128,6 +128,7 @@ export async function PUT(
     return NextResponse.json({
       id,
       ...eventData,
+      
     });
   } catch (error: any) {
     console.error(" Error updating event:", error);
