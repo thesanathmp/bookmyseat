@@ -21,6 +21,12 @@ export async function GET(
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
+    // Convert MongoDB _id to string for proper JSON serialization
+    if (booking._id) {
+      (booking as any).id = booking._id.toString();
+      (booking as any).bookingId = booking._id.toString();
+    }
+
     // Enrich booking with eventName if possible
     if (!booking.eventName && booking.eventId) {
       try {
@@ -63,7 +69,38 @@ export async function PUT(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const body = await req.json();
-  // Validate required fields
+  
+  // Handle status-only updates
+  if (body.status && Object.keys(body).length === 1) {
+    try {
+      const booking = await getBookingByBookingId(id);
+      if (!booking) {
+        return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+      }
+
+      // Update only the status
+      const updateData = {
+        ...booking,
+        status: body.status,
+        updatedAt: new Date()
+      };
+
+      const res = await updateBooking(updateData, id);
+      const updatedBooking = await getBookingByBookingId(id);
+      
+      return NextResponse.json({ 
+        message: "Status updated successfully", 
+        booking: updatedBooking 
+      }, { status: 200 });
+    } catch (error: any) {
+      return NextResponse.json(
+        { error: "Failed to update status", details: error.message },
+        { status: 500 }
+      );
+    }
+  }
+
+  // Validate required fields for full update
   if (
     !body.eventId ||
     !body.name ||

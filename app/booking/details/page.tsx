@@ -27,6 +27,8 @@ function BookingDetailsContent() {
   const [error, setError] = useState('');
   const [showSuccess, setShowSuccess] = useState(false);
   const [lastBooking, setLastBooking] = useState<any>(null);
+  const [userRole, setUserRole] = useState<string>('USER');
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
   
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -55,6 +57,58 @@ function BookingDetailsContent() {
     }
     return { isValid: true, error: '', cleanAmount: num };
   }
+
+  // Detect user role and load user details
+  useEffect(() => {
+    try {
+      const orgToken = localStorage.getItem('orgToken');
+      const ownerToken = localStorage.getItem('ownerToken');
+      const gatekeeperToken = localStorage.getItem('gatekeeper_token');
+      const userToken = localStorage.getItem('userToken');
+      
+      if (orgToken) {
+        setUserRole('ORGANISER');
+        // Load organiser details
+        const orgUser = localStorage.getItem('orgUser');
+        if (orgUser) {
+          const userData = JSON.parse(orgUser);
+          setName(userData.name || '');
+          setPhone(userData.mobile || '');
+        }
+      } else if (ownerToken) {
+        setUserRole('OWNER');
+        // Load owner details
+        const ownerUser = localStorage.getItem('ownerUser');
+        if (ownerUser) {
+          const userData = JSON.parse(ownerUser);
+          setName(userData.name || '');
+          setPhone(userData.mobile || '');
+        }
+      } else if (gatekeeperToken) {
+        setUserRole('GATEKEEPER');
+        // Load gatekeeper details
+        const gatekeeperData = localStorage.getItem('gatekeeper_data');
+        if (gatekeeperData) {
+          const data = JSON.parse(gatekeeperData);
+          setName(data.gateKeeper?.username || '');
+          setPhone(data.gateKeeper?.phone || '');
+        }
+      } else if (userToken) {
+        setUserRole('USER');
+        // Load user details
+        const user = localStorage.getItem('user');
+        if (user) {
+          const userData = JSON.parse(user);
+          setName(userData.name || '');
+          setPhone(userData.mobile || '');
+        }
+      } else {
+        setUserRole('USER'); // Default to USER for public access
+      }
+    } catch (err) {
+      setUserRole('USER'); // Default to USER on error
+    }
+  }, []);
 
   // Load data from URL params
   useEffect(() => {
@@ -105,20 +159,37 @@ function BookingDetailsContent() {
     setLoading(true);
     
     try {
-      // Validate phone number
-      const phoneValidation = validatePhone(phone);
-      if (!phoneValidation.isValid) {
-        setPhoneError(phoneValidation.error);
+      // Prevent GATEKEEPER from creating bookings
+      if (userRole === 'GATEKEEPER') {
+        alert('Gatekeepers are not authorized to create bookings.');
         setLoading(false);
         return;
       }
+
+      // Validate phone number for all users if phone is not filled
+      let phoneValidation = { isValid: true, error: '', cleanPhone: phone };
+      if (!phone || userRole === 'ORGANISER' || userRole === 'OWNER') {
+        phoneValidation = validatePhone(phone);
+        if (!phoneValidation.isValid) {
+          setPhoneError(phoneValidation.error);
+          setLoading(false);
+          alert('Please enter a valid phone number');
+          return;
+        }
+      }
       
-      // Validate amount paid
-      const paidValidation = validateAmountPaid(paid, total);
-      if (!paidValidation.isValid) {
-        setPaidError(paidValidation.error);
-        setLoading(false);
-        return;
+      // Validate amount paid (only for staff/organisers)
+      let paidValidation = { isValid: true, error: '', cleanAmount: 0 };
+      if (userRole === 'ORGANISER' || userRole === 'OWNER') {
+        paidValidation = validateAmountPaid(paid, total);
+        if (!paidValidation.isValid) {
+          setPaidError(paidValidation.error);
+          setLoading(false);
+          return;
+        }
+      } else {
+        // For regular users, set paid amount to 0 (creates RESERVED status)
+        paidValidation.cleanAmount = 0;
       }
       
       // Validate that seats are selected and total is greater than 0
@@ -147,7 +218,7 @@ function BookingDetailsContent() {
         return;
       }
 
-      const response = await authenticatedFetch('/api/bookings', {
+      const response = await authenticatedFetch(`/api/events/${eventId}/bookings`, {
         method: 'POST',
         body: JSON.stringify({ 
           eventId, 
@@ -166,9 +237,25 @@ function BookingDetailsContent() {
       });
 
       if (response.ok) {
-        const booking = await response.json();
+        const responseData = await response.json();
+        const booking = responseData.message || responseData;
+        
+        // Convert MongoDB _id to string for URL usage
+        if (booking._id && typeof booking._id === 'object') {
+          booking.id = String(booking._id);
+          booking.bookingId = String(booking._id);
+        } else if (booking._id) {
+          booking.id = booking._id;
+          booking.bookingId = booking._id;
+        }
+        
         setLastBooking(booking);
         setShowSuccess(true);
+        
+        // Show modal for users, inline message for organisers/owners
+        if (userRole === 'USER') {
+          setShowSuccessModal(true);
+        }
         
         // Clear form
         setName('');
@@ -181,7 +268,7 @@ function BookingDetailsContent() {
         alert('Failed to create booking: ' + (errorData.error || 'Unknown error'));
       }
     } catch (error) {
-      alert('Error creating booking. Please try again.');
+      alert('Error creating booking. Please try again: ' + (error instanceof Error ? error.message : 'Unknown error'));
     } finally {
       setLoading(false);
     }
@@ -365,122 +452,194 @@ function BookingDetailsContent() {
                 
                 {/* Booking Form */}
                 <form onSubmit={createBooking} className="space-y-8">
-                  {/* Input fields section */}
-                  <div className="space-y-6">
-                    <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                      <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                      </svg>
-                      Personal Information
-                    </h3>
-                    
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div className="space-y-3">
-                        <label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
-                          <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                          </svg>
-                          Full Name *
-                        </label>
-                        <input
-                          type="text"
-                          value={name}
-                          onChange={(e) => setName(e.target.value)}
-                          className="w-full px-4 py-4 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-gray-50/50 hover:bg-white text-base"
-                          placeholder="Enter your full name"
-                          required
-                        />
-                      </div>
-
-                      <div className="space-y-3">
-                        <label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
-                          <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                          </svg>
-                          Phone Number *
-                        </label>
-                        <input
-                          type="tel"
-                          value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
-                          className={`w-full px-4 py-4 border rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-gray-50/50 hover:bg-white text-base ${
-                            phoneError ? 'border-red-300 bg-red-50' : 'border-gray-300'
-                          }`}
-                          placeholder="Enter your phone number"
-                          required
-                        />
-                        {phoneError && (
-                          <p className="text-red-600 text-sm flex items-center gap-1 mt-2">
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                            {phoneError}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Payment Information Section */}
+                  {/* Input fields section - Only visible to ORGANISER and OWNER */}
+                  {(userRole === 'ORGANISER' || userRole === 'OWNER') && (
                     <div className="space-y-6">
                       <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
                         <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                         </svg>
-                        Payment Information
+                        Personal Information
                       </h3>
                       
-                      <div className="space-y-3">
-                        <label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
-                          <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
-                          </svg>
-                          Amount Paid *
-                        </label>
-                        <input
-                          type="text"
-                          value={paid}
-                          onChange={(e) => setPaid(e.target.value)}
-                          className={`w-full px-4 py-4 border rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-gray-50/50 hover:bg-white text-base ${
-                            paidError ? 'border-red-300 bg-red-50' : 'border-gray-300'
-                          }`}
-                          placeholder="Enter amount paid"
-                          required
-                        />
-                        {paidError && (
-                          <p className="text-red-600 text-sm flex items-center gap-1 mt-2">
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                            {paidError}
-                          </p>
-                        )}
-                      </div>
-
-                      {/* Remaining amount field */}
-                      {remaining && parseFloat(remaining) > 0 && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-3">
                           <label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
                             <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                             </svg>
-                            Remaining Amount
+                            Full Name *
                           </label>
                           <input
                             type="text"
-                            value={remaining}
-                            readOnly
-                            className="w-full px-4 py-4 border border-gray-300 rounded-xl bg-gray-100 text-gray-600 text-base"
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            className="w-full px-4 py-4 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-gray-50/50 hover:bg-white text-base"
+                            placeholder="Enter your full name"
+                            required
                           />
                         </div>
-                      )}
+
+                        <div className="space-y-3">
+                          <label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
+                            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+                            </svg>
+                            Phone Number *
+                          </label>
+                          <input
+                            type="tel"
+                            value={phone}
+                            onChange={(e) => setPhone(e.target.value)}
+                            className={`w-full px-4 py-4 border rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-gray-50/50 hover:bg-white text-base ${
+                              phoneError ? 'border-red-300 bg-red-50' : 'border-gray-300'
+                            }`}
+                            placeholder="Enter your phone number"
+                            required
+                          />
+                          {phoneError && (
+                            <p className="text-red-600 text-sm flex items-center gap-1 mt-2">
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                              </svg>
+                              {phoneError}
+                            </p>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                  </div>
+                  )}
+
+                    {/* Payment Information Section - Only visible to ORGANISER and OWNER */}
+                    {(userRole === 'ORGANISER' || userRole === 'OWNER') && (
+                      <div className="space-y-6">
+                        <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
+                          <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
+                          </svg>
+                          Payment Information
+                        </h3>
+                        
+                        <div className="space-y-3">
+                          <label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
+                            <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
+                            </svg>
+                            Amount Paid *
+                          </label>
+                          <input
+                            type="text"
+                            value={paid}
+                            onChange={(e) => setPaid(e.target.value)}
+                            className={`w-full px-4 py-4 border rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-gray-50/50 hover:bg-white text-base ${
+                              paidError ? 'border-red-300 bg-red-50' : 'border-gray-300'
+                            }`}
+                            placeholder="Enter amount paid"
+                            required
+                          />
+                          {paidError && (
+                            <p className="text-red-600 text-sm flex items-center gap-1 mt-2">
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                              </svg>
+                              {paidError}
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Remaining amount field */}
+                        {remaining && parseFloat(remaining) > 0 && (
+                          <div className="space-y-3">
+                            <label className="flex items-center gap-2 text-sm font-semibold text-gray-700">
+                              <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                              </svg>
+                              Remaining Amount
+                            </label>
+                            <input
+                              type="text"
+                              value={remaining}
+                              readOnly
+                              className="w-full px-4 py-4 border border-gray-300 rounded-xl bg-gray-100 text-gray-600 text-base"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                  {/* User Information Display for regular users and gatekeepers */}
+                  {(userRole === 'USER' || userRole === 'GATEKEEPER') && (
+                    <div className="bg-green-50 border border-green-200 rounded-xl p-4 mb-6">
+                      <div className="flex items-start gap-3">
+                        <div className="p-2 bg-green-100 rounded-lg">
+                          <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                          </svg>
+                        </div>
+                        <div>
+                          <h4 className="font-semibold text-green-900 mb-2">Your Information</h4>
+                          <div className="space-y-1 text-sm text-green-800">
+                            {name ? (
+                              <p><span className="font-medium">Name:</span> {name}</p>
+                            ) : (
+                              <p className="text-amber-700"><span className="font-medium">Name:</span> Not available - Please log in to see your details</p>
+                            )}
+                            {phone ? (
+                              <p><span className="font-medium">Phone:</span> {phone}</p>
+                            ) : (
+                              <p className="text-amber-700"><span className="font-medium">Phone:</span> Not available - Please log in to see your details</p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Information for regular users */}
+                  {userRole === 'USER' && (
+                    <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 mb-6">
+                      <div className="flex items-start gap-3">
+                        <div className="p-2 bg-blue-100 rounded-lg">
+                          <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                          </svg>
+                        </div>
+                        <div>
+                          <h4 className="font-semibold text-blue-900 mb-1">Reservation Process</h4>
+                          <p className="text-sm text-blue-800">
+                            By clicking "Reserve Seats", you will create a reservation that holds your selected seats. 
+                            You'll receive a reservation ticket with payment details. Contact the event organiser to complete payment and confirm your booking.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Information for gatekeepers */}
+                  {userRole === 'GATEKEEPER' && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6">
+                      <div className="flex items-start gap-3">
+                        <div className="p-2 bg-amber-100 rounded-lg">
+                          <svg className="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                          </svg>
+                        </div>
+                        <div>
+                          <h4 className="font-semibold text-amber-900 mb-1">Booking Restricted</h4>
+                          <p className="text-sm text-amber-800">
+                            Gatekeepers are not authorized to create bookings. Only Organisers and Owners can create bookings on behalf of customers. 
+                            Your role is limited to scanning tickets and managing entry.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Submit Button */}
                   <div className="pt-6">
                     <button
                       type="submit"
-                      disabled={loading || selectedSeats.length === 0}
+                      disabled={loading || selectedSeats.length === 0 || userRole === 'GATEKEEPER'}
                       className="w-full bg-gradient-to-r from-blue-600 to-blue-700 text-white py-5 px-6 rounded-2xl hover:from-blue-700 hover:to-blue-800 disabled:opacity-50 disabled:cursor-not-allowed font-semibold text-lg shadow-xl hover:shadow-2xl transition-all duration-300 flex items-center justify-center gap-3 transform hover:scale-[1.02] active:scale-[0.98]"
                     >
                     {loading ? (
@@ -496,7 +655,7 @@ function BookingDetailsContent() {
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                         </svg>
-                        Book Seats
+                        {userRole === 'GATEKEEPER' ? 'Booking Not Authorized' : userRole === 'USER' ? 'Reserve Seats' : 'Book Seats'}
                       </>
                     )}
                     </button>
@@ -510,14 +669,19 @@ function BookingDetailsContent() {
                       <svg className="w-5 h-5 text-green-600 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                       </svg>
-                      <h3 className="font-medium text-green-800">Booking Successful!</h3>
+                      <h3 className="font-medium text-green-800">
+                        {(userRole === 'USER' || userRole === 'GATEKEEPER') ? 'Reservation Successful!' : 'Booking Successful!'}
+                      </h3>
                     </div>
                     <p className="text-sm text-green-700 mb-3">
-                      Your booking has been confirmed. Booking ID: {lastBooking.bookingNumber || lastBooking._id}
+                      {(userRole === 'USER' || userRole === 'GATEKEEPER')
+                        ? `Your seats have been reserved. Reservation ID: ${lastBooking.bookingNumber || lastBooking.id || String(lastBooking._id)}. Please contact the organiser to complete payment.`
+                        : `Your booking has been confirmed. Booking ID: ${lastBooking.bookingNumber || lastBooking.id || String(lastBooking._id)}`
+                      }
                     </p>
                     <WhatsAppShareButton 
                       booking={{
-                        bookingId: lastBooking.bookingNumber || lastBooking._id,
+                        bookingId: lastBooking.bookingNumber || lastBooking.id || String(lastBooking._id),
                         name: lastBooking.name,
                         phone: lastBooking.phone,
                         seats: lastBooking.seats,
@@ -531,9 +695,132 @@ function BookingDetailsContent() {
                     />
                   </div>
                 )}
+        </div>
+      </div>
+
+      {/* Success Modal for Users */}
+      {showSuccessModal && lastBooking && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full mx-4 transform transition-all">
+            {/* Modal Header */}
+            <div className="bg-gradient-to-r from-green-500 to-emerald-600 rounded-t-3xl p-6 text-white">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="p-3 bg-white/20 rounded-full">
+                    <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                    </svg>
+                  </div>
+                  <div>
+                    <h3 className="text-2xl font-bold">Reservation Successful!</h3>
+                    <p className="text-green-100 text-sm mt-1">Your seats have been reserved</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setShowSuccessModal(false)}
+                  className="text-white/80 hover:text-white transition-colors"
+                >
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
               </div>
             </div>
-      </div>
+
+            {/* Modal Body */}
+            <div className="p-6 space-y-4">
+              {/* Booking ID */}
+              <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-4 border border-blue-200">
+                <p className="text-sm text-gray-600 mb-1">Reservation ID</p>
+                <p className="text-2xl font-bold text-gray-900">{lastBooking.bookingNumber || lastBooking.id || String(lastBooking._id)}</p>
+              </div>
+
+              {/* Booking Details */}
+              <div className="space-y-3">
+                <div className="flex items-center gap-3 text-sm">
+                  <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                  </svg>
+                  <span className="text-gray-600">Name:</span>
+                  <span className="font-semibold text-gray-900">{lastBooking.name}</span>
+                </div>
+                
+                <div className="flex items-center gap-3 text-sm">
+                  <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                  <span className="text-gray-600">Seats:</span>
+                  <span className="font-semibold text-gray-900">{lastBooking.seats?.join(', ')}</span>
+                </div>
+
+                <div className="flex items-center gap-3 text-sm">
+                  <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
+                  </svg>
+                  <span className="text-gray-600">Total Amount:</span>
+                  <span className="font-semibold text-gray-900">₹{lastBooking.total}</span>
+                </div>
+              </div>
+
+              {/* Info Message */}
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+                <div className="flex items-start gap-3">
+                  <svg className="w-5 h-5 text-amber-600 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <p className="text-sm text-amber-800">
+                    Please contact the event organizer to complete your payment and confirm your booking.
+                  </p>
+                </div>
+              </div>
+
+              {/* WhatsApp Share */}
+              <div className="pt-2">
+                <WhatsAppShareButton 
+                  booking={{
+                    bookingId: lastBooking.bookingNumber || lastBooking.id || String(lastBooking._id),
+                    name: lastBooking.name,
+                    phone: lastBooking.phone,
+                    seats: lastBooking.seats,
+                    total: lastBooking.total,
+                    paid: lastBooking.paid,
+                    remaining: lastBooking.remaining,
+                    status: lastBooking.status,
+                    eventName: event.name,
+                    eventId: event._id || event.id
+                  }}
+                />
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex gap-3 pt-4">
+                <button
+                  onClick={() => {
+                    setShowSuccessModal(false);
+                    const ticketId = lastBooking.bookingId || lastBooking.id || String(lastBooking._id);
+                    router.push(`/ticket/${ticketId}`);
+                  }}
+                  className="flex-1 bg-gradient-to-r from-blue-600 to-blue-700 text-white py-3 px-6 rounded-xl hover:from-blue-700 hover:to-blue-800 font-semibold shadow-lg hover:shadow-xl transition-all duration-300 flex items-center justify-center gap-2"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                  </svg>
+                  View Ticket
+                </button>
+                <button
+                  onClick={() => setShowSuccessModal(false)}
+                  className="px-6 py-3 border-2 border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 font-semibold transition-all duration-300"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

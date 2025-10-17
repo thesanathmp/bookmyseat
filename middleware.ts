@@ -105,6 +105,17 @@ export async function middleware(request: NextRequest) {
       if (pathname.includes('/groups') && !hasAuthHeader) {
         return NextResponse.next();
       }
+      // Public auditorium data for organiser selection
+      if (pathname === '/api/auditoriums' && !hasAuthHeader) {
+        return NextResponse.next();
+      }
+      if (pathname.startsWith('/api/auditoriums/') && !hasAuthHeader) {
+        return NextResponse.next();
+      }
+      // Public booking data for ticket viewing (GET only)
+      if (pathname.startsWith('/api/bookings/') && !hasAuthHeader) {
+        return NextResponse.next();
+      }
     }
 
     const token = extractTokenFromRequest(request);
