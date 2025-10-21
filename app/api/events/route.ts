@@ -64,6 +64,8 @@ export async function POST(req: Request) {
     const name = formData.get("name")?.toString();
     const date = formData.get("date")?.toString();
     const auditoriumId = formData.get("auditoriumId")?.toString();
+    const auditoriumString = formData.get("auditorium")?.toString();
+    const customAuditorium = auditoriumString ? JSON.parse(auditoriumString) : null;
     const description = formData.get("description")?.toString() || "";
     const subscription = formData.get("subscription") === "true";
     const foodItem = formData.get("foodItem") === "true";
@@ -72,12 +74,18 @@ export async function POST(req: Request) {
     const subscriptioncount = 0;
     const intrestcount = 0;
 
-    const auditorium = await getAuditoriumById(auditoriumId);
-    if (!auditorium) {
-      return NextResponse.json(
-        { error: "Auditorium Not Found." },
-        { status: 409 }
-      );
+    // Use custom auditorium if provided, otherwise fetch from database
+    let auditorium;
+    if (customAuditorium) {
+      auditorium = customAuditorium;
+    } else {
+      auditorium = await getAuditoriumById(auditoriumId);
+      if (!auditorium) {
+        return NextResponse.json(
+          { error: "Auditorium Not Found." },
+          { status: 409 }
+        );
+      }
     }
 
     const file = formData.get("image") as File | null;

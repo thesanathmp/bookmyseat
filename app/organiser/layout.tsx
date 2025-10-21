@@ -52,7 +52,7 @@ export default function OrganiserLayout({
               onClick={() => setMobileMenuOpen(false)}
               className={`w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 transition-colors ${
                 pathname === '/organiser/dashboard' 
-                  ? 'bg-blue-100 text-blue-700 font-medium' 
+                  ? 'bg-[#f09536] text-white font-medium' 
                   : 'text-gray-800 hover:bg-gray-100'
               }`}
             >
@@ -62,25 +62,11 @@ export default function OrganiserLayout({
               <span>Dashboard</span>
             </a>
             <a 
-              href="/organiser/visual-editor" 
-              onClick={() => setMobileMenuOpen(false)}
-              className={`w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 transition-colors ${
-                pathname === '/organiser/visual-editor' 
-                  ? 'bg-blue-100 text-blue-700 font-medium' 
-                  : 'text-gray-800 hover:bg-gray-100'
-              }`}
-            >
-              <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7h18M3 12h18M3 17h18" />
-              </svg>
-              <span>Edit Auditorium</span>
-            </a>
-            <a 
               href="/organiser/create-event" 
               onClick={() => setMobileMenuOpen(false)}
               className={`w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 transition-colors ${
                 pathname === '/organiser/create-event' 
-                  ? 'bg-blue-100 text-blue-700 font-medium' 
+                  ? 'bg-[#f09536] text-white font-medium' 
                   : 'text-gray-800 hover:bg-gray-100'
               }`}
             >
@@ -94,7 +80,7 @@ export default function OrganiserLayout({
               onClick={() => setMobileMenuOpen(false)}
               className={`w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 transition-colors ${
                 pathname === '/organiser/make-booking' 
-                  ? 'bg-blue-100 text-blue-700 font-medium' 
+                  ? 'bg-[#f09536] text-white font-medium' 
                   : 'text-gray-800 hover:bg-gray-100'
               }`}
             >
@@ -108,7 +94,7 @@ export default function OrganiserLayout({
               onClick={() => setMobileMenuOpen(false)}
               className={`w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 transition-colors ${
                 pathname === '/organiser/gatekeepers' 
-                  ? 'bg-blue-100 text-blue-700 font-medium' 
+                  ? 'bg-[#f09536] text-white font-medium' 
                   : 'text-gray-800 hover:bg-gray-100'
               }`}
             >
@@ -122,7 +108,7 @@ export default function OrganiserLayout({
               onClick={() => setMobileMenuOpen(false)}
               className={`w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 transition-colors ${
                 pathname === '/organiser/food-management' 
-                  ? 'bg-blue-100 text-blue-700 font-medium' 
+                  ? 'bg-[#f09536] text-white font-medium' 
                   : 'text-gray-800 hover:bg-gray-100'
               }`}
             >
@@ -136,7 +122,7 @@ export default function OrganiserLayout({
               onClick={() => setMobileMenuOpen(false)}
               className={`w-full text-left px-3 py-2 rounded-lg flex items-center gap-2 transition-colors ${
                 pathname === '/organiser/posts' 
-                  ? 'bg-blue-100 text-blue-700 font-medium' 
+                  ? 'bg-[#f09536] text-white font-medium' 
                   : 'text-gray-800 hover:bg-gray-100'
               }`}
             >

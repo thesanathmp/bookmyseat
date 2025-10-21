@@ -11,15 +11,30 @@ export async function GET(
     // Try MongoDB first
     try {
       const ev = await getEventById(params.id);
+      // 1) Prefer event's custom auditorium snapshot if present
+      if (ev && ev.auditorium) {
+        const ea = ev.auditorium;
+        return NextResponse.json({
+          id: ea._id || ea.id || ev.auditoriumId,
+          name: ea.name,
+          layoutType: ea.layoutType,
+          curved: ea.curved,
+          rows: ea.rows,
+          headerAlignments: ea.headerAlignments || [],
+          columnOffsets: ea.columnOffsets || [0, 0, 0],
+        });
+      }
+
+      // 2) Fallback to canonical auditorium by ID
       if (ev && ev.auditoriumId) {
-         aud = await getAuditoriumById(ev.auditoriumId);
+        aud = await getAuditoriumById(ev.auditoriumId);
         if (aud) {
           return NextResponse.json({
             id: aud._id || aud.id,
             name: aud.name,
             layoutType: aud.layoutType,
             curved: aud.curved,
-            rows: aud.rows, // This is already JSON
+            rows: aud.rows,
             headerAlignments: aud.headerAlignments || [],
             columnOffsets: aud.columnOffsets || [0, 0, 0],
           });
@@ -31,6 +46,20 @@ export async function GET(
     const ev = await prisma.event.findUnique({ where: { id: params.id } });
     if (!ev)
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
+
+    // Prefer event-level auditorium JSON if present in Prisma model
+    if ((ev as any).auditorium) {
+      const ea: any = (ev as any).auditorium;
+      return NextResponse.json({
+        id: ea.id || ev.auditoriumId,
+        name: ea.name,
+        layoutType: ea.layoutType,
+        curved: ea.curved,
+        rows: ea.rows,
+        headerAlignments: ea.headerAlignments || [],
+        columnOffsets: ea.columnOffsets || [0, 0, 0],
+      });
+    }
 
     const aud1 = await prisma.auditorium.findUnique({
       where: { id: ev.auditoriumId },
@@ -49,7 +78,7 @@ export async function GET(
       curved: aud1.curved,
       rows: aud1.rows, // This is already JSON
       headerAlignments: aud1.headerAlignments || [],
-      columnOffsets: aud.columnOffsets || [0, 0, 0],
+      columnOffsets: aud1.columnOffsets || [0, 0, 0],
     });
   } catch (error) {
     return NextResponse.json(

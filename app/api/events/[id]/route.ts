@@ -58,14 +58,16 @@ export async function PUT(
     const name = formData.get("name")?.toString();
     const date = formData.get("date")?.toString();
     const auditoriumId = formData.get("auditoriumId")?.toString();
-    const auditorium=JSON.parse(formData.get("auditorium")?.toString());
+    const auditoriumString = formData.get("auditorium")?.toString();
+    const auditorium = auditoriumString ? JSON.parse(auditoriumString) : null;
     const description = formData.get("description")?.toString() || "";
     const subscription = formData.get("subscription");
     const foodItem = formData.get("foodItem");
     const locationUrl = formData.get("locationUrl")?.toString();
     const file = formData.get("image") as File | null;
 
-    if (!name || !date || !auditoriumId||!auditorium) {
+
+    if (!name || !date || !auditoriumId) {
       return NextResponse.json(
         { error: "Missing required fields" },
         { status: 400 }
@@ -121,6 +123,7 @@ export async function PUT(
       },
       updatedAt: new Date(),
     };
+
 
     //  Update DB
     const result = await updateEvent(eventData, id);
