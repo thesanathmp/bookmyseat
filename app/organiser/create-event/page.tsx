@@ -2,6 +2,7 @@
 'use client';
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import AuditoriumEditorModal from '@/components/AuditoriumEditorModal';
 
 export default function CreateEvent() {
   const [auditoriums, setAuditoriums] = useState<any[]>([]);
@@ -12,6 +13,11 @@ export default function CreateEvent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const router = useRouter();
+
+  // Auditorium customization state
+  const [showAuditoriumEditor, setShowAuditoriumEditor] = useState(false);
+  const [customAuditorium, setCustomAuditorium] = useState<any>(null);
+  const [selectedAuditorium, setSelectedAuditorium] = useState<any>(null);
 
   useEffect(() => {
     async function loadAuditoriums() {
@@ -45,6 +51,32 @@ export default function CreateEvent() {
     loadAuditoriums();
   }, [router]);
 
+  // Handle auditorium selection
+  const handleAuditoriumSelect = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const selectedId = e.target.value;
+    setAuditoriumId(selectedId);
+    
+    // Find the selected auditorium data
+    const auditorium = auditoriums.find(aud => (aud._id || aud.id) === selectedId);
+    setSelectedAuditorium(auditorium);
+    
+    // Reset custom auditorium when changing selection
+    setCustomAuditorium(null);
+  };
+
+  // Handle auditorium customization
+  const handleCustomizeAuditorium = () => {
+    if (selectedAuditorium) {
+      setShowAuditoriumEditor(true);
+    }
+  };
+
+  // Handle saving customized auditorium
+  const handleSaveCustomAuditorium = (auditoriumData: any) => {
+    setCustomAuditorium(auditoriumData);
+    setShowAuditoriumEditor(false);
+  };
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
@@ -72,6 +104,14 @@ export default function CreateEvent() {
       formData.append('locationUrl', ''); // Default empty location
       formData.append('subscription', 'false'); // Default disabled
       formData.append('foodItem', 'false'); // Default disabled
+      
+      // Add custom auditorium data if customized
+      if (customAuditorium) {
+        formData.append('auditorium', JSON.stringify(customAuditorium));
+      } else if (selectedAuditorium) {
+        // Use the original auditorium data as fallback
+        formData.append('auditorium', JSON.stringify(selectedAuditorium));
+      }
       
       // Only append image if one was selected
       if (image) {
@@ -165,24 +205,47 @@ export default function CreateEvent() {
               <label className="block text-sm font-medium text-gray-700 mb-1.5 sm:mb-2">
                 Select Auditorium
               </label>
-              <select
-                className="w-full px-3 sm:px-4 py-2.5 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none text-sm sm:text-base"
-                value={auditoriumId}
-                onChange={(e) => setAuditoriumId(e.target.value)}
-                required
-              >
-                <option value="">Choose an auditorium</option>
-                {auditoriums.map((auditorium) => (
-                  <option key={auditorium._id || auditorium.id} value={auditorium._id || auditorium.id}>
-                    {auditorium.name}
-                  </option>
-                ))}
-              </select>
-              {auditoriums.length === 0 && (
-                <p className="text-xs sm:text-sm text-gray-500 mt-2">
-                  No auditoriums available. <a href="/organiser/visual-editor" className="text-blue-600 hover:underline">Create one first</a>
-                </p>
-              )}
+              <div className="space-y-2">
+                <select
+                  className="w-full px-3 sm:px-4 py-2.5 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none text-sm sm:text-base"
+                  value={auditoriumId}
+                  onChange={handleAuditoriumSelect}
+                  required
+                >
+                  <option value="">Choose an auditorium</option>
+                  {auditoriums.map((auditorium) => (
+                    <option key={auditorium._id || auditorium.id} value={auditorium._id || auditorium.id}>
+                      {auditorium.name}
+                    </option>
+                  ))}
+                </select>
+                
+                {auditoriumId && selectedAuditorium && (
+                  <div className="flex items-center justify-between p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                    <div className="flex-1">
+                      <p className="text-sm text-blue-800">
+                        <strong>Selected:</strong> {selectedAuditorium.name}
+                        {customAuditorium && (
+                          <span className="ml-2 text-blue-600 font-medium">(Customized)</span>
+                        )}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCustomizeAuditorium}
+                      className="ml-3 px-3 py-1.5 bg-blue-600 text-white text-sm rounded-md hover:bg-blue-700 transition-colors"
+                    >
+                      {customAuditorium ? 'Edit Customization' : 'Customize'}
+                    </button>
+                  </div>
+                )}
+                
+                {auditoriums.length === 0 && (
+                  <p className="text-xs sm:text-sm text-gray-500 mt-2">
+                    No auditoriums available. Please contact the owner to create auditoriums.
+                  </p>
+                )}
+              </div>
             </div>
 
             {/* Image Upload */}
@@ -266,6 +329,15 @@ export default function CreateEvent() {
           </ul>
         </div>
       </div>
+
+      {/* Auditorium Editor Modal */}
+      <AuditoriumEditorModal
+        isOpen={showAuditoriumEditor}
+        onClose={() => setShowAuditoriumEditor(false)}
+        initialData={selectedAuditorium}
+        onSave={handleSaveCustomAuditorium}
+        title="Customize Auditorium for This Event"
+      />
     </div>
   );
 }

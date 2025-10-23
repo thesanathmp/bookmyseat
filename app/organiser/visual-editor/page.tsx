@@ -93,9 +93,11 @@ type EditorProps = {
   hideAuditoriumDropdown?: boolean;
   isCreateMode?: boolean; // New prop to indicate create venue mode
   isOrganiserMode?: boolean; // New prop to indicate organiser-only mode (price editing only)
+  isEventMode?: boolean; // New prop to indicate event creation/editing mode
+  onCustomAuditoriumChange?: (auditoriumJson: string) => void; // Callback for custom auditorium changes
 };
 
-export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriumDropdown = false, isCreateMode = false, isOrganiserMode = false }: EditorProps) {
+export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriumDropdown = false, isCreateMode = false, isOrganiserMode = false, isEventMode = false, onCustomAuditoriumChange }: EditorProps) {
   const [auditoriumsList, setAuditoriumsList] = useState<any[]>([]);
   const [selectedAuditoriumId, setSelectedAuditoriumId] = useState<string | null>(null);
   
@@ -178,6 +180,22 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
       })));
     }
   }, [categories, rows]);
+
+  // Call onCustomAuditoriumChange whenever data changes (for event mode)
+  useEffect(() => {
+    if (isEventMode && onCustomAuditoriumChange) {
+      const currentData = {
+        id: initialData?._id || initialData?.id,
+        name: auditoriumName.trim() || initialData?.name || 'Custom Auditorium',
+        layoutType: 'sectioned',
+        rows: rows,
+        priceCategories: categories,
+        headerAlignments,
+        columnOffsets,
+      };
+      onCustomAuditoriumChange(JSON.stringify(currentData));
+    }
+  }, [rows, categories, headerAlignments, columnOffsets, auditoriumName, isEventMode, onCustomAuditoriumChange, initialData]);
 
   // Load auditoriums list for organiser to choose from (only if dropdown is not hidden)
   useEffect(() => {
