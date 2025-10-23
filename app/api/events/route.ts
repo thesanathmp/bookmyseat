@@ -14,6 +14,13 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   try {
+
+    const url = new URL(req.url);
+    const search = url.searchParams.get("search") || "";
+    const approved = url.searchParams.get("approved");
+    const priority = url.searchParams.get("priority");
+    const startDate = url.searchParams.get("startDate");
+    const endDate = url.searchParams.get("endDate");
     const current_userid = req.headers.get("user-id");
     const current_userrole = req.headers.get("user-role");
 
@@ -21,13 +28,31 @@ export async function GET(req: Request) {
 
     if (current_userrole === "ORGANISER") {
       // For organisers, get only their events
-      list = await getEvents("organiser", current_userid);
+      list = await getEvents("organiser", current_userid, {
+      search,
+      approved,
+      priority,
+      startDate,
+      endDate,
+    });
     } else if (current_userrole === "OWNER") {
       // For owners, get all events (for approval)
-      list = await getEvents("null");
+      list = await getEvents("null",null, {
+      search,
+      approved,
+      priority,
+      startDate,
+      endDate,
+    });
     } else {
       // For other users, get approved events only
-      list = await getEvents("approved");
+      list = await getEvents("approved",null, {
+      search,
+      approved,
+      priority,
+      startDate,
+      endDate,
+    });
     }
 
     return NextResponse.json(list);

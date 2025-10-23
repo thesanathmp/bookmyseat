@@ -1,6 +1,8 @@
 import { error } from "console";
 import { MongoClient, ObjectId } from "mongodb";
 import { NextResponse } from "next/server";
+import path from "path";
+import fs from "fs/promises";
 
 const uri = process.env.DATABASE_URL;
 if (!uri) {
@@ -165,68 +167,122 @@ export async function softdeleteAuditorium(auditoriumId: string) {
   }
 }
 
-export async function getEvents(id: string, userId?: string) {
+export async function getEvents(
+  id: string,
+  userId?: string,
+  filters?: {
+    search?: string;
+    approved?: string; // "true" | "false" | "all"
+    priority?: string; // "true" | "false" | "all"
+    startDate?: string;
+    endDate?: string;
+  }
+) {
   try {
     await client.connect();
     const db = client.db();
     const collection = db.collection("Event");
-    let result;
-    if (id == "null") {
-      result = await collection
-        .find({
-          isDeleted: false,
-        })
+
+    let result: any = [];
+    const andConditions: any[] = [{ isDeleted: false }];
+
+    // 🔍 Search filter (partial, case-insensitive)
+    if (filters?.search && filters.search.trim() !== "") {
+      andConditions.push({
+        name: { $regex: filters.search.trim(), $options: "i" },
+      });
+    }
+
+    // ✅ Approved / unapproved
+    if (filters?.approved === "true") andConditions.push({ isApproved: true });
+    else if (filters?.approved === "false")
+      andConditions.push({ isApproved: false });
+
+    // ✅ Priority filter
+    if (filters?.priority === "true") andConditions.push({ isPriority: true });
+    else if (filters?.priority === "false")
+      andConditions.push({ isPriority: false });
+
+    // ✅ Date range (works for both date / createdAt)
+    if (filters?.startDate || filters?.endDate) {
+      const dateRange: any = {};
+      if (filters.startDate) dateRange.$gte = new Date(filters.startDate);
+      if (filters.endDate) dateRange.$lte = new Date(filters.endDate);
+
+      andConditions.push({
+        $or: [{ date: dateRange }, { createdAt: dateRange }],
+      });
+    }
+
+    const baseFilter = andConditions.length > 0 ? { $and: andConditions } : {};
+
+    console.log("🧩 Final Filter:", JSON.stringify(baseFilter, null, 2));
+
+    // ─────────────────────────────────────────────
+    if (id === "null") {
+      const result1 = await collection
+        .find({ ...baseFilter, "isPriority": true })
+        .sort({ priorityId: 1 })
+        .toArray();
+
+      const result2 = await collection
+        .find({ ...baseFilter, "isPriority": false })
         .sort({ date: -1 })
         .toArray();
-    } else if (id == "organiser" && userId) {
-      // Get events created by specific organiser
+
+      result = [...result1, ...result2];
+    } else if (id === "organiser" && userId) {
       result = await collection
-        .find({
-          "createdBy.user_id": userId,
-          isDeleted: false,
-        })
+        .find({ ...baseFilter, "createdBy.user_id": userId })
         .sort({ date: -1 })
         .toArray();
-    } else if (id == "approved") {
-      // Get only approved events
-      result = await collection
+    } else if (id === "approved") {
+      const result1 = await collection
         .find({
-          isApproved: true,
-          isDeleted: false,
-        })
-        .sort({ date: -1 })
-        .toArray();
-    } else if (id == "priority") {
-      result = await collection
-        .find({
+          ...baseFilter,
           isApproved: true,
           isPriority: true,
-          isDeleted: false,
         })
-        .sort({ priorityId: -1 })
+        .sort({ priorityId: 1 })
         .toArray();
-    } else if (id == "approve") {
+
+      const result2 = await collection
+        .find({
+          ...baseFilter,
+          isApproved: true,
+          isPriority: false,
+        })
+        .sort({ date: -1 })
+        .toArray();
+
+      result = [...result1, ...result2];
+    } else if (id === "priority") {
+      result = await collection
+        .find({ ...baseFilter, isApproved: true, isPriority: true })
+        .sort({ priorityId: 1 })
+        .toArray();
+    } else if (id === "approve") {
       result = await collection
         .find({
+          ...baseFilter,
           isApproved: false,
-          isDeleted: false,
           "createdBy.user_role": "ORGANISER",
-        }) // filter directly here
-        .sort({ date: -1 }) // sort by most recent
+        })
+        .sort({ date: -1 })
         .toArray();
     } else {
-      console.log("ELLLLLSEEEEE");
-      result = await collection.findOne({
-        _id: new ObjectId(id),
-      });
+      result = await collection.findOne({ _id: new ObjectId(id) });
     }
 
     return result;
   } catch (error) {
-    // MongoDB Error
+    console.error("❌ getEvents Error:", error);
     throw error;
+  } finally {
+    await client.close();
   }
 }
+
 
 export async function createEvent(eventData: any) {
   try {
@@ -359,38 +415,414 @@ export async function removeFoodItemFromEvents(fooditems: string[], id: string) 
 }
 
 
+interface EventDoc {
+  _id: ObjectId;
+  isPriority: boolean;
+  isApproved: boolean;
+  priorityId?: number;
+}
 
-export async function eventPriority(id: string) {
+/**
+ * Assigns an event the next available priority number.
+ * Ensures continuous numbering and prevents duplication.
+ */
+export async function assignLastPriority(id: string, event: EventDoc) {
   try {
     await client.connect();
     const db = client.db();
-    const collection = db.collection("Event");
+    const col = db.collection("Event");
 
-    const lastPriority = await collection
+    // Step 1️⃣ Normalize existing priorities (remove gaps)
+    const current = await col
       .find({ isApproved: true, isPriority: true })
-      .sort({ priorityId: -1 })
-      .limit(1)
+      .sort({ priorityId: 1 })
       .toArray();
 
-    const nextPriorityId =
-      lastPriority.length > 0 ? lastPriority[0].priorityId + 1 : 1;
+    for (let i = 0; i < current.length; i++) {
+      if (current[i].priorityId !== i + 1) {
+        await col.updateOne(
+          { _id: current[i]._id },
+          { $set: { priorityId: i + 1 } }
+        );
+      }
+    }
 
-    const result = await collection.updateOne(
+    // Step 2️⃣ Re-fetch normalized priorities
+    const normalized = await col
+      .find({ isApproved: true, isPriority: true })
+      .sort({ priorityId: 1 })
+      .toArray();
+
+    // Step 3️⃣ If event already prioritized, skip
+    if (event.isPriority) {
+      return {
+        message:
+          "Priority already set. To change it, use the /priority/{number} API.",
+        currentPriority: event.priorityId,
+      };
+    }
+
+    // Step 4️⃣ Assign next available number
+    const nextId = normalized.length + 1;
+
+    await col.updateOne(
       { _id: new ObjectId(id) },
       {
         $set: {
           isPriority: true,
-          priorityId: nextPriorityId,
+          priorityId: nextId,
           updatedAt: new Date(),
         },
       }
     );
 
-    return result;
+    return {
+      message: `Priority assigned at position ${nextId}`,
+      priorityId: nextId,
+    };
   } catch (error) {
-    console.error(" Error setting event priority:", error);
+    console.error("Error in assignLastPriority:", error);
     throw error;
+  } finally {
+    await client.close();
   }
+}
+
+export async function eventPriority(id: string, targetPriority?: number) {
+  await client.connect();
+  const db = client.db();
+  const collection = db.collection("Event");
+
+  try {
+    // 1) Load all prioritized & approved events ordered by priorityId
+    let prioritized = await collection
+      .find({ isApproved: true, isPriority: true })
+      .sort({ priorityId: 1 })
+      .toArray();
+
+    // 2) Normalize existing priorities (fix any gaps)
+    let needNormalization = false;
+    for (let i = 0; i < prioritized.length; i++) {
+      const expected = i + 1;
+      if (prioritized[i].priorityId !== expected) {
+        needNormalization = true;
+        await collection.updateOne(
+          { _id: prioritized[i]._id },
+          { $set: { priorityId: expected } }
+        );
+      }
+    }
+    if (needNormalization) {
+      prioritized = await collection
+        .find({ isApproved: true, isPriority: true })
+        .sort({ priorityId: 1 })
+        .toArray();
+    }
+
+    const maxPriority = prioritized.length; // N
+
+    // 3) Load event doc
+    const eventDoc = await collection.findOne({ _id: new ObjectId(id) });
+    if (!eventDoc) {
+      return { error: "Event not found" };
+    }
+
+    // If event already prioritized and no targetPriority provided -> return message
+    if (eventDoc.isPriority && (targetPriority === undefined || targetPriority === null)) {
+      return {
+        message:
+          "Priority already set. If you want to change it, pass targetPriority (number).",
+        priorityId: eventDoc.priorityId,
+      };
+    }
+
+    // CASE A: No targetPriority provided and event is NOT prioritized -> append to end
+    if (!eventDoc.isPriority && (targetPriority === undefined || targetPriority === null)) {
+      const newPriority = maxPriority + 1;
+      await collection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: { isPriority: true, priorityId: newPriority, updatedAt: new Date() } }
+      );
+      return { message: "Priority set to end", priorityId: newPriority };
+    }
+
+    // From here: targetPriority is provided (we need to insert / move)
+    // Normalize & clamp the requested target to [1, maxPriority+ (if event not currently prioritized ? 1 : 0)]
+    const allowMax = eventDoc.isPriority ? maxPriority : maxPriority + 1;
+    let newPriority = Math.max(1, Math.min(Math.floor(targetPriority as number), allowMax));
+
+    // If event is currently prioritized, we need to **move** it:
+    if (eventDoc.isPriority) {
+      const currentPriority = eventDoc.priorityId;
+
+      // if same position requested -> nothing to do
+      if (currentPriority === newPriority) {
+        return { message: "Event already at requested priority", priorityId: currentPriority };
+      }
+
+      // Remove the event's slot by shifting events after currentPriority up by -1
+      // i.e. for events with priorityId > currentPriority: decrement by 1
+      await collection.updateMany(
+        { isApproved: true, isPriority: true, priorityId: { $gt: currentPriority } },
+        { $inc: { priorityId: -1 } }
+      );
+
+      // After removal, list size decreased by 1.
+      // If newPriority > currentPriority, after removal indices shifted left by 1,
+      // so to insert at target originally requested we should decrement newPriority by 1.
+      if (newPriority > currentPriority) {
+        newPriority = newPriority - 1;
+      }
+
+      // Now make room at newPriority: increment priorityId >= newPriority by 1
+      await collection.updateMany(
+        { isApproved: true, isPriority: true, priorityId: { $gte: newPriority } },
+        { $inc: { priorityId: 1 } }
+      );
+
+      // Finally set this event to target
+      await collection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: { isPriority: true, priorityId: newPriority, updatedAt: new Date() } }
+      );
+
+      // Final normalization pass (ensure continuity)
+      const after = await collection
+        .find({ isApproved: true, isPriority: true })
+        .sort({ priorityId: 1 })
+        .toArray();
+      for (let i = 0; i < after.length; i++) {
+        const expected = i + 1;
+        if (after[i].priorityId !== expected) {
+          await collection.updateOne({ _id: after[i]._id }, { $set: { priorityId: expected } });
+        }
+      }
+
+      return { message: `Moved event to priority ${newPriority}`, priorityId: newPriority };
+    } else {
+      // Event is NOT currently prioritized, and a targetPriority is provided -> INSERT
+
+      // Clamp again now that maxPriority is known
+      newPriority = Math.max(1, Math.min(Math.floor(targetPriority as number), maxPriority + 1));
+
+      // Shift existing events with priorityId >= newPriority down by +1
+      await collection.updateMany(
+        { isApproved: true, isPriority: true, priorityId: { $gte: newPriority } },
+        { $inc: { priorityId: 1 } }
+      );
+
+      // Assign this event to newPriority
+      await collection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: { isPriority: true, priorityId: newPriority, updatedAt: new Date() } }
+      );
+
+      // Normalization pass (just in case)
+      const after = await collection
+        .find({ isApproved: true, isPriority: true })
+        .sort({ priorityId: 1 })
+        .toArray();
+      for (let i = 0; i < after.length; i++) {
+        const expected = i + 1;
+        if (after[i].priorityId !== expected) {
+          await collection.updateOne({ _id: after[i]._id }, { $set: { priorityId: expected } });
+        }
+      }
+
+      return { message: `Inserted event at priority ${newPriority}`, priorityId: newPriority };
+    }
+  } catch (err) {
+    console.error("eventPriority error:", err);
+    throw err;
+  } finally {
+    await client.close();
+  }
+}
+
+
+export async function setEventPriority(
+  id: string,
+  targetPriority: number
+): Promise<{
+  message: string;
+  priorityId: number;
+  priorities: any[];
+}> {
+  try {
+    await client.connect();
+    const db = client.db();
+    const col = db.collection("Event");
+
+    // 🔹 Validate event
+    const event = await getEventById(id);
+    if (!event) throw new Error("Event not found");
+    if (!event.isApproved)
+      throw new Error("Unapproved event. Cannot set priority.");
+
+    // 🔹 Normalize existing priorities
+    const current = await col
+      .find({ isApproved: true, isPriority: true })
+      .sort({ priorityId: 1 })
+      .toArray();
+
+    for (let i = 0; i < current.length; i++) {
+      if (current[i].priorityId !== i + 1) {
+        await col.updateOne(
+          { _id: current[i]._id },
+          { $set: { priorityId: i + 1 } }
+        );
+      }
+    }
+
+    const normalized = await col
+      .find({ isApproved: true, isPriority: true })
+      .sort({ priorityId: 1 })
+      .toArray();
+
+    const maxPriority = normalized.length;
+    const clampedPriority =
+      targetPriority > maxPriority + 1 ? maxPriority + 1 : targetPriority;
+
+    // 🔹 If already prioritized
+    if (event.isPriority) {
+      const oldPriority = event.priorityId;
+
+      if (oldPriority === clampedPriority) {
+        const list = await col
+          .find({ isApproved: true, isPriority: true })
+          .sort({ priorityId: 1 })
+          .toArray();
+
+        return {
+          message: `Event already has priority ${oldPriority}.`,
+          priorityId: oldPriority,
+          priorities: list,
+        };
+      }
+
+      // Reorder depending on movement direction
+      if (oldPriority < clampedPriority) {
+        await col.updateMany(
+          {
+            isApproved: true,
+            isPriority: true,
+            priorityId: { $gt: oldPriority, $lte: clampedPriority },
+          },
+          { $inc: { priorityId: -1 } }
+        );
+      } else {
+        await col.updateMany(
+          {
+            isApproved: true,
+            isPriority: true,
+            priorityId: { $gte: clampedPriority, $lt: oldPriority },
+          },
+          { $inc: { priorityId: 1 } }
+        );
+      }
+    } else {
+      // Shift existing ones to make room
+      await col.updateMany(
+        {
+          isApproved: true,
+          isPriority: true,
+          priorityId: { $gte: clampedPriority },
+        },
+        { $inc: { priorityId: 1 } }
+      );
+    }
+
+    // 🔹 Assign new priority
+    await col.updateOne(
+      { _id: new ObjectId(id) },
+      {
+        $set: {
+          isPriority: true,
+          priorityId: clampedPriority,
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    // 🔹 Normalize again and return list
+    const finalList = await col
+      .find({ isApproved: true, isPriority: true })
+      .sort({ priorityId: 1 })
+      .toArray();
+
+    for (let i = 0; i < finalList.length; i++) {
+      await col.updateOne(
+        { _id: finalList[i]._id },
+        { $set: { priorityId: i + 1 } }
+      );
+    }
+
+    const refreshed = await col
+      .find({ isApproved: true, isPriority: true })
+      .sort({ priorityId: 1 })
+      .toArray();
+
+    return {
+      message:
+        targetPriority > maxPriority
+          ? `Target priority exceeded max (${maxPriority}). Event placed at end (${refreshed.length}).`
+          : `Event priority set to ${clampedPriority}.`,
+      priorityId: clampedPriority,
+      priorities: refreshed,
+    };
+  } catch (err) {
+    console.error("Error in setEventPriority:", err);
+    throw err;
+  } finally {
+    await client.close();
+  }
+}
+
+
+
+export async function removeEventPriority(id: string) {
+  await client.connect();
+  const db = client.db();
+  const col = db.collection("Event");
+
+  // 1️⃣ Ensure event exists
+  const event = await col.findOne({ _id: new ObjectId(id) });
+  if (!event) throw new Error("Event not found");
+
+  // 2️⃣ If event is not prioritized, skip reorder
+  if (!event.isPriority)
+    return { message: "Event has no priority set." };
+
+  // 3️⃣ Remove priority from target event
+  await col.updateOne(
+    { _id: new ObjectId(id) },
+    {
+      $set: {
+        isPriority: false,
+        priorityId: 0,
+        updatedAt: new Date(),
+      },
+    }
+  );
+
+  // 4️⃣ Fetch all remaining prioritized events
+  const prioritized = await col
+    .find({ isPriority: true, isApproved: true })
+    .sort({ priorityId: 1 })
+    .toArray();
+
+  // 5️⃣ Reassign continuous priorityIds (1, 2, 3, ...)
+  for (let i = 0; i < prioritized.length; i++) {
+    await col.updateOne(
+      { _id: prioritized[i]._id },
+      { $set: { priorityId: i + 1 } }
+    );
+  }
+
+  await client.close();
+  return {
+    message: "Priority removed and list reordered successfully.",
+  };
 }
 
 export async function softDeleteEvent(eventId: string) {
@@ -1392,7 +1824,7 @@ export async function listRecentBookings(eventId: any) {
   }
 }
 
-export async function listBookingsByEventId(query: string, condition: string) {
+export async function listBookingsByEventId(query: string, condition: string, status: string) {
   try {
     await client.connect();
     const db = client.db();
@@ -1401,9 +1833,9 @@ export async function listBookingsByEventId(query: string, condition: string) {
     try {
       if (condition == "event") {
         // const objectIdEventId = new ObjectId();
-        docs = await collection.find({ eventId: query }).toArray();
+        docs = await collection.find({ eventId: query,status: status.toUpperCase() }).toArray();
       } else if (condition == "mobile") {
-        docs = await collection.find({ phone: query }).toArray();
+        docs = await collection.find({ phone: query,status: status.toUpperCase() }).toArray();
       } else if (condition == "bookingid") {
         docs = await collection.find({ _id: new ObjectId(query) }).toArray();
       }
@@ -1416,6 +1848,108 @@ export async function listBookingsByEventId(query: string, condition: string) {
     // MongoDB Error
     throw error;
   }
+}
+
+
+interface OrganiserDetailsInput {
+  bankName?: string;
+  accountNumber?: string;
+  ifscCode?: string;
+  panNumber: string;
+  gstinNumber?: string;
+  address?: string;
+  panCardFile?: File | null;
+  cancelledChequeFiles?: File[];
+}
+
+export async function saveOrganiserDetails(
+  organiserId: string,
+  body: Partial<OrganiserDetailsInput>,
+  files?: {
+    panCard?: File | null;
+    cancelledCheque?: File[];
+  }
+) {
+  await client.connect();
+  const db = client.db();
+  const users = db.collection("User");
+  const organiserDetails = db.collection("OrganiserDetails");
+
+  // ✅ Validate organiser existence
+  const user = await users.findOne({ _id: new ObjectId(organiserId), role: "ORGANISER" });
+  if (!user) {
+    throw new Error("You must register first before using this application.");
+  }
+
+  // ✅ Directory setup
+  const uploadDir = path.join(process.cwd(), "public", "uploads", "organisers");
+  await fs.mkdir(uploadDir, { recursive: true });
+  const allowedExtensions = [".pdf", ".docx"];
+
+  const fileData: { panCard?: string; cancelledCheque?: string[] } = {};
+
+  // ✅ PAN card upload
+  if (files?.panCard) {
+    const ext = path.extname(files.panCard.name).toLowerCase();
+    if (!allowedExtensions.includes(ext)) throw new Error("PAN Card must be PDF or DOCX");
+
+    const filePath = path.join(uploadDir, `${organiserId}_pan${ext}`);
+    const buffer = Buffer.from(await files.panCard.arrayBuffer());
+    await fs.writeFile(filePath, buffer);
+    fileData.panCard = `/uploads/organisers/${organiserId}_pan${ext}`;
+  }
+
+  // ✅ Cancelled cheque upload
+  if (files?.cancelledCheque?.length) {
+    const chequeUrls: string[] = [];
+    for (let i = 0; i < files.cancelledCheque.length; i++) {
+      const file = files.cancelledCheque[i];
+      const ext = path.extname(file.name).toLowerCase();
+      if (!allowedExtensions.includes(ext)) throw new Error("Cancelled cheque must be PDF or DOCX");
+
+      const filePath = path.join(uploadDir, `${organiserId}_cheque_${i + 1}${ext}`);
+      const buffer = Buffer.from(await file.arrayBuffer());
+      await fs.writeFile(filePath, buffer);
+      chequeUrls.push(`/uploads/organisers/${organiserId}_cheque_${i + 1}${ext}`);
+    }
+    fileData.cancelledCheque = chequeUrls;
+  }
+
+  // ✅ Validate mandatory PAN
+  if (!body.panNumber) throw new Error("PAN number is required");
+
+  // ✅ Prepare payload
+  const updateFields: any = {
+    organiserInfo: {
+      panNumber: body.panNumber,
+      gstinNumber: body.gstinNumber || null,
+      address: body.address || "",
+    },
+    bankDetails: {
+      bankName: body.bankName,
+      accountNumber: body.accountNumber,
+      ifscCode: body.ifscCode,
+    },
+    updatedAt: new Date(),
+  };
+
+  if (fileData.panCard) updateFields["documents.panCard"] = fileData.panCard;
+
+  if (fileData.cancelledCheque?.length) {
+    updateFields["documents.cancelledCheque"] = fileData.cancelledCheque.map((url) => ({
+      fileUrl: url,
+      uploadedAt: new Date(),
+    }));
+  }
+
+  // ✅ Upsert DB record
+  const result = await organiserDetails.updateOne(
+    { userId: new ObjectId(organiserId) },
+    { $set: updateFields, $setOnInsert: { createdAt: new Date() } },
+    { upsert: true }
+  );
+
+  return result;
 }
 
 export async function getEventById(eventId: string) {

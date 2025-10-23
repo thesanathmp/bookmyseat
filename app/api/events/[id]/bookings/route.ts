@@ -386,8 +386,11 @@ export async function GET(
   try {
     const eventId = params.id;
 
+    const url = new URL(request.url);
+    const search = url.searchParams.get("status") || "";
+
     // Get all bookings for this event using MongoDB
-    const bookings = await listBookingsByEventId(eventId, "event");
+    const bookings = await listBookingsByEventId(eventId, "event",search);
 
     return NextResponse.json(bookings);
   } catch (error) {

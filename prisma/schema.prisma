@@ -17,7 +17,39 @@ model User {
   orgId     String?
   mobile    String   @unique
   createdAt DateTime @default(now())
+
+  // ✅ Relation (optional, only for organisers)
+  organiserDetails OrganiserDetails?
 }
+
+model OrganiserDetails {
+  id               String    @id @default(auto()) @map("_id") @db.ObjectId
+
+  // ✅ The field name must match the relation field
+  organiserId      String    @unique @db.ObjectId
+  user             User      @relation(fields: [organiserId], references: [id], onDelete: Cascade)
+
+  // 🏦 Bank Info
+  bankName         String?
+  accountNumber    String?
+  ifscCode         String?
+
+  // 🧾 Legal Info
+  panNumber        String
+  gstinNumber      String?
+  address          String?
+
+  // 📄 Document URLs
+  panCardUrl       String?
+  cancelledCheques String[]
+
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
+
+
+
+
 
 model Customer {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
