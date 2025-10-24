@@ -3,6 +3,120 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { GOOGLE_MAPS_CONFIG, SavedLocation } from '../lib/maps-config';
 
+// Google Maps type declarations
+declare global {
+  interface Window {
+    google: typeof google;
+    initMap: () => void;
+  }
+}
+
+// Basic Google Maps types
+declare namespace google {
+  namespace maps {
+    class Map {
+      constructor(mapDiv: HTMLElement, opts?: MapOptions);
+      setCenter(latLng: LatLng | LatLngLiteral): void;
+      setZoom(zoom: number): void;
+      addListener(eventName: string, handler: Function): void;
+    }
+
+    class Marker {
+      constructor(opts?: MarkerOptions);
+      setPosition(latLng: LatLng | LatLngLiteral): void;
+    }
+
+    class DirectionsService {
+      route(request: DirectionsRequest, callback: (result: DirectionsResult, status: DirectionsStatus) => void): void;
+    }
+
+    class DirectionsRenderer {
+      constructor(opts?: DirectionsRendererOptions);
+      setMap(map: Map | null): void;
+      setDirections(directions: DirectionsResult): void;
+    }
+
+    class Geocoder {
+      geocode(request: GeocoderRequest, callback: (results: GeocoderResult[], status: GeocoderStatus) => void): void;
+    }
+
+    interface MapOptions {
+      center?: LatLng | LatLngLiteral;
+      zoom?: number;
+      styles?: MapTypeStyle[];
+      mapTypeControl?: boolean;
+      streetViewControl?: boolean;
+      fullscreenControl?: boolean;
+      zoomControl?: boolean;
+    }
+
+    interface MarkerOptions {
+      position?: LatLng | LatLngLiteral;
+      map?: Map;
+      title?: string;
+      draggable?: boolean;
+    }
+
+    interface DirectionsRendererOptions {
+      draggable?: boolean;
+      suppressMarkers?: boolean;
+    }
+
+    interface LatLng {
+      lat(): number;
+      lng(): number;
+    }
+
+    interface LatLngLiteral {
+      lat: number;
+      lng: number;
+    }
+
+    interface MapMouseEvent {
+      latLng?: LatLng;
+    }
+
+    interface GeocoderRequest {
+      location?: LatLng | LatLngLiteral;
+    }
+
+    interface GeocoderResult {
+      formatted_address: string;
+    }
+
+    type GeocoderStatus = 'OK' | 'ZERO_RESULTS' | 'OVER_QUERY_LIMIT' | 'REQUEST_DENIED' | 'INVALID_REQUEST' | 'UNKNOWN_ERROR';
+
+    interface DirectionsRequest {
+      origin: LatLng | LatLngLiteral;
+      destination: LatLng | LatLngLiteral;
+      travelMode: TravelMode;
+    }
+
+    interface DirectionsResult {
+      routes: DirectionsRoute[];
+    }
+
+    interface DirectionsRoute {
+      // Add properties as needed
+    }
+
+    type DirectionsStatus = 'OK' | 'NOT_FOUND' | 'ZERO_RESULTS' | 'MAX_WAYPOINTS_EXCEEDED' | 'INVALID_REQUEST' | 'OVER_QUERY_LIMIT' | 'REQUEST_DENIED' | 'UNKNOWN_ERROR';
+
+    enum TravelMode {
+      DRIVING = 'DRIVING',
+      WALKING = 'WALKING',
+      TRANSIT = 'TRANSIT',
+      BICYCLING = 'BICYCLING'
+    }
+
+    interface MapTypeStyle {
+      featureType?: string;
+      elementType?: string;
+      stylers?: any[];
+    }
+  }
+}
+
 interface GoogleMapsComponentProps {
   onLocationSelect?: (location: { lat: number; lng: number; address: string }) => void;
   initialLocation?: { lat: number; lng: number };
