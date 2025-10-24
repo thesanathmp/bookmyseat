@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useRef } from 'react';
 import { authenticatedFetch } from '@/lib/api-utils';
+import { TransformWrapper, TransformComponent } from 'react-zoom-pan-pinch';
 
 // Custom scrollbar styles
 const scrollbarStyles = `
@@ -141,7 +142,6 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
   const [showPreview, setShowPreview] = useState(false);
   const [preferredCategories, setPreferredCategories] = useState<string[]>([]);
   const [showPreferenceDropdown, setShowPreferenceDropdown] = useState(false);
-  const [zoom, setZoom] = useState(1);
   const [headerAlignments, setHeaderAlignments] = useState<('left' | 'center' | 'right' | null)[]>(() => Array.isArray(initialData?.headerAlignments) ? initialData.headerAlignments : []);
   const [columnOffsets, setColumnOffsets] = useState<number[]>(() => {
     if (Array.isArray(initialData?.columnOffsets)) {
@@ -156,6 +156,10 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
+  const [alphabetPosition, setAlphabetPosition] = useState<'left' | 'center' | 'right' | 'hidden'>(() => initialData?.alphabetPosition || 'center');
+  const [stagePosition, setStagePosition] = useState<{ x: number; y: number }>(() => initialData?.stagePosition || { x: 0, y: 0 });
+  const [isDraggingStage, setIsDraggingStage] = useState(false);
+  const [isDraggingLayout, setIsDraggingLayout] = useState(false);
   
   // Clean up preferred categories when categories are removed
   useEffect(() => {
@@ -192,10 +196,12 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
         priceCategories: categories,
         headerAlignments,
         columnOffsets,
+        alphabetPosition,
+        stagePosition,
       };
       onCustomAuditoriumChange(JSON.stringify(currentData));
     }
-  }, [rows, categories, headerAlignments, columnOffsets, auditoriumName, isEventMode, onCustomAuditoriumChange, initialData]);
+  }, [rows, categories, headerAlignments, columnOffsets, auditoriumName, isEventMode, onCustomAuditoriumChange, initialData, alphabetPosition]);
 
   // Load auditoriums list for organiser to choose from (only if dropdown is not hidden)
   useEffect(() => {
@@ -239,6 +245,36 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
     const GAP = 8;   // px - original desktop size
     const categoryAllowed = preferredCategories.length === 0 || (r.category ? preferredCategories.includes(r.category) : true);
     
+    // Render alphabet label based on position
+    const renderAlphabetLabel = () => {
+      if (alphabetPosition === 'hidden') return null;
+      
+      const labelClass = "text-xs md:text-sm font-bold text-slate-700 select-none";
+      
+      switch (alphabetPosition) {
+        case 'left':
+          return (
+            <div className="flex-shrink-0 w-8 md:w-10 flex items-center justify-center mr-2 bg-gray-100 rounded-lg">
+              <span className={labelClass}>{r.label}</span>
+            </div>
+          );
+        case 'right':
+          return (
+            <div className="flex-shrink-0 w-8 md:w-10 flex items-center justify-center ml-2 bg-gray-100 rounded-lg">
+              <span className={labelClass}>{r.label}</span>
+            </div>
+          );
+        case 'center':
+        default:
+          return null; // Will be rendered between blocks as before
+      }
+    };
+    
+    // Add left alphabet if needed
+    if (alphabetPosition === 'left') {
+      blocks.push(renderAlphabetLabel()!);
+    }
+    
     columns.forEach((count, blockIdx) => {
       const seats = Array.from({ length: count }).map((_, i) => {
         const no = seatCounter + i;
@@ -251,7 +287,8 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
       });
       seatCounter += count;
       
-      if (blockIdx > 0) {
+      // Add center alphabet between blocks (original behavior)
+      if (blockIdx > 0 && alphabetPosition === 'center') {
         blocks.push(
           <div
             key={`sep_${blockIdx}`}
@@ -283,6 +320,11 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
       );
     });
     
+    // Add right alphabet if needed
+    if (alphabetPosition === 'right') {
+      blocks.push(renderAlphabetLabel()!);
+    }
+    
     return (
       <div className="w-full">
         <div className="flex flex-nowrap items-start justify-center">
@@ -295,6 +337,122 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
   // Helpers
   const nextLabel = () => String.fromCharCode(65 + rows.length);
   const generateId = (label: string) => `row-${label}`;
+  
+  // Calculate seat layout width for dynamic stage centering
+  const calculateSeatLayoutWidth = () => {
+    if (rows.length === 0) return 0;
+    
+    let maxWidth = 0;
+    rows.forEach(row => {
+      const columns = getColumnsArray(row);
+      const SEAT = 28;
+      const GAP = 8;
+      let rowWidth = 0;
+      
+      columns.forEach(count => {
+        rowWidth += count * SEAT + Math.max(0, count - 1) * GAP;
+      });
+      
+      // Add spacing for alphabet columns if needed
+      if (alphabetPosition === 'left' || alphabetPosition === 'right') {
+        rowWidth += 40; // Approximate width for alphabet column
+      }
+      
+      maxWidth = Math.max(maxWidth, rowWidth);
+    });
+    
+    return maxWidth;
+  };
+  
+  // Calculate center position for stage
+  const getStageCenterPosition = () => {
+    const layoutWidth = calculateSeatLayoutWidth();
+    return {
+      x: Math.max(0, (layoutWidth - 160) / 2), // 160px is approximate stage width
+      y: 0
+    };
+  };
+  
+  // Stage drag and drop handlers
+  const handleStageMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingStage(true);
+  };
+  
+  const handleStageMouseMove = (e: React.MouseEvent) => {
+    if (!isDraggingStage) return;
+    e.preventDefault();
+    e.stopPropagation();
+    
+    // Get the transform instance to account for zoom and pan
+    const transformInstance = (window as any).transformInstance;
+    if (!transformInstance) return;
+    
+    // Get the current transform state
+    const state = transformInstance.instance.transformState;
+    const scale = state.scale;
+    const positionX = state.positionX;
+    
+    // Calculate position relative to the content area
+    const contentArea = document.querySelector('.react-transform-component');
+    if (!contentArea) return;
+    
+    const rect = contentArea.getBoundingClientRect();
+    const x = (e.clientX - rect.left - positionX) / scale;
+    setStagePosition({ x: Math.max(0, x - 80), y: 0 }); // 80px is half stage width
+  };
+  
+  const handleStageMouseUp = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingStage(false);
+  };
+
+  // Global mouse handlers for stage dragging
+  useEffect(() => {
+    const handleGlobalMouseMove = (e: MouseEvent) => {
+      if (!isDraggingStage) return;
+      e.preventDefault();
+      
+      // Get the transform instance to account for zoom and pan
+      const transformInstance = (window as any).transformInstance;
+      if (!transformInstance) return;
+      
+      // Get the current transform state
+      const state = transformInstance.instance.transformState;
+      const scale = state.scale;
+      const positionX = state.positionX;
+      
+      // Calculate position relative to the content area
+      const contentArea = document.querySelector('.react-transform-component');
+      if (!contentArea) return;
+      
+      const rect = contentArea.getBoundingClientRect();
+      const x = (e.clientX - rect.left - positionX) / scale;
+      setStagePosition({ x: Math.max(0, x - 80), y: 0 }); // 80px is half stage width
+    };
+
+    const handleGlobalMouseUp = () => {
+      if (isDraggingStage) {
+        setIsDraggingStage(false);
+      }
+    };
+
+    if (isDraggingStage) {
+      document.addEventListener('mousemove', handleGlobalMouseMove);
+      document.addEventListener('mouseup', handleGlobalMouseUp);
+      document.addEventListener('mouseleave', handleGlobalMouseUp);
+    }
+
+    return () => {
+      document.removeEventListener('mousemove', handleGlobalMouseMove);
+      document.removeEventListener('mouseup', handleGlobalMouseUp);
+      document.removeEventListener('mouseleave', handleGlobalMouseUp);
+    };
+  }, [isDraggingStage]);
+  
+  // Removed auto-centering to keep stage position manual-only
   
   // Header alignment helpers
   const getHeaderAlignment = (sectionIndex: number): 'left' | 'center' | 'right' | null => {
@@ -469,14 +627,36 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
   function safeApplyImported(data: any) {
     try {
       const importedRows: SeatRow[] = normalizeImportedRows(data);
-      setRows(importedRows);
+      
+      // Import categories first to prevent cleanup effect from clearing row categories
+      let importedCategories: { name: string; price: number }[] = [];
       if (Array.isArray(data?.categories)) {
-        setCategories(data.categories as { name: string; price: number }[]);
+        importedCategories = data.categories as { name: string; price: number }[];
       } else if (Array.isArray(data?.priceCategories)) {
-        setCategories(data.priceCategories as { name: string; price: number }[]);
+        importedCategories = data.priceCategories as { name: string; price: number }[];
       } else if (Array.isArray(data) && data[0]?.priceCategories) {
-        setCategories(data[0].priceCategories as { name: string; price: number }[]);
+        importedCategories = data[0].priceCategories as { name: string; price: number }[];
       }
+      
+      // Set categories first, then rows to prevent cleanup effect from clearing valid categories
+      setCategories(importedCategories);
+      
+      // If rows have categories that aren't in the imported categories, add them to categories
+      // Use case-insensitive comparison to handle case mismatches
+      const rowCategories = importedRows
+        .map(row => row.category)
+        .filter((cat): cat is string => Boolean(cat && cat !== 'Regular'))
+        .filter(cat => !importedCategories.some(impCat => impCat.name.toLowerCase() === cat.toLowerCase()));
+      
+      if (rowCategories.length > 0) {
+        const additionalCategories = rowCategories.map(cat => ({
+          name: cat,
+          price: 0 // Default price for categories found in rows but not in price categories
+        }));
+        setCategories(prev => [...prev, ...additionalCategories]);
+      }
+      
+      setRows(importedRows);
       if (typeof data?.name === 'string') {
         setAuditoriumName(data.name);
       } else if (Array.isArray(data) && typeof data[0]?.name === 'string') {
@@ -508,6 +688,20 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
         setColumnOffsets(data.columnOffsets);
       } else if (Array.isArray(data) && Array.isArray(data[0]?.columnOffsets)) {
         setColumnOffsets(data[0].columnOffsets);
+      }
+      
+      // Import alphabet position
+      if (typeof data?.alphabetPosition === 'string') {
+        setAlphabetPosition(data.alphabetPosition as 'left' | 'center' | 'right' | 'hidden');
+      } else if (Array.isArray(data) && typeof data[0]?.alphabetPosition === 'string') {
+        setAlphabetPosition(data[0].alphabetPosition as 'left' | 'center' | 'right' | 'hidden');
+      }
+      
+      // Import stage position
+      if (data?.stagePosition && typeof data.stagePosition === 'object') {
+        setStagePosition(data.stagePosition);
+      } else if (Array.isArray(data) && data[0]?.stagePosition && typeof data[0].stagePosition === 'object') {
+        setStagePosition(data[0].stagePosition);
       }
       
       setSelectedRowIndex(null);
@@ -632,6 +826,8 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
       priceCategories: categories,
       headerAlignments,
       columnOffsets,
+      alphabetPosition,
+      stagePosition,
     };
     await onSubmit(payload);
   }
@@ -674,6 +870,8 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
           priceCategories: categories,
           headerAlignments,
           columnOffsets,
+          alphabetPosition,
+          stagePosition,
         }),
       });
 
@@ -729,6 +927,8 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
           priceCategories: categories,
           headerAlignments,
           columnOffsets,
+          alphabetPosition,
+          stagePosition,
         }),
       });
 
@@ -1051,6 +1251,30 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
             )}
           </div>
 
+          {/* Alphabet Alignment Controls */}
+          <div className="mb-4 sm:mb-5 p-3 sm:p-4 border rounded-xl bg-slate-50">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+              <span className="font-semibold text-slate-700 text-sm sm:text-base">Alphabet Alignment</span>
+              <div className="flex items-center gap-2">
+                <label className="text-xs sm:text-sm text-slate-600">Position:</label>
+                <select
+                  value={alphabetPosition}
+                  onChange={(e) => setAlphabetPosition(e.target.value as 'left' | 'center' | 'right' | 'hidden')}
+                  className="px-2 sm:px-3 py-1.5 sm:py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-300 text-sm bg-white"
+                  title="Choose alphabet label position"
+                >
+                  <option value="left">Left Side</option>
+                  <option value="center">Center (Between Seats)</option>
+                  <option value="right">Right Side</option>
+                  <option value="hidden">Hidden</option>
+                </select>
+              </div>
+            </div>
+            <div className="mt-2 text-xs text-slate-500">
+              Choose where to display the row alphabet labels (A, B, C, etc.) in your seat layout.
+            </div>
+          </div>
+
           {/* Global Header Alignment Controls - Disabled for organiser mode */}
           {!actualIsOrganiserMode && (
           <div className="mb-4 sm:mb-5 p-3 sm:p-4 border rounded-xl bg-slate-50">
@@ -1351,129 +1575,211 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
       <>
         <style dangerouslySetInnerHTML={{ __html: scrollbarStyles }} />
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-2 sm:p-4" onClick={()=>setShowPreview(false)}>
-          <div className="bg-white rounded-xl sm:rounded-2xl shadow-2xl w-full h-full max-h-[95vh] overflow-y-auto" onClick={(e)=>e.stopPropagation()}>
-          <div className="flex items-center justify-between p-3 sm:p-4 border-b">
-            <h3 className="text-base sm:text-lg font-semibold">Layout Preview</h3>
-            <button className="px-2 sm:px-3 py-1 sm:py-1.5 border rounded text-sm" onClick={()=>setShowPreview(false)}>Close</button>
-          </div>
-          <div className="p-2 sm:p-4">
-            <div className="text-center mb-3 sm:mb-4">
-              <div className="mx-auto w-32 sm:w-40 h-3 sm:h-4 rounded-t-lg bg-amber-300 mb-2"></div>
-              <div className="text-xs sm:text-sm font-semibold text-slate-700 uppercase">Stage</div>
+          <div className="bg-white rounded-xl sm:rounded-2xl shadow-2xl w-full h-full max-h-[95vh] flex flex-col" onClick={(e)=>e.stopPropagation()}>
+            <div className="flex items-center justify-between p-3 sm:p-4 border-b">
+              <h3 className="text-base sm:text-lg font-semibold">Layout Preview</h3>
+              <button className="px-2 sm:px-3 py-1 sm:py-1.5 border rounded text-sm" onClick={()=>setShowPreview(false)}>Close</button>
             </div>
-            
-            {/* Zoom Controls */}
-            <div className="flex flex-col sm:flex-row items-center justify-end mb-3 gap-2">
-              <span className="text-xs sm:text-sm text-slate-600">Zoom:</span>
-              <div className="flex items-center gap-1 sm:gap-2">
-                <button
-                  type="button"
-                  onClick={() => setZoom(z => Math.max(0.5, Math.round((z - 0.1) * 10) / 10))}
-                  className="px-2 sm:px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50 text-sm"
-                  title="Zoom Out"
-                >
-                  -
-                </button>
-                <span className="text-xs sm:text-sm w-12 sm:w-14 text-center">{Math.round(zoom * 100)}%</span>
-                <button
-                  type="button"
-                  onClick={() => setZoom(z => Math.min(2, Math.round((z + 0.1) * 10) / 10))}
-                  className="px-2 sm:px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50 text-sm"
-                  title="Zoom In"
-                >
-                  +
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setZoom(1)}
-                  className="px-2 sm:px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50 text-sm"
-                  title="Reset Zoom"
-                >
-                  Reset
-                </button>
+            <div className="flex-1 p-2 sm:p-4 overflow-hidden">
+              {/* Zoom Controls - Outside the transform wrapper */}
+              <div className="flex flex-col sm:flex-row items-center justify-end mb-3 gap-2">
+                <span className="text-xs sm:text-sm text-slate-600">Zoom & Pan:</span>
+                <div className="flex items-center gap-1 sm:gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      // We'll need to access the transform instance
+                      const transformInstance = (window as any).transformInstance;
+                      if (transformInstance) transformInstance.zoomOut();
+                    }}
+                    className="px-2 sm:px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50 text-sm"
+                    title="Zoom Out"
+                  >
+                    -
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const transformInstance = (window as any).transformInstance;
+                      if (transformInstance) transformInstance.zoomIn();
+                    }}
+                    className="px-2 sm:px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50 text-sm"
+                    title="Zoom In"
+                  >
+                    +
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const transformInstance = (window as any).transformInstance;
+                      if (transformInstance) transformInstance.resetTransform();
+                    }}
+                    className="px-2 sm:px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50 text-sm"
+                    title="Reset Zoom"
+                  >
+                    Reset
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const transformInstance = (window as any).transformInstance;
+                      if (transformInstance) transformInstance.centerView();
+                    }}
+                    className="px-2 sm:px-3 py-1 rounded-md border text-slate-700 hover:bg-slate-50 text-sm"
+                    title="Fit to Screen"
+                  >
+                    Fit
+                  </button>
+                </div>
               </div>
-            </div>
-            
-            <div className="overflow-x-auto custom-scrollbar w-full">
-              <div style={{ transform: `scale(${zoom})`, transformOrigin: 'top center' }}>
-                <div className="space-y-6 w-full pr-4">
-                {(() => {
-                  // Build contiguous groups by category + price
-                  const groups: { key: string; category?: string; price?: number; rows: typeof rows }[] = [] as any;
-                  rows.forEach((r) => {
-                    const key = `${r.category || ''}-${r.price || 0}`;
-                    const last = groups[groups.length - 1];
-                    if (last && last.key === key) {
-                      (last.rows as any).push(r);
-                    } else {
-                      groups.push({ key, category: r.category, price: r.price, rows: [r] as any });
-                    }
-                  });
-
-                  // Precompute max seats per section index across all rows for consistent block widths
-                  const cols = rows.map(getColumnsArray);
-                  const maxPerIndex: number[] = [];
-                  cols.forEach(arr => { arr.forEach((n, i) => { maxPerIndex[i] = Math.max(maxPerIndex[i]||0, n||0); }); });
-
-                  return groups.map((g, gi) => (
-                    <div key={`grp_${gi}`} className="space-y-3">
-                      {/* Per-column header with price and category aligned for each section */}
-                      <div className="w-full">
-                        <div className="flex items-center justify-start">
-                          {maxPerIndex.map((cnt, idx) => {
-                            const widthPx = (cnt > 0
-                              ? cnt * 28 + Math.max(0, cnt - 1) * 8
-                              : 28);
-                            // Get alignment for this column index (global across all rows)
-                            const alignment = getHeaderAlignment(idx);
-                            
-                            // If no alignment is set, don't show header for this column
-                            if (!alignment) {
-                              return (
-                                <div key={`hdr_${gi}_${idx}`} className="flex items-center justify-end mr-10 md:mr-14 flex-shrink-0" style={{ width: `${widthPx}px` }}>
-                                  {/* Empty div for column with no header alignment */}
-                                </div>
-                              );
-                            }
-                            
-                            const alignClass = alignment === 'left' ? 'justify-start' : alignment === 'right' ? 'justify-end' : 'justify-center';
-                            
-                            // Get offset for this specific column
-                            const currentColumnOffset = getColumnOffset(idx);
-                            
-                            return (
-                              <div key={`hdr_${gi}_${idx}`} className={`flex items-center ${alignClass} mr-10 md:mr-14 flex-shrink-0`} style={{ width: `${widthPx}px` }}>
-                                <div 
-                                  className="text-[11px] md:text-sm font-semibold text-slate-700 whitespace-nowrap text-center"
-                                  style={{ transform: `translateX(${currentColumnOffset}px)` }}
-                                >
-                                  ₹{g.price || 0} {String(g.category || '').toUpperCase()}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Rows in this group */}
-                      <div className="space-y-3">
-                        {(g.rows as any).map((r: any) => (
-                          <div key={r.id} className="flex items-center gap-4 w-full">
-                            <div className="flex-1">
-                              {renderRowBlocks(r, maxPerIndex)}
+              
+              <div 
+                className={`w-full h-full border border-gray-200 rounded-lg overflow-hidden transition-all duration-200 ${
+                  isDraggingLayout ? 'ring-2 ring-blue-300 shadow-lg' : ''
+                }`}
+                style={{ cursor: isDraggingLayout ? 'grabbing' : 'grab' }}
+              >
+                <TransformWrapper
+                  initialScale={1}
+                  minScale={0.1}
+                  maxScale={3}
+                  centerOnInit={false}
+                  wheel={{ step: 0.1 }}
+                  pinch={{ step: 5 }}
+                  doubleClick={{ disabled: false, step: 0.7 }}
+                  centerZoomedOut={false}
+                  limitToBounds={false}
+                  panning={{ 
+                    disabled: false
+                  }}
+                  onPanningStart={() => setIsDraggingLayout(true)}
+                  onPanningStop={() => setIsDraggingLayout(false)}
+                  onInit={(ref) => {
+                    (window as any).transformInstance = ref;
+                  }}
+                >
+                {({ zoomIn, zoomOut, resetTransform, centerView, instance }) => (
+                  <>
+                    
+                    <TransformComponent
+                      wrapperClass="w-full h-full transform-component-wrapper"
+                      contentClass="w-full"
+                      wrapperStyle={{
+                        cursor: isDraggingLayout ? 'grabbing' : 'grab'
+                      }}
+                    >
+                      <div className="p-4" style={{ minWidth: '100%', minHeight: '100%' }}>
+                        {/* Stage - Now with dynamic positioning and drag-and-drop */}
+                        <div 
+                          className="relative mb-3 sm:mb-4"
+                        >
+                          <div 
+                            className="absolute cursor-move select-none"
+                            style={{ 
+                              left: `${stagePosition.x}px`,
+                              top: `${stagePosition.y}px`,
+                              transform: 'translateX(-50%)'
+                            }}
+                            onMouseDown={handleStageMouseDown}
+                            onMouseMove={handleStageMouseMove}
+                            onMouseUp={handleStageMouseUp}
+                            onMouseLeave={handleStageMouseUp}
+                          >
+                            <div className="w-32 sm:w-40 h-3 sm:h-4 rounded-t-lg bg-amber-300 mx-auto mb-2 shadow-md hover:shadow-lg transition-shadow"></div>
+                            <div className="text-xs sm:text-sm font-semibold text-slate-700 uppercase text-center">
+                              Stage {isDraggingStage && '(Dragging)'}
                             </div>
                           </div>
-                        ))}
+                          
+                          {/* Invisible spacer to maintain layout height */}
+                          <div className="h-8 sm:h-10"></div>
+                        </div>
+                        <div className="space-y-6 w-full pr-4">
+                        {(() => {
+                          // Build contiguous groups by category + price
+                          const groups: { key: string; category?: string; price?: number; rows: typeof rows }[] = [] as any;
+                          rows.forEach((r) => {
+                            const key = `${r.category || ''}-${r.price || 0}`;
+                            const last = groups[groups.length - 1];
+                            if (last && last.key === key) {
+                              (last.rows as any).push(r);
+                            } else {
+                              groups.push({ key, category: r.category, price: r.price, rows: [r] as any });
+                            }
+                          });
+
+                          // Precompute max seats per section index across all rows for consistent block widths
+                          const cols = rows.map(getColumnsArray);
+                          const maxPerIndex: number[] = [];
+                          cols.forEach(arr => { arr.forEach((n, i) => { maxPerIndex[i] = Math.max(maxPerIndex[i]||0, n||0); }); });
+
+                          return groups.map((g, gi) => (
+                            <div key={`grp_${gi}`} className="space-y-3">
+                              {/* Per-column header with price and category aligned for each section */}
+                              <div className="w-full">
+                                <div className="flex items-center justify-start">
+                                  {maxPerIndex.map((cnt, idx) => {
+                                    const widthPx = (cnt > 0
+                                      ? cnt * 28 + Math.max(0, cnt - 1) * 8
+                                      : 28);
+                                    // Get alignment for this column index (global across all rows)
+                                    const alignment = getHeaderAlignment(idx);
+                                    
+                                    // If no alignment is set, don't show header for this column
+                                    if (!alignment) {
+                                      return (
+                                        <div key={`hdr_${gi}_${idx}`} className="flex items-center justify-end mr-10 md:mr-14 flex-shrink-0" style={{ width: `${widthPx}px` }}>
+                                          {/* Empty div for column with no header alignment */}
+                                        </div>
+                                      );
+                                    }
+                                    
+                                    const alignClass = alignment === 'left' ? 'justify-start' : alignment === 'right' ? 'justify-end' : 'justify-center';
+                                    
+                                    // Get offset for this specific column
+                                    const currentColumnOffset = getColumnOffset(idx);
+                                    
+                                    return (
+                                      <div key={`hdr_${gi}_${idx}`} className={`flex items-center ${alignClass} mr-10 md:mr-14 flex-shrink-0`} style={{ width: `${widthPx}px` }}>
+                                        <div 
+                                          className="text-[11px] md:text-sm font-semibold text-slate-700 whitespace-nowrap text-center"
+                                          style={{ transform: `translateX(${currentColumnOffset}px)` }}
+                                        >
+                                          ₹{g.price || 0} {String(g.category || '').toUpperCase()}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              {/* Rows in this group */}
+                              <div className="space-y-3">
+                                {(g.rows as any).map((r: any) => (
+                                  <div key={r.id} className="flex items-center gap-4 w-full">
+                                    <div className="flex-1">
+                                      {renderRowBlocks(r, maxPerIndex)}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ));
+                        })()}
+                        </div>
+                        {/* Add extra space for better panning */}
+                        <div className="h-20"></div>
+                        <div className="absolute top-0 left-0 w-20 h-full pointer-events-none"></div>
+                        <div className="absolute top-0 right-0 w-20 h-full pointer-events-none"></div>
                       </div>
-                    </div>
-                  ));
-                })()}
-                </div>
+                    </TransformComponent>
+                  </>
+                )}
+                </TransformWrapper>
               </div>
             </div>
           </div>
         </div>
-      </div>
       </>
     )}
     {/* Hidden file input for importing JSON */}

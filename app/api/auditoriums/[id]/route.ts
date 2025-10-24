@@ -43,6 +43,8 @@ export async function PUT(
       priceCategories,
       headerAlignments,
       columnOffsets,
+      alphabetPosition,
+      stagePosition,
     } = body;
 
     if (!name || !rows || !Array.isArray(rows)) {
@@ -57,7 +59,6 @@ export async function PUT(
 
     const auditoriumData = {
       name,
-
       layoutType: layoutType || "sectioned",
       curved: layoutType === "sectioned" ? true : !!curved,
       rows,
@@ -67,6 +68,8 @@ export async function PUT(
       })),
       headerAlignments: headerAlignments || [],
       columnOffsets: columnOffsets || [0, 0, 0],
+      alphabetPosition: alphabetPosition || "center",
+      stagePosition: stagePosition || { x: 0, y: 0 },
     };
 
     const result = await mongoUpdateAuditorium(
@@ -93,6 +96,8 @@ export async function PUT(
       priceCategories: auditoriumData.priceCategories,
       headerAlignments: auditoriumData.headerAlignments,
       columnOffsets: auditoriumData.columnOffsets,
+      alphabetPosition: auditoriumData.alphabetPosition,
+      stagePosition: auditoriumData.stagePosition,
     });
   } catch (error: any) {
     return NextResponse.json(

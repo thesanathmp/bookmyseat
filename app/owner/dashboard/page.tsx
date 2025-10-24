@@ -257,6 +257,8 @@ export default function OwnerDashboard() {
         priceCategories: item?.priceCategories || [],
         headerAlignments: item?.headerAlignments || [],
         columnOffsets: item?.columnOffsets || [0, 0, 0],
+        alphabetPosition: item?.alphabetPosition || 'center',
+        stagePosition: item?.stagePosition || { x: 0, y: 0 },
       };
       setAuditoriumEditDraft(draft);
       setAuditoriumEditData(draft);

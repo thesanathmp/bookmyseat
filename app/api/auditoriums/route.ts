@@ -23,6 +23,8 @@ export async function POST(req: Request) {
       priceCategories,
       headerAlignments,
       columnOffsets,
+      alphabetPosition,
+      stagePosition,
     } = body;
 
     if (!name || !rows || !Array.isArray(rows)) {
@@ -37,7 +39,6 @@ export async function POST(req: Request) {
 
     const auditoriumData = {
       name,
-
       layoutType: layoutType || "sectioned",
       curved: layoutType === "sectioned" ? true : !!curved,
       rows,
@@ -47,7 +48,8 @@ export async function POST(req: Request) {
       })),
       headerAlignments: headerAlignments || [],
       columnOffsets: columnOffsets || [0, 0, 0],
-     
+      alphabetPosition: alphabetPosition || "center",
+      stagePosition: stagePosition || { x: 0, y: 0 },
     };
 
     const result = await mongoCreateAuditorium(
@@ -73,6 +75,8 @@ export async function POST(req: Request) {
       priceCategories: auditoriumData.priceCategories,
       headerAlignments: auditoriumData.headerAlignments,
       columnOffsets: auditoriumData.columnOffsets,
+      alphabetPosition: auditoriumData.alphabetPosition,
+      stagePosition: auditoriumData.stagePosition,
       isDeleted:false
     });
   } catch (error: any) {
