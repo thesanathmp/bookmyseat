@@ -1,9 +1,8 @@
 [{
   "_id": {
-    "$oid": "68c0fa47ca58d96b3cd4cee8"
+    "$oid": "68fa014a2f48caaba6377ee3"
   },
   "name": "ರವೀಂದ್ರ ಕಲಾಕ್ಷೇತ್ರ, ಬೆಂಗಳೂರು",
-  "orgId": null,
   "layoutType": "sectioned",
   "curved": true,
   "rows": [
@@ -283,7 +282,7 @@
       "id": "row-K",
       "label": "K",
       "totalSeats": 38,
-      "category": "First Class",
+      "category": "First CLASS",
       "price": 500,
       "disabledSeats": [],
       "sections": {
@@ -419,11 +418,22 @@
     null,
     "left"
   ],
-  "rightOffset": 70,
-  "createdAt": {
-    "$date": "2025-09-10T04:10:47.516Z"
+  "columnOffsets": [
+    0,
+    0,
+    70
+  ],
+  "alphabetPosition": "left",
+  "stagePosition": {
+    "x": 847,
+    "y": 0
   },
-  "updatedAt": {
-    "$date": "2025-09-10T04:10:47.516Z"
+  "createdBy": {
+    "user_id": "undefined",
+    "user_role": "OWNER"
+  },
+  "isDeleted": false,
+  "createdAt": {
+    "$date": "2025-10-23T10:19:54.363Z"
   }
 }]

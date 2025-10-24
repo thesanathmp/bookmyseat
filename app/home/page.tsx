@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import EventCard, { type EventItem } from "../../components/EventCard";
+import GoogleMapsComponent from "../../components/GoogleMapsComponent";
 import { CITY_COORDS } from "../../lib/dummy-events";
 import { getUserCoordinates, haversineDistanceKm } from "../../lib/geo";
 import { useRouter } from "next/navigation";
@@ -21,6 +22,8 @@ export default function Home() {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [eventsLoading, setEventsLoading] = useState(true);
   const [eventsError, setEventsError] = useState<string | null>(null);
+  const [showMaps, setShowMaps] = useState(false);
+  const [selectedMapLocation, setSelectedMapLocation] = useState<{ lat: number; lng: number; address: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -331,8 +334,48 @@ export default function Home() {
                 <option value="distance">Sort by distance</option>
                 <option value="date">Sort by date</option>
               </select>
+              <button
+                onClick={() => setShowMaps(!showMaps)}
+                className="px-4 py-3 bg-[#f09536] hover:bg-[#f09536]/80 text-white font-semibold rounded-xl transition-all duration-300 shadow-lg hover:shadow-xl flex items-center gap-2"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                {showMaps ? 'Hide Map' : 'Show Map'}
+              </button>
             </div>
           </div>
+
+          {/* Google Maps Section */}
+          {showMaps && (
+            <div className="mb-8">
+              <div className="bg-white rounded-2xl shadow-lg p-6">
+                <div className="mb-4">
+                  <h2 className="text-2xl font-bold text-gray-900 mb-2">Interactive Map</h2>
+                  <p className="text-gray-600">Click on the map to select a location, get directions, and save your favorite places.</p>
+                </div>
+                <GoogleMapsComponent
+                  onLocationSelect={setSelectedMapLocation}
+                  initialLocation={userCoords ? { lat: userCoords.lat, lng: userCoords.lng } : undefined}
+                  height="500px"
+                  showDirections={true}
+                  showLocationSaving={true}
+                />
+                {selectedMapLocation && (
+                  <div className="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                    <h3 className="font-semibold text-blue-900 mb-2">Selected Location Details</h3>
+                    <p className="text-sm text-blue-700">
+                      <strong>Address:</strong> {selectedMapLocation.address}
+                    </p>
+                    <p className="text-sm text-blue-700">
+                      <strong>Coordinates:</strong> {selectedMapLocation.lat.toFixed(6)}, {selectedMapLocation.lng.toFixed(6)}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
                      {/* Page title */}
           <div className="mb-8">
