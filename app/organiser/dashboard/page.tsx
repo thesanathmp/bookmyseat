@@ -8,6 +8,7 @@ export default function EventsPage() {
   const [loading, setLoading] = useState(true);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [eventToDelete, setEventToDelete] = useState<any>(null);
+  const [organiserName, setOrganiserName] = useState<string>('');
   const router = useRouter();
   
   // Posts management state
@@ -147,6 +148,19 @@ export default function EventsPage() {
           return;
         }
 
+        // Load organiser name from localStorage
+        const orgUser = localStorage.getItem('orgUser');
+        if (orgUser) {
+          try {
+            const userData = JSON.parse(orgUser);
+            // Try multiple possible field names
+            const name = userData.name || userData.Name || userData.username || userData.userName || '';
+            setOrganiserName(name);
+          } catch (e) {
+            console.error('Error parsing orgUser:', e);
+          }
+        }
+
         // Verify token is valid by making an authenticated request
         const r = await authenticatedFetch("/api/events");
         
@@ -193,6 +207,13 @@ export default function EventsPage() {
   return (
     <div className="min-h-screen bg-gray-50 p-6">
       <div className="max-w-7xl mx-auto">
+        {/* Greeting Message */}
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-gray-900">
+            Hello {organiserName || 'Organiser'}
+          </h1>
+          <p className="text-gray-600 mt-2">Welcome to your dashboard</p>
+        </div>
 
         {/* Event Summary */}
         {!loading && items.length > 0 && (

@@ -95,6 +95,8 @@ export async function POST(req: Request) {
     const subscription = formData.get("subscription") === "true";
     const foodItem = formData.get("foodItem") === "true";
     const locationUrl = formData.get("locationUrl")?.toString() || "";
+    const locationDataString = formData.get("locationData")?.toString();
+    const locationData = locationDataString ? JSON.parse(locationDataString) : null;
     const assignedorganisers = formData.get("organisers")?.toString() || "";
     const subscriptioncount = 0;
     const intrestcount = 0;
@@ -177,6 +179,7 @@ export async function POST(req: Request) {
       foodItem,
       description,
       locationUrl,
+      locationData,
       createdBy: {
         user_id: current_userid,
         user_role: current_userrole,

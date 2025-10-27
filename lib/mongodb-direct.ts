@@ -220,42 +220,82 @@ export async function getEvents(
 
     // ─────────────────────────────────────────────
     if (id === "null") {
-      const result1 = await collection
-        .find({ ...baseFilter, "isPriority": true })
-        .sort({ priorityId: 1 })
-        .toArray();
+      // If priority filter is explicitly set, respect it
+      if (filters?.priority === "true") {
+        // Only fetch priority events
+        result = await collection
+          .find({ ...baseFilter, isPriority: true })
+          .sort({ priorityId: 1 })
+          .toArray();
+      } else if (filters?.priority === "false") {
+        // Only fetch non-priority events
+        result = await collection
+          .find({ ...baseFilter, isPriority: false })
+          .sort({ date: -1 })
+          .toArray();
+      } else {
+        // No priority filter: fetch both (priority first, then others)
+        const result1 = await collection
+          .find({ ...baseFilter, isPriority: true })
+          .sort({ priorityId: 1 })
+          .toArray();
 
-      const result2 = await collection
-        .find({ ...baseFilter, "isPriority": false })
-        .sort({ date: -1 })
-        .toArray();
+        const result2 = await collection
+          .find({ ...baseFilter, isPriority: false })
+          .sort({ date: -1 })
+          .toArray();
 
-      result = [...result1, ...result2];
+        result = [...result1, ...result2];
+      }
     } else if (id === "organiser" && userId) {
       result = await collection
         .find({ ...baseFilter, "createdBy.user_id": userId })
         .sort({ date: -1 })
         .toArray();
     } else if (id === "approved") {
-      const result1 = await collection
-        .find({
-          ...baseFilter,
-          isApproved: true,
-          isPriority: true,
-        })
-        .sort({ priorityId: 1 })
-        .toArray();
+      // If priority filter is explicitly set, respect it
+      if (filters?.priority === "true") {
+        // Only fetch priority events
+        result = await collection
+          .find({
+            ...baseFilter,
+            isApproved: true,
+            isPriority: true,
+          })
+          .sort({ priorityId: 1 })
+          .toArray();
+      } else if (filters?.priority === "false") {
+        // Only fetch non-priority events
+        result = await collection
+          .find({
+            ...baseFilter,
+            isApproved: true,
+            isPriority: false,
+          })
+          .sort({ date: -1 })
+          .toArray();
+      } else {
+        // No priority filter: fetch both (priority first, then others)
+        const result1 = await collection
+          .find({
+            ...baseFilter,
+            isApproved: true,
+            isPriority: true,
+          })
+          .sort({ priorityId: 1 })
+          .toArray();
 
-      const result2 = await collection
-        .find({
-          ...baseFilter,
-          isApproved: true,
-          isPriority: false,
-        })
-        .sort({ date: -1 })
-        .toArray();
+        const result2 = await collection
+          .find({
+            ...baseFilter,
+            isApproved: true,
+            isPriority: false,
+          })
+          .sort({ date: -1 })
+          .toArray();
 
-      result = [...result1, ...result2];
+        result = [...result1, ...result2];
+      }
     } else if (id === "priority") {
       result = await collection
         .find({ ...baseFilter, isApproved: true, isPriority: true })

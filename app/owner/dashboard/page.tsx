@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import RecentEventsShortcut from '@/components/RecentEventsShortcut';
+import GoogleMapsLocationPicker from '@/components/GoogleMapsLocationPicker';
 import { authenticatedFetch } from '@/lib/api-utils';
 const EventsByMonthChart = dynamic(() => import('@/components/EventsByMonthChart'), { ssr: false });
 const OwnerVisualEditor = dynamic(() => import('../../organiser/visual-editor/page'), { ssr: false });
@@ -93,6 +94,11 @@ export default function OwnerDashboard() {
     description: '',
     image: null as File | null
   });
+
+  // Priority modal state
+  const [priorityModalOpen, setPriorityModalOpen] = useState(false);
+  const [selectedEventForPriority, setSelectedEventForPriority] = useState<any | null>(null);
+  const [targetPriority, setTargetPriority] = useState<number>(1);
 
 
   // Close dropdown when clicking outside, but not when in dropdown submenu
@@ -259,6 +265,8 @@ export default function OwnerDashboard() {
         columnOffsets: item?.columnOffsets || [0, 0, 0],
         alphabetPosition: item?.alphabetPosition || 'center',
         stagePosition: item?.stagePosition || { x: 0, y: 0 },
+        seatLayoutPosition: item?.seatLayoutPosition || { x: 0, y: 0 },
+        alphabetOffset: item?.alphabetOffset || { x: 0, y: 0 },
       };
       setAuditoriumEditDraft(draft);
       setAuditoriumEditData(draft);
@@ -835,17 +843,25 @@ export default function OwnerDashboard() {
     router.push('/login');
   };
 
-  const setEventPriority = async (eventId: string) => {
+  const setEventPriority = async (eventId: string, priorityNumber: number) => {
     try {
       setSettingPriority(eventId);
       const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-      const res = await fetch(`/api/events/priority/${eventId}`, {
+      
+      // Use the correct endpoint with priority number
+      const res = await fetch(`/api/events/${eventId}/priority/${priorityNumber}`, {
         method: 'PUT',
         headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
       });
       
       if (res.ok) {
-        // Refresh the approved events list so both priority and non-priority approved events are shown
+        const result = await res.json();
+        console.log('Priority set:', result);
+        
+        // Show success message
+        alert(result.message || `Event priority set to ${priorityNumber}`);
+        
+        // Refresh the approved events list
         const refreshApprovedEvents = async () => {
           try {
             const response = await fetch('/api/events', {
@@ -862,6 +878,7 @@ export default function OwnerDashboard() {
           }
         };
         await refreshApprovedEvents();
+        setPriorityModalOpen(false);
       } else {
         const data = await res.json().catch(() => ({}));
         throw new Error(data?.error || 'Failed to set event priority');
@@ -869,6 +886,43 @@ export default function OwnerDashboard() {
     } catch (error: any) {
       console.error('Error setting event priority:', error);
       alert(error.message || 'Failed to set event priority');
+    } finally {
+      setSettingPriority(null);
+    }
+  };
+
+  const openPriorityModal = (event: any) => {
+    setSelectedEventForPriority(event);
+    setTargetPriority(event.priorityId || 1);
+    setPriorityModalOpen(true);
+  };
+
+  const removePriority = async (eventId: string) => {
+    try {
+      setSettingPriority(eventId);
+      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      
+      const res = await fetch(`/api/events/${eventId}/priority`, {
+        method: 'DELETE',
+        headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
+      });
+      
+      if (res.ok) {
+        alert('Priority removed successfully');
+        // Refresh events
+        const response = await fetch('/api/events', {
+          method: 'GET',
+          headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
+        });
+        if (response.ok) {
+          const data = await response.json();
+          const approvedEvents = Array.isArray(data) ? data.filter((event: any) => event.isApproved) : [];
+          setPriorityEvents(approvedEvents);
+        }
+      }
+    } catch (error) {
+      console.error('Error removing priority:', error);
+      alert('Failed to remove priority');
     } finally {
       setSettingPriority(null);
     }
@@ -1071,6 +1125,9 @@ export default function OwnerDashboard() {
     const [auditoriumId, setAuditoriumId] = useState('');
     const [description, setDescription] = useState('');
     const [locationUrl, setLocationUrl] = useState('');
+    const [selectedLocation, setSelectedLocation] = useState<{ lat: number; lng: number; address: string } | null>(null);
+    const [showLocationPicker, setShowLocationPicker] = useState(false);
+    const [savedAddresses, setSavedAddresses] = useState<string[]>([]);
     const [subscription, setSubscription] = useState(false);
     const [foodItem, setFoodItem] = useState(false);
     const [image, setImage] = useState<File | null>(null);
@@ -1153,6 +1210,15 @@ export default function OwnerDashboard() {
         if (image) {
           formData.append('image', image);
         }
+        
+        // Add location data if selected
+        if (selectedLocation) {
+          formData.append('locationData', JSON.stringify({
+            lat: selectedLocation.lat,
+            lng: selectedLocation.lng,
+            address: selectedLocation.address
+          }));
+        }
 
         const res = await fetch('/api/events', {
           method: 'POST',
@@ -1174,6 +1240,7 @@ export default function OwnerDashboard() {
         setAuditoriumId('');
         setDescription('');
         setLocationUrl('');
+        setSelectedLocation(null);
         setSubscription(false);
         setFoodItem(false);
         setImage(null);
@@ -1185,8 +1252,17 @@ export default function OwnerDashboard() {
       }
     };
 
+    const handleSaveAddress = (address: string) => {
+      if (!savedAddresses.includes(address)) {
+        setSavedAddresses([...savedAddresses, address]);
+        setMessage(`Address saved: ${address}`);
+        setTimeout(() => setMessage(null), 3000);
+      }
+    };
+
     return (
-      <form onSubmit={handleSubmit} className="space-y-6 max-w-4xl">
+      <>
+        <form onSubmit={handleSubmit} className="space-y-6 max-w-4xl">
         {message && (
           <div className="bg-green-50 border border-green-200 text-green-800 rounded-lg p-3">{message}</div>
         )}
@@ -1241,14 +1317,91 @@ export default function OwnerDashboard() {
           </div>
           
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Location URL (Optional)</label>
-            <input
-              type="url"
-              value={locationUrl}
-              onChange={(e) => setLocationUrl(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
-              placeholder="https://maps.google.com/..."
-            />
+            <label className="block text-sm font-medium text-gray-700 mb-2">Event Location (Optional)</label>
+            <div className="space-y-3">
+              {selectedLocation ? (
+                <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-green-800">Selected Location:</p>
+                      <p className="text-sm text-green-700 mt-1">{selectedLocation.address}</p>
+                      <p className="text-xs text-green-600 mt-1">
+                        Coordinates: {selectedLocation.lat.toFixed(6)}, {selectedLocation.lng.toFixed(6)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedLocation(null)}
+                      className="ml-2 p-1 text-green-600 hover:text-green-800"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3 border border-gray-200 rounded-lg bg-gray-50">
+                  <p className="text-sm text-gray-600">No location selected</p>
+                </div>
+              )}
+              
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowLocationPicker(true)}
+                  className="flex-1 px-4 py-2 bg-[#f09536] text-white rounded-lg hover:bg-[#d07820] transition-colors flex items-center justify-center gap-2"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                  {selectedLocation ? 'Change Location' : 'Select Location on Map'}
+                </button>
+              </div>
+              
+              {/* Fallback URL input */}
+              <div className="mt-3">
+                <label className="block text-xs font-medium text-gray-500 mb-1">Or enter location URL manually:</label>
+                <input
+                  type="url"
+                  value={locationUrl}
+                  onChange={(e) => setLocationUrl(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none"
+                  placeholder="https://maps.google.com/..."
+                />
+              </div>
+              
+              {/* Saved Addresses */}
+              {savedAddresses.length > 0 && (
+                <div className="mt-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="block text-xs font-medium text-gray-500">Saved Addresses:</label>
+                    <button
+                      type="button"
+                      onClick={() => setSavedAddresses([])}
+                      className="text-xs text-red-600 hover:text-red-800 transition-colors"
+                    >
+                      Clear All
+                    </button>
+                  </div>
+                  <div className="space-y-2 max-h-32 overflow-y-auto">
+                    {savedAddresses.map((address, index) => (
+                      <div key={index} className="flex items-center justify-between p-2 bg-gray-50 rounded-lg">
+                        <span className="text-sm text-gray-700 flex-1 truncate">{address}</span>
+                        <button
+                          type="button"
+                          onClick={() => setLocationUrl(`https://maps.google.com/?q=${encodeURIComponent(address)}`)}
+                          className="ml-2 px-2 py-1 text-xs bg-[#f09536] text-white rounded hover:bg-[#d07820] transition-colors"
+                        >
+                          Use
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -1350,6 +1503,19 @@ export default function OwnerDashboard() {
           </button>
         </div>
       </form>
+      
+      {/* Google Maps Location Picker Modal */}
+      <GoogleMapsLocationPicker
+        isOpen={showLocationPicker}
+        onClose={() => setShowLocationPicker(false)}
+        onLocationSelect={(location) => {
+          setSelectedLocation(location);
+          setShowLocationPicker(false);
+        }}
+        onSaveAddress={handleSaveAddress}
+        initialLocation={selectedLocation || undefined}
+      />
+      </>
     );
   }
 
@@ -1945,7 +2111,7 @@ export default function OwnerDashboard() {
                               View Details
                             </button>
                             <button 
-                              onClick={() => setEventPriority(String(event._id || event.id))}
+                              onClick={() => openPriorityModal(event)}
                               disabled={settingPriority === String(event._id || event.id)}
                               className={`px-4 py-2 text-sm font-medium rounded-lg disabled:opacity-60 disabled:cursor-not-allowed ${
                                 event.isPriority 
@@ -1955,8 +2121,17 @@ export default function OwnerDashboard() {
                             >
                               {settingPriority === String(event._id || event.id) 
                                 ? 'Setting...' 
-                                : (event.isPriority ? '⭐ Priority Set' : 'Set as Priority')}
+                                : (event.isPriority ? `⭐ Priority #${event.priorityId}` : 'Set Priority')}
                             </button>
+                            {event.isPriority && (
+                              <button
+                                onClick={() => removePriority(String(event._id || event.id))}
+                                disabled={settingPriority === String(event._id || event.id)}
+                                className="px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg disabled:opacity-60 disabled:cursor-not-allowed"
+                              >
+                                Remove
+                              </button>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -3274,6 +3449,60 @@ export default function OwnerDashboard() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Priority Modal */}
+      {priorityModalOpen && selectedEventForPriority && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6">
+            <h3 className="text-xl font-bold text-gray-900 mb-4">
+              Set Event Priority
+            </h3>
+            
+            <div className="mb-4">
+              <p className="text-sm text-gray-600 mb-2">Event: {selectedEventForPriority.name}</p>
+              <p className="text-xs text-gray-500">
+                Current Priority: {selectedEventForPriority.priorityId || 'None'}
+              </p>
+            </div>
+
+            <div className="mb-6">
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Priority Number (1 = highest priority)
+              </label>
+              <input
+                type="number"
+                min="1"
+                value={targetPriority}
+                onChange={(e) => setTargetPriority(parseInt(e.target.value) || 1)}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                placeholder="Enter priority number (e.g., 1, 2, 3...)"
+              />
+              <p className="text-xs text-gray-500 mt-1">
+                Lower numbers = higher priority. Other events will be shifted accordingly.
+              </p>
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => setPriorityModalOpen(false)}
+                className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => setEventPriority(
+                  String(selectedEventForPriority._id || selectedEventForPriority.id), 
+                  targetPriority
+                )}
+                disabled={settingPriority === String(selectedEventForPriority._id || selectedEventForPriority.id)}
+                className="flex-1 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-60"
+              >
+                {settingPriority ? 'Setting...' : 'Set Priority'}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -45,6 +45,8 @@ export async function PUT(
       columnOffsets,
       alphabetPosition,
       stagePosition,
+      seatLayoutPosition,
+      alphabetOffset,
     } = body;
 
     if (!name || !rows || !Array.isArray(rows)) {
@@ -70,6 +72,8 @@ export async function PUT(
       columnOffsets: columnOffsets || [0, 0, 0],
       alphabetPosition: alphabetPosition || "center",
       stagePosition: stagePosition || { x: 0, y: 0 },
+      seatLayoutPosition: seatLayoutPosition || { x: 0, y: 0 },
+      alphabetOffset: alphabetOffset || { x: 0, y: 0 },
     };
 
     const result = await mongoUpdateAuditorium(
@@ -98,6 +102,8 @@ export async function PUT(
       columnOffsets: auditoriumData.columnOffsets,
       alphabetPosition: auditoriumData.alphabetPosition,
       stagePosition: auditoriumData.stagePosition,
+      seatLayoutPosition: auditoriumData.seatLayoutPosition,
+      alphabetOffset: auditoriumData.alphabetOffset,
     });
   } catch (error: any) {
     return NextResponse.json(

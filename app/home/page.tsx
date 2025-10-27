@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import EventCard, { type EventItem } from "../../components/EventCard";
 import GoogleMapsComponent from "../../components/GoogleMapsComponent";
+import LocationSelectorModal from "../../components/LocationSelectorModal";
 import { CITY_COORDS } from "../../lib/dummy-events";
 import { getUserCoordinates, haversineDistanceKm } from "../../lib/geo";
 import { useRouter } from "next/navigation";
@@ -24,6 +25,8 @@ export default function Home() {
   const [eventsError, setEventsError] = useState<string | null>(null);
   const [showMaps, setShowMaps] = useState(false);
   const [selectedMapLocation, setSelectedMapLocation] = useState<{ lat: number; lng: number; address: string } | null>(null);
+  const [showLocationModal, setShowLocationModal] = useState(false);
+  const [priorityFilter, setPriorityFilter] = useState<'all' | 'true' | 'false'>('all');
 
   useEffect(() => {
     let cancelled = false;
@@ -97,7 +100,13 @@ export default function Home() {
         setEventsLoading(true);
         setEventsError(null);
         
-        const response = await fetch('/api/events');
+        // Build query parameters
+        const params = new URLSearchParams();
+        if (query) params.append('search', query);
+        if (priorityFilter !== 'all') params.append('priority', priorityFilter);
+        
+        const url = `/api/events${params.toString() ? `?${params.toString()}` : ''}`;
+        const response = await fetch(url);
         if (!response.ok) {
           throw new Error('Failed to fetch events');
         }
@@ -113,6 +122,8 @@ export default function Home() {
           city: 'TBD', // We'll need to add city to events or fetch from auditorium
           bannerUrl: event.image || '/app-icon.png',
           priceFrom: 0, // We'll need to add pricing to events
+          isPriority: event.isPriority || false,
+          priorityId: event.priorityId || null,
         }));
         
         setEvents(transformedEvents);
@@ -127,7 +138,7 @@ export default function Home() {
     };
 
     fetchEvents();
-  }, []);
+  }, [query, priorityFilter]);
 
   const filteredAndSorted = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -147,7 +158,19 @@ export default function Home() {
       return matchesQuery && matchesCity;
     });
 
-    const sorted = [...filtered].sort((a, b) => {
+    // Separate priority and non-priority events
+    const priorityEvents = filtered.filter(e => e.isPriority);
+    const nonPriorityEvents = filtered.filter(e => !e.isPriority);
+
+    // Sort priority events by priorityId (1 = highest priority)
+    const sortedPriority = [...priorityEvents].sort((a, b) => {
+      const aPriority = a.priorityId || Number.MAX_SAFE_INTEGER;
+      const bPriority = b.priorityId || Number.MAX_SAFE_INTEGER;
+      return aPriority - bPriority;
+    });
+
+    // Sort non-priority events by date or distance
+    const sortedNonPriority = [...nonPriorityEvents].sort((a, b) => {
       if (sortMode === "date") {
         return new Date(a.dateISO).getTime() - new Date(b.dateISO).getTime();
       }
@@ -157,7 +180,8 @@ export default function Home() {
       return da - db;
     });
 
-    return sorted;
+    // Priority events always come first!
+    return [...sortedPriority, ...sortedNonPriority];
   }, [events, query, city, userCoords, sortMode]);
 
   function handleSelect(eventId: string) {
@@ -186,8 +210,24 @@ export default function Home() {
     }
   };
 
+  const handleAutoDetectLocation = (coords: { lat: number; lng: number }) => {
+    // Store the detected coordinates for distance calculations
+    setUserCoords(coords);
+    setGeoStatus("ok");
+    // Note: The city name is now set directly by the modal using Google Maps Geocoding
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-100">
+      {/* Location Selector Modal */}
+      <LocationSelectorModal
+        isOpen={showLocationModal}
+        onClose={() => setShowLocationModal(false)}
+        selectedCity={city}
+        onCitySelect={setCity}
+        onAutoDetect={handleAutoDetectLocation}
+      />
+
       {/* Background decorations */}
       <div className="fixed inset-0 -z-10 overflow-hidden">
         <div className="absolute -top-40 -right-40 w-80 h-80 bg-gradient-to-br from-blue-400/20 to-indigo-600/20 rounded-full blur-3xl"></div>
@@ -202,11 +242,50 @@ export default function Home() {
             <div className="flex items-center gap-4">
               <img src="/logo.png" alt="BookMySeat" width={140} height={56} />
               <div className="hidden md:block h-6 w-px bg-gray-200" />
-              <div className="text-sm text-gray-600 hidden md:block">
-                {geoStatus === "pending" && <span>Detecting your location…</span>}
-                {geoStatus === "unavailable" && <span>Location unavailable. Select a city.</span>}
-                {geoStatus === "ok" && <span>Discover events near you</span>}
-              </div>
+              
+              {/* Location Selector Button */}
+              <button
+                onClick={() => setShowLocationModal(true)}
+                className="flex items-center gap-2 px-4 py-2 hover:bg-gray-100 rounded-lg transition-colors group"
+              >
+                <svg
+                  className="w-5 h-5 text-[#f09536]"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
+                  />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"
+                  />
+                </svg>
+                <div className="text-left">
+                  <div className="text-sm font-semibold text-gray-900 flex items-center gap-1">
+                    {city || "Select City"}
+                    <svg
+                      className="w-4 h-4 text-gray-400 group-hover:text-gray-600"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M19 9l-7 7-7-7"
+                      />
+                    </svg>
+                  </div>
+                </div>
+              </button>
             </div>
 
             {isLoggedIn ? (
@@ -306,44 +385,69 @@ export default function Home() {
         <div className="bg-white rounded-2xl shadow-lg p-6 md:p-8">
 
           {/* Search and filters */}
-          <div className="flex flex-col md:flex-row gap-4 md:items-center mb-8">
-            <div className="flex-1">
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search for events, artists, venues"
-                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#f09536] transition-all duration-300 outline-none placeholder-gray-400 text-gray-900"
-              />
-            </div>
-            <div className="flex gap-3">
-              <select
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                className="px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#f09536] transition-all duration-300 outline-none text-gray-900"
-              >
-                <option value="">All cities</option>
-                {Object.keys(CITY_COORDS).map(c => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-              <select
-                value={sortMode}
-                onChange={(e) => setSortMode(e.target.value as SortMode)}
-                className="px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#f09536] transition-all duration-300 outline-none text-gray-900"
-              >
-                <option value="distance">Sort by distance</option>
-                <option value="date">Sort by date</option>
-              </select>
-              <button
-                onClick={() => setShowMaps(!showMaps)}
-                className="px-4 py-3 bg-[#f09536] hover:bg-[#f09536]/80 text-white font-semibold rounded-xl transition-all duration-300 shadow-lg hover:shadow-xl flex items-center gap-2"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                </svg>
-                {showMaps ? 'Hide Map' : 'Show Map'}
-              </button>
+          <div className="mb-8">
+            {/* Main Search Bar with Integrated Filters */}
+            <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-2xl shadow-md border border-purple-100 p-4">
+              <div className="flex flex-col md:flex-row gap-3 items-center">
+                {/* Search Input */}
+                <div className="flex-1 relative w-full">
+                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                    <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                  </div>
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search for events, artists, venues..."
+                    className="w-full pl-12 pr-4 py-3 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#f09536] focus:border-transparent transition-all duration-300 outline-none placeholder-gray-400 text-gray-900 shadow-sm"
+                  />
+                </div>
+
+                {/* Active Filters & Actions */}
+                <div className="flex items-center gap-2 flex-wrap md:flex-nowrap">
+                  {city && (
+                    <div className="flex items-center gap-2 px-3 py-2 bg-white border border-orange-300 rounded-lg text-sm shadow-sm">
+                      <svg className="w-4 h-4 text-[#f09536]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                      </svg>
+                      <span className="font-medium text-gray-900">{city}</span>
+                      <button
+                        onClick={() => setCity("")}
+                        className="hover:bg-orange-100 rounded-full p-0.5 transition-colors"
+                      >
+                        <svg className="w-3.5 h-3.5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                      </button>
+                    </div>
+                  )}
+
+                  {priorityFilter !== 'all' && (
+                    <button
+                      onClick={() => setPriorityFilter('all')}
+                      className="px-3 py-2 text-sm bg-red-50 text-red-600 hover:bg-red-100 rounded-lg transition-colors flex items-center gap-1 shadow-sm whitespace-nowrap"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                      Clear
+                    </button>
+                  )}
+
+                  <button
+                    onClick={() => setShowMaps(!showMaps)}
+                    className="px-4 py-2 bg-[#f09536] hover:bg-[#f09536]/90 text-white font-medium rounded-lg transition-all duration-300 shadow-md hover:shadow-lg flex items-center gap-2 whitespace-nowrap"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                    {showMaps ? 'Hide' : 'Map'}
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
