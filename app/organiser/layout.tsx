@@ -1,6 +1,9 @@
 "use client";
 import React, { useState } from "react";
 import { usePathname } from "next/navigation";
+import DashboardIcon from '@mui/icons-material/Dashboard';
+import GroupsIcon from '@mui/icons-material/Groups';
+import FastfoodIcon from '@mui/icons-material/Fastfood';
 
 export default function OrganiserLayout({
   children,
@@ -56,9 +59,7 @@ export default function OrganiserLayout({
                   : 'text-gray-800 hover:bg-gray-100'
               }`}
             >
-              <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M13 5v6h6" />
-              </svg>
+              <DashboardIcon className="text-gray-900" fontSize="large" />
               <span>Dashboard</span>
             </a>
             <a 
@@ -70,7 +71,7 @@ export default function OrganiserLayout({
                   : 'text-gray-800 hover:bg-gray-100'
               }`}
             >
-              <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-8 h-8 text-gray-900" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v12m6-6H6" />
               </svg>
               <span>Create Event</span>
@@ -84,7 +85,7 @@ export default function OrganiserLayout({
                   : 'text-gray-800 hover:bg-gray-100'
               }`}
             >
-              <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-8 h-8 text-gray-900" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
               </svg>
               <span>Make Booking</span>
@@ -98,9 +99,7 @@ export default function OrganiserLayout({
                   : 'text-gray-800 hover:bg-gray-100'
               }`}
             >
-              <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-              </svg>
+              <GroupsIcon className="text-gray-900" fontSize="large" />
               <span>Gatekeepers</span>
             </a>
             <a 
@@ -112,9 +111,7 @@ export default function OrganiserLayout({
                   : 'text-gray-800 hover:bg-gray-100'
               }`}
             >
-              <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l.4 2M7 13h10l4-8H5.4m0 0L7 13m0 0l-2.5 5M7 13l2.5 5m6-5v6a2 2 0 01-2 2H9a2 2 0 01-2-2v-6m8 0V9a2 2 0 00-2-2H9a2 2 0 00-2 2v4.01" />
-              </svg>
+              <FastfoodIcon className="text-gray-900" fontSize="large" />
               <span>Food Management</span>
             </a>
             <a 
@@ -126,7 +123,7 @@ export default function OrganiserLayout({
                   : 'text-gray-800 hover:bg-gray-100'
               }`}
             >
-              <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-8 h-8 text-gray-900" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
               </svg>
               <span>Posts Management</span>

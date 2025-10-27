@@ -152,7 +152,6 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
     }
     return [0, 0, 70]; // Default: no offset for first two columns, 70px for third+
   });
-  const [isMobile, setIsMobile] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
@@ -160,6 +159,14 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
   const [stagePosition, setStagePosition] = useState<{ x: number; y: number }>(() => initialData?.stagePosition || { x: 0, y: 0 });
   const [isDraggingStage, setIsDraggingStage] = useState(false);
   const [isDraggingLayout, setIsDraggingLayout] = useState(false);
+  const [seatLayoutPosition, setSeatLayoutPosition] = useState<{ x: number; y: number }>(() => initialData?.seatLayoutPosition || { x: 0, y: 0 });
+  const [isDraggingSeatLayout, setIsDraggingSeatLayout] = useState(false);
+  const [dragStartPos, setDragStartPos] = useState<{ x: number; y: number } | null>(null);
+  const [initialLayoutPos, setInitialLayoutPos] = useState<{ x: number; y: number } | null>(null);
+  const [initialStagePos, setInitialStagePos] = useState<{ x: number; y: number } | null>(null);
+  const [alphabetOffset, setAlphabetOffset] = useState<{ x: number; y: number }>(() => initialData?.alphabetOffset || { x: 0, y: 0 });
+  const [isDraggingAlphabet, setIsDraggingAlphabet] = useState(false);
+  const [initialAlphabetPos, setInitialAlphabetPos] = useState<{ x: number; y: number } | null>(null);
   
   // Clean up preferred categories when categories are removed
   useEffect(() => {
@@ -198,10 +205,12 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
         columnOffsets,
         alphabetPosition,
         stagePosition,
+        seatLayoutPosition,
+        alphabetOffset,
       };
       onCustomAuditoriumChange(JSON.stringify(currentData));
     }
-  }, [rows, categories, headerAlignments, columnOffsets, auditoriumName, isEventMode, onCustomAuditoriumChange, initialData, alphabetPosition]);
+  }, [rows, categories, headerAlignments, columnOffsets, auditoriumName, isEventMode, onCustomAuditoriumChange, initialData, alphabetPosition, stagePosition, seatLayoutPosition, alphabetOffset]);
 
   // Load auditoriums list for organiser to choose from (only if dropdown is not hidden)
   useEffect(() => {
@@ -219,17 +228,6 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
     load();
   }, [hideAuditoriumDropdown]);
 
-  // Check if device is mobile
-  React.useEffect(() => {
-    const checkIsMobile = () => {
-      setIsMobile(window.innerWidth < 768);
-    };
-    
-    checkIsMobile();
-    window.addEventListener('resize', checkIsMobile);
-    return () => window.removeEventListener('resize', checkIsMobile);
-  }, []);
-
   function getColumnsArray(r: SeatRow): number[] {
     if (r.sections?.columns && r.sections.columns.length > 0) return r.sections.columns;
     if (r.sections && (r.sections.left || r.sections.center || r.sections.right)) {
@@ -245,36 +243,6 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
     const GAP = 8;   // px - original desktop size
     const categoryAllowed = preferredCategories.length === 0 || (r.category ? preferredCategories.includes(r.category) : true);
     
-    // Render alphabet label based on position
-    const renderAlphabetLabel = () => {
-      if (alphabetPosition === 'hidden') return null;
-      
-      const labelClass = "text-xs md:text-sm font-bold text-slate-700 select-none";
-      
-      switch (alphabetPosition) {
-        case 'left':
-          return (
-            <div className="flex-shrink-0 w-8 md:w-10 flex items-center justify-center mr-2 bg-gray-100 rounded-lg">
-              <span className={labelClass}>{r.label}</span>
-            </div>
-          );
-        case 'right':
-          return (
-            <div className="flex-shrink-0 w-8 md:w-10 flex items-center justify-center ml-2 bg-gray-100 rounded-lg">
-              <span className={labelClass}>{r.label}</span>
-            </div>
-          );
-        case 'center':
-        default:
-          return null; // Will be rendered between blocks as before
-      }
-    };
-    
-    // Add left alphabet if needed
-    if (alphabetPosition === 'left') {
-      blocks.push(renderAlphabetLabel()!);
-    }
-    
     columns.forEach((count, blockIdx) => {
       const seats = Array.from({ length: count }).map((_, i) => {
         const no = seatCounter + i;
@@ -286,25 +254,6 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
         );
       });
       seatCounter += count;
-      
-      // Add center alphabet between blocks (original behavior)
-      if (blockIdx > 0 && alphabetPosition === 'center') {
-        blocks.push(
-          <div
-            key={`sep_${blockIdx}`}
-            className="flex-shrink-0 w-8 md:w-10 flex items-center justify-center"
-          >
-            <span
-              className="text-xs md:text-sm font-bold text-slate-700 select-none"
-              style={blockIdx === 1 ? { 
-                transform: `translateX(${isMobile ? '-36px' : '-54px'})`
-              } : undefined}
-            >
-              {r.label}
-            </span>
-          </div>
-        );
-      }
       
       const maxCountAtIndex = sectionMaxSeatCounts && sectionMaxSeatCounts[blockIdx] ? sectionMaxSeatCounts[blockIdx] : count;
       const widthPx = maxCountAtIndex * SEAT + Math.max(0, maxCountAtIndex - 1) * GAP;
@@ -319,11 +268,6 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
         </div>
       );
     });
-    
-    // Add right alphabet if needed
-    if (alphabetPosition === 'right') {
-      blocks.push(renderAlphabetLabel()!);
-    }
     
     return (
       <div className="w-full">
@@ -378,69 +322,97 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
     e.preventDefault();
     e.stopPropagation();
     setIsDraggingStage(true);
-  };
-  
-  const handleStageMouseMove = (e: React.MouseEvent) => {
-    if (!isDraggingStage) return;
-    e.preventDefault();
-    e.stopPropagation();
-    
-    // Get the transform instance to account for zoom and pan
-    const transformInstance = (window as any).transformInstance;
-    if (!transformInstance) return;
-    
-    // Get the current transform state
-    const state = transformInstance.instance.transformState;
-    const scale = state.scale;
-    const positionX = state.positionX;
-    
-    // Calculate position relative to the content area
-    const contentArea = document.querySelector('.react-transform-component');
-    if (!contentArea) return;
-    
-    const rect = contentArea.getBoundingClientRect();
-    const x = (e.clientX - rect.left - positionX) / scale;
-    setStagePosition({ x: Math.max(0, x - 80), y: 0 }); // 80px is half stage width
+    setDragStartPos({ x: e.clientX, y: e.clientY });
+    setInitialStagePos({ x: stagePosition.x, y: stagePosition.y });
+    // Disable text selection during drag
+    document.body.style.userSelect = 'none';
   };
   
   const handleStageMouseUp = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     setIsDraggingStage(false);
+    setDragStartPos(null);
+    setInitialStagePos(null);
+    // Re-enable text selection
+    document.body.style.userSelect = '';
+  };
+
+  // Seat layout drag and drop handlers
+  const handleSeatLayoutMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingSeatLayout(true);
+    setDragStartPos({ x: e.clientX, y: e.clientY });
+    setInitialLayoutPos({ x: seatLayoutPosition.x, y: seatLayoutPosition.y });
+    // Disable text selection during drag
+    document.body.style.userSelect = 'none';
+  };
+  
+  const handleSeatLayoutMouseUp = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingSeatLayout(false);
+    setDragStartPos(null);
+    setInitialLayoutPos(null);
+    // Re-enable text selection
+    document.body.style.userSelect = '';
+  };
+
+  // Alphabet drag and drop handlers
+  const handleAlphabetMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingAlphabet(true);
+    setDragStartPos({ x: e.clientX, y: e.clientY });
+    setInitialAlphabetPos({ x: alphabetOffset.x, y: alphabetOffset.y });
+    // Disable text selection during drag
+    document.body.style.userSelect = 'none';
+  };
+  
+  const handleAlphabetMouseUp = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingAlphabet(false);
+    setDragStartPos(null);
+    setInitialAlphabetPos(null);
+    // Re-enable text selection
+    document.body.style.userSelect = '';
   };
 
   // Global mouse handlers for stage dragging
   useEffect(() => {
     const handleGlobalMouseMove = (e: MouseEvent) => {
-      if (!isDraggingStage) return;
+      if (!isDraggingStage || !dragStartPos || !initialStagePos) return;
       e.preventDefault();
       
-      // Get the transform instance to account for zoom and pan
-      const transformInstance = (window as any).transformInstance;
-      if (!transformInstance) return;
+      // Calculate delta (how much the mouse has moved)
+      const deltaX = e.clientX - dragStartPos.x;
+      const deltaY = e.clientY - dragStartPos.y;
       
-      // Get the current transform state
-      const state = transformInstance.instance.transformState;
-      const scale = state.scale;
-      const positionX = state.positionX;
+      // Apply delta to initial position
+      const newX = initialStagePos.x + deltaX;
+      const newY = initialStagePos.y + deltaY;
       
-      // Calculate position relative to the content area
-      const contentArea = document.querySelector('.react-transform-component');
-      if (!contentArea) return;
-      
-      const rect = contentArea.getBoundingClientRect();
-      const x = (e.clientX - rect.left - positionX) / scale;
-      setStagePosition({ x: Math.max(0, x - 80), y: 0 }); // 80px is half stage width
+      // Set position with bounds to prevent going too far off-screen
+      setStagePosition({ 
+        x: Math.max(-200, Math.min(2000, newX)), // Allow some negative for flexibility
+        y: Math.max(-200, Math.min(2000, newY)) 
+      });
     };
 
     const handleGlobalMouseUp = () => {
       if (isDraggingStage) {
         setIsDraggingStage(false);
+        setDragStartPos(null);
+        setInitialStagePos(null);
+        // Re-enable text selection
+        document.body.style.userSelect = '';
       }
     };
 
     if (isDraggingStage) {
-      document.addEventListener('mousemove', handleGlobalMouseMove);
+      document.addEventListener('mousemove', handleGlobalMouseMove, { passive: false });
       document.addEventListener('mouseup', handleGlobalMouseUp);
       document.addEventListener('mouseleave', handleGlobalMouseUp);
     }
@@ -450,7 +422,95 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
       document.removeEventListener('mouseup', handleGlobalMouseUp);
       document.removeEventListener('mouseleave', handleGlobalMouseUp);
     };
-  }, [isDraggingStage]);
+  }, [isDraggingStage, dragStartPos, initialStagePos]);
+
+  // Global mouse handlers for seat layout dragging
+  useEffect(() => {
+    const handleGlobalMouseMove = (e: MouseEvent) => {
+      if (!isDraggingSeatLayout || !dragStartPos || !initialLayoutPos) return;
+      e.preventDefault();
+      
+      // Calculate delta (how much the mouse has moved)
+      const deltaX = e.clientX - dragStartPos.x;
+      const deltaY = e.clientY - dragStartPos.y;
+      
+      // Apply delta to initial position
+      const newX = initialLayoutPos.x + deltaX;
+      const newY = initialLayoutPos.y + deltaY;
+      
+      // Set position with bounds to prevent going too far off-screen
+      setSeatLayoutPosition({ 
+        x: Math.max(-500, Math.min(2000, newX)), // Allow some negative for flexibility
+        y: Math.max(-500, Math.min(2000, newY)) 
+      });
+    };
+
+    const handleGlobalMouseUp = () => {
+      if (isDraggingSeatLayout) {
+        setIsDraggingSeatLayout(false);
+        setDragStartPos(null);
+        setInitialLayoutPos(null);
+        // Re-enable text selection
+        document.body.style.userSelect = '';
+      }
+    };
+
+    if (isDraggingSeatLayout) {
+      document.addEventListener('mousemove', handleGlobalMouseMove, { passive: false });
+      document.addEventListener('mouseup', handleGlobalMouseUp);
+      document.addEventListener('mouseleave', handleGlobalMouseUp);
+    }
+
+    return () => {
+      document.removeEventListener('mousemove', handleGlobalMouseMove);
+      document.removeEventListener('mouseup', handleGlobalMouseUp);
+      document.removeEventListener('mouseleave', handleGlobalMouseUp);
+    };
+  }, [isDraggingSeatLayout, dragStartPos, initialLayoutPos]);
+
+  // Global mouse handlers for alphabet dragging
+  useEffect(() => {
+    const handleGlobalMouseMove = (e: MouseEvent) => {
+      if (!isDraggingAlphabet || !dragStartPos || !initialAlphabetPos) return;
+      e.preventDefault();
+      
+      // Calculate delta (how much the mouse has moved)
+      const deltaX = e.clientX - dragStartPos.x;
+      const deltaY = e.clientY - dragStartPos.y;
+      
+      // Apply delta to initial position
+      const newX = initialAlphabetPos.x + deltaX;
+      const newY = initialAlphabetPos.y + deltaY;
+      
+      // Set position with bounds to prevent going too far off-screen
+      setAlphabetOffset({ 
+        x: Math.max(-500, Math.min(2000, newX)), // Allow some negative for flexibility
+        y: Math.max(-500, Math.min(2000, newY)) 
+      });
+    };
+
+    const handleGlobalMouseUp = () => {
+      if (isDraggingAlphabet) {
+        setIsDraggingAlphabet(false);
+        setDragStartPos(null);
+        setInitialAlphabetPos(null);
+        // Re-enable text selection
+        document.body.style.userSelect = '';
+      }
+    };
+
+    if (isDraggingAlphabet) {
+      document.addEventListener('mousemove', handleGlobalMouseMove, { passive: false });
+      document.addEventListener('mouseup', handleGlobalMouseUp);
+      document.addEventListener('mouseleave', handleGlobalMouseUp);
+    }
+
+    return () => {
+      document.removeEventListener('mousemove', handleGlobalMouseMove);
+      document.removeEventListener('mouseup', handleGlobalMouseUp);
+      document.removeEventListener('mouseleave', handleGlobalMouseUp);
+    };
+  }, [isDraggingAlphabet, dragStartPos, initialAlphabetPos]);
   
   // Removed auto-centering to keep stage position manual-only
   
@@ -704,6 +764,20 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
         setStagePosition(data[0].stagePosition);
       }
       
+      // Import seat layout position
+      if (data?.seatLayoutPosition && typeof data.seatLayoutPosition === 'object') {
+        setSeatLayoutPosition(data.seatLayoutPosition);
+      } else if (Array.isArray(data) && data[0]?.seatLayoutPosition && typeof data[0].seatLayoutPosition === 'object') {
+        setSeatLayoutPosition(data[0].seatLayoutPosition);
+      }
+      
+      // Import alphabet offset
+      if (data?.alphabetOffset && typeof data.alphabetOffset === 'object') {
+        setAlphabetOffset(data.alphabetOffset);
+      } else if (Array.isArray(data) && data[0]?.alphabetOffset && typeof data[0].alphabetOffset === 'object') {
+        setAlphabetOffset(data[0].alphabetOffset);
+      }
+      
       setSelectedRowIndex(null);
       setShowPreview(false);
       alert('Layout imported successfully');
@@ -778,7 +852,11 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
           rows: rowsWithPreferences,
           priceCategories: categories,
           headerAlignments: headerAlignments,
-          columnOffsets: columnOffsets
+          columnOffsets: columnOffsets,
+          alphabetPosition,
+          stagePosition,
+          seatLayoutPosition,
+          alphabetOffset,
         }),
       });
 
@@ -828,6 +906,8 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
       columnOffsets,
       alphabetPosition,
       stagePosition,
+      seatLayoutPosition,
+      alphabetOffset,
     };
     await onSubmit(payload);
   }
@@ -872,6 +952,8 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
           columnOffsets,
           alphabetPosition,
           stagePosition,
+          seatLayoutPosition,
+          alphabetOffset,
         }),
       });
 
@@ -929,6 +1011,8 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
           columnOffsets,
           alphabetPosition,
           stagePosition,
+          seatLayoutPosition,
+          alphabetOffset,
         }),
       });
 
@@ -977,6 +1061,30 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
         [style*="--translate-x-mobile"] {
           transform: translateX(var(--translate-x-desktop)) !important;
         }
+      }
+      
+      /* Layout preview containment */
+      .layout-preview-container {
+        position: relative;
+        overflow: hidden;
+        box-sizing: border-box;
+      }
+      
+      .layout-preview-content {
+        position: relative;
+        box-sizing: border-box;
+      }
+      
+      /* Stage drag improvements */
+      .stage-dragging {
+        user-select: none;
+        -webkit-user-select: none;
+        -moz-user-select: none;
+        -ms-user-select: none;
+      }
+      
+      .stage-dragging * {
+        pointer-events: none;
       }
     `}</style>
     <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 p-2 sm:p-4 md:p-6 lg:p-8">
@@ -1634,9 +1742,7 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
               </div>
               
               <div 
-                className={`w-full h-full border border-gray-200 rounded-lg overflow-hidden transition-all duration-200 ${
-                  isDraggingLayout ? 'ring-2 ring-blue-300 shadow-lg' : ''
-                }`}
+                className="w-full h-full border border-gray-200 rounded-lg overflow-hidden transition-all duration-200 relative layout-preview-container"
                 style={{ cursor: isDraggingLayout ? 'grabbing' : 'grab' }}
               >
                 <TransformWrapper
@@ -1665,36 +1771,128 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
                       wrapperClass="w-full h-full transform-component-wrapper"
                       contentClass="w-full"
                       wrapperStyle={{
-                        cursor: isDraggingLayout ? 'grabbing' : 'grab'
+                        cursor: isDraggingLayout ? 'grabbing' : 'grab',
+                        overflow: 'visible',
+                        position: 'relative'
                       }}
                     >
-                      <div className="p-4" style={{ minWidth: '100%', minHeight: '100%' }}>
+                      <div className="p-4 layout-preview-content" style={{ 
+                        minWidth: '3000px', 
+                        minHeight: '3000px',
+                        position: 'relative',
+                        boxSizing: 'border-box'
+                      }}>
                         {/* Stage - Now with dynamic positioning and drag-and-drop */}
                         <div 
                           className="relative mb-3 sm:mb-4"
                         >
                           <div 
-                            className="absolute cursor-move select-none"
+                            className="absolute select-none cursor-move"
                             style={{ 
                               left: `${stagePosition.x}px`,
-                              top: `${stagePosition.y}px`,
-                              transform: 'translateX(-50%)'
+                              top: `${stagePosition.y}px`
                             }}
                             onMouseDown={handleStageMouseDown}
-                            onMouseMove={handleStageMouseMove}
                             onMouseUp={handleStageMouseUp}
-                            onMouseLeave={handleStageMouseUp}
                           >
-                            <div className="w-32 sm:w-40 h-3 sm:h-4 rounded-t-lg bg-amber-300 mx-auto mb-2 shadow-md hover:shadow-lg transition-shadow"></div>
+                            <div className="w-32 sm:w-40 h-3 sm:h-4 rounded-t-lg bg-amber-300 mx-auto mb-2 shadow-md"></div>
                             <div className="text-xs sm:text-sm font-semibold text-slate-700 uppercase text-center">
-                              Stage {isDraggingStage && '(Dragging)'}
+                              Stage
                             </div>
                           </div>
                           
                           {/* Invisible spacer to maintain layout height */}
                           <div className="h-8 sm:h-10"></div>
                         </div>
-                        <div className="space-y-6 w-full pr-4">
+                        
+                        {/* Draggable Alphabet Labels */}
+                        {alphabetPosition !== 'hidden' && (() => {
+                          // Build groups to calculate proper Y positions
+                          const groups: { key: string; category?: string; price?: number; rows: typeof rows }[] = [] as any;
+                          rows.forEach((r) => {
+                            const key = `${r.category || ''}-${r.price || 0}`;
+                            const last = groups[groups.length - 1];
+                            if (last && last.key === key) {
+                              (last.rows as any).push(r);
+                            } else {
+                              groups.push({ key, category: r.category, price: r.price, rows: [r] as any });
+                            }
+                          });
+                          
+                          // Calculate Y positions for each row
+                          let currentY = 0;
+                          const rowPositions: { rowId: string; y: number; label: string }[] = [];
+                          
+                          groups.forEach((g, groupIdx) => {
+                            // Add space for group gap (space-y-6 = 24px)
+                            if (groupIdx > 0) {
+                              currentY += 24;
+                            }
+                            
+                            // Account for header height + margin
+                            const hasHeader = headerAlignments.some(a => a !== null);
+                            if (hasHeader) {
+                              currentY += 32; // Approximate header height with spacing
+                            }
+                            
+                            // Position each row in the group
+                            (g.rows as any).forEach((r: any, rowIdx: number) => {
+                              // Add row spacing (space-y-3 = 12px)
+                              if (rowIdx > 0) {
+                                currentY += 12;
+                              }
+                              
+                              rowPositions.push({
+                                rowId: r.id,
+                                y: currentY,
+                                label: r.label
+                              });
+                              
+                              // Add row height (seat height = 28px)
+                              currentY += 28;
+                            });
+                          });
+                          
+                          return (
+                            <div 
+                              className="absolute select-none cursor-move z-10"
+                          style={{ 
+                                left: `${alphabetOffset.x}px`,
+                                top: `${alphabetOffset.y}px`,
+                                pointerEvents: 'auto'
+                              }}
+                              onMouseDown={handleAlphabetMouseDown}
+                              onMouseUp={handleAlphabetMouseUp}
+                            >
+                              <div className="relative">
+                                {rowPositions.map((pos) => (
+                                  <div 
+                                    key={`alphabet-${pos.rowId}`}
+                                    className="absolute w-8 h-8 flex items-center justify-center bg-white rounded-lg shadow-md border-2 border-blue-400 hover:border-blue-600 transition-colors"
+                                    style={{ 
+                                      top: `${pos.y}px`,
+                                      left: 0
+                                    }}
+                                  >
+                                    <span className="text-sm font-bold text-slate-700">{pos.label}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })()}
+                        
+                        <div 
+                          className="space-y-6 w-auto pr-4 select-none cursor-move inline-block" 
+                          style={{ 
+                            position: 'relative',
+                            boxSizing: 'border-box',
+                            left: `${seatLayoutPosition.x}px`,
+                            top: `${seatLayoutPosition.y}px`
+                          }}
+                          onMouseDown={handleSeatLayoutMouseDown}
+                          onMouseUp={handleSeatLayoutMouseUp}
+                        >
                         {(() => {
                           // Build contiguous groups by category + price
                           const groups: { key: string; category?: string; price?: number; rows: typeof rows }[] = [] as any;

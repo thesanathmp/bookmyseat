@@ -64,19 +64,21 @@ model Customer {
 }
 
 model Auditorium {
-  id               String   @id @default(auto()) @map("_id") @db.ObjectId
-  name             String
-  orgId            String?
-  layoutType       String   // "simple" | "sectioned"
-  curved           Boolean  @default(false)
-  rows             Json     // Array of SeatRow objects: [{id, label, totalSeats, category?, price?, disabledSeats?, sections?}]
-  priceCategories  Json?    // Array of price categories: [{name, price}]
-  headerAlignments Json?    // Array of alignment strings: ["left", "center", "right"]
-  columnOffsets    Json?    // Array of column offsets: [0, 0, 70] for each column
-  alphabetPosition String?  // "left" | "center" | "right" | "hidden"
-  stagePosition    Json?    // Stage position: {x: number, y: number}
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  id                 String   @id @default(auto()) @map("_id") @db.ObjectId
+  name               String
+  orgId              String?
+  layoutType         String   // "simple" | "sectioned"
+  curved             Boolean  @default(false)
+  rows               Json     // Array of SeatRow objects: [{id, label, totalSeats, category?, price?, disabledSeats?, sections?}]
+  priceCategories    Json?    // Array of price categories: [{name, price}]
+  headerAlignments   Json?    // Array of alignment strings: ["left", "center", "right"]
+  columnOffsets      Json?    // Array of column offsets: [0, 0, 70] for each column
+  alphabetPosition   String?  // "left" | "center" | "right" | "hidden"
+  stagePosition      Json?    // Stage position: {x: number, y: number}
+  seatLayoutPosition Json?    // Seat layout position: {x: number, y: number}
+  alphabetOffset     Json?    // Alphabet labels offset: {x: number, y: number}
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 }
 
 model Event {

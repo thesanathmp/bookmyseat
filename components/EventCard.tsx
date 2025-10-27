@@ -12,6 +12,8 @@ export type EventItem = {
 	 bannerUrl: string;
 	 priceFrom: number;
 	 distanceKm?: number;
+	 isPriority?: boolean;
+	 priorityId?: number | null;
 };
 
 type Props = {
