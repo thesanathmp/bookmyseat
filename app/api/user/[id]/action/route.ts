@@ -22,11 +22,15 @@ export async function GET(
     await client.connect();
     const db = client.db();
     const collection = db.collection("UserAction");
+    const eventcollection = db.collection("Event");
 
     // Try to find the user’s action for that event
     const userAction = await collection.findOne({
       userId,
       eventId,
+    });
+    const eventDetails = await eventcollection.findOne({
+      _id: new ObjectId(eventId),
     });
 
     if (!userAction) {
@@ -36,7 +40,15 @@ export async function GET(
       );
     }
 
-    return NextResponse.json({ userAction });
+    return NextResponse.json({
+      event_id: userAction.eventId,
+      user_id: userAction.userId,
+      intrest: userAction.intrest,
+      subscription: userAction.subscription,
+      total_intrest: eventDetails.intrestcount,
+      total_subscription: eventDetails.subscriptioncount,
+      booked: userAction.booked,
+    });
   } catch (error: any) {
     console.error("Error fetching user action:", error);
     return NextResponse.json(
