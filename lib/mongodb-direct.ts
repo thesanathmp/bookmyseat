@@ -235,7 +235,19 @@ export async function getEvents(
         result = [...result1,...result2];
       
     }   else  {
-      result = await collection.findOne({  "createdBy.user_id": userId });
+        // No priority filter: fetch both (priority first, then others)
+        const result1 = await collection
+          .find({ ...baseFilter, priorityId: { $ne: 0 },"createdBy.user_id": userId })
+          .sort({ priorityId: 1 })
+          .toArray();
+
+        const result2 = await collection
+          .find({ ...baseFilter,priorityId: { $eq: 0 },"createdBy.user_id": userId })
+          .sort({ date: -1 })
+          .toArray();
+
+        result = [...result1,...result2];
+     
     }
 
     return result;

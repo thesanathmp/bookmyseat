@@ -10,8 +10,25 @@ export async function GET(req: Request) {
     if (current_userrole != "OWNER") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    // Get events for this organiser
-    const list = await getEvents("approve");
+   const url = new URL(req.url);
+    const search = url.searchParams.get("search") || "";
+    const approved = url.searchParams.get("approved");
+    const priority = url.searchParams.get("priority");
+    const startDate = url.searchParams.get("startDate");
+    const endDate = url.searchParams.get("endDate");
+    const userid = req.headers.get("user_id");
+    const userrole = req.headers.get("user_role");
+
+    let list;
+
+    
+      list = await getEvents(userid, {
+      search,
+      approved,
+      priority,
+      startDate,
+      endDate,
+    });
 
     return NextResponse.json(list);
   } catch (error) {

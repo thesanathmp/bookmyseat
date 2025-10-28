@@ -21,8 +21,8 @@ export async function GET(req: Request) {
     const priority = url.searchParams.get("priority");
     const startDate = url.searchParams.get("startDate");
     const endDate = url.searchParams.get("endDate");
-    const current_userid = req.headers.get("user-id");
-    const current_userrole = req.headers.get("user-role");
+    const userid = req.headers.get("user_id");
+    const userrole = req.headers.get("user_role");
 
     let list;
 
