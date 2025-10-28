@@ -29,7 +29,7 @@ export async function POST(req: Request) {
 
     // const customerdetails = await customer.findOne({ email: email });
 
-    // console.log(customerdetails);
+    console.log(userdetails);
 
     if (!userdetails || !comparePass(password, userdetails.password)) {
       // if (
@@ -45,10 +45,11 @@ export async function POST(req: Request) {
 
     if (userdetails) {
       loggedinuserdetails = userdetails;
+      
     // } else if (customerdetails) {
     //   loggedinuserdetails = customerdetails;
     }
-console.log(String(loggedinuserdetails["_id"]));
+
     // Generate tokens
     const tokenPayload = {
       id: String(loggedinuserdetails["_id"]),
@@ -62,7 +63,7 @@ console.log(String(loggedinuserdetails["_id"]));
       token: accessToken,
 
       user: {
-        id: loggedinuserdetails.id,
+        id: loggedinuserdetails._id,
         email: loggedinuserdetails.email,
         name: loggedinuserdetails.name,
         role: loggedinuserdetails.role,
