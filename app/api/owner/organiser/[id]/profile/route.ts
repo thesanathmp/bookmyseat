@@ -57,21 +57,25 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   try {
     const { id } = params;
     const contentType = req.headers.get("content-type") || "";
-    let body: any = {};
+    let bankdata: any = {};
+    let personaldata: any={};
     let files: { panCard?: File | null; cancelledCheque?: File[] } = {};
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await req.formData();
-      const jsonData = formData.get("data");
-      body = jsonData ? JSON.parse(jsonData.toString()) : {};
+      const jsonData = formData.get("bankdata");
+      bankdata = jsonData ? JSON.parse(jsonData.toString()) : {};
+
+      const personaldatajson = formData.get("personaldata");
+      personaldata = personaldatajson ? JSON.parse(personaldatajson.toString()) : {};
 
       files.panCard = formData.get("panCard") as File | null;
       files.cancelledCheque = formData.getAll("cancelledCheque") as File[];
-    } else {
-      body = await req.json();
-    }
+    } 
 
-    const result = await saveOrganiserDetails(id, body, files);
+   
+
+    const result = await saveOrganiserDetails(id, bankdata, files,personaldata);
     return NextResponse.json({
       message: "Organiser details saved successfully",
       data: result,

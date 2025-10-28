@@ -7,6 +7,7 @@ export async function PUT(
 ) {
   try {
     const { id } = params;
+    const data= await req.json();
     const current_userid = req.headers.get("user-id");
     const current_userrole = req.headers.get("user-role");
 
@@ -15,7 +16,7 @@ export async function PUT(
     }
 
     // Get events for this organiser
-    const list = await ownerEventApprove(id);
+    const list = await ownerEventApprove(id,data);
 
     return NextResponse.json(list);
   } catch (error) {

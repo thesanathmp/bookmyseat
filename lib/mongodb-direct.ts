@@ -4,6 +4,8 @@ import { NextResponse } from "next/server";
 import path from "path";
 import fs from "fs/promises";
 
+import bcrypt from "bcryptjs";
+
 const uri = process.env.DATABASE_URL;
 if (!uri) {
   throw new Error(
@@ -168,7 +170,6 @@ export async function softdeleteAuditorium(auditoriumId: string) {
 }
 
 export async function getEvents(
-  id: string,
   userId?: string,
   filters?: {
     search?: string;
@@ -188,9 +189,7 @@ export async function getEvents(
 
     // 🔍 Search filter (partial, case-insensitive)
     if (filters?.search && filters.search.trim() !== "") {
-      andConditions.push({
-        name: { $regex: filters.search.trim(), $options: "i" },
-      });
+      andConditions.push( {name: { $regex: filters.search.trim(), $options: "i" }});
     }
 
     // ✅ Approved / unapproved
@@ -210,7 +209,7 @@ export async function getEvents(
       if (filters.endDate) dateRange.$lte = new Date(filters.endDate);
 
       andConditions.push({
-        $or: [{ date: dateRange }, { createdAt: dateRange }],
+        $or: [{ date: dateRange }],
       });
     }
 
@@ -219,99 +218,24 @@ export async function getEvents(
     console.log("🧩 Final Filter:", JSON.stringify(baseFilter, null, 2));
 
     // ─────────────────────────────────────────────
-    if (id === "null") {
-      // If priority filter is explicitly set, respect it
-      if (filters?.priority === "true") {
-        // Only fetch priority events
-        result = await collection
-          .find({ ...baseFilter, isPriority: true })
-          .sort({ priorityId: 1 })
-          .toArray();
-      } else if (filters?.priority === "false") {
-        // Only fetch non-priority events
-        result = await collection
-          .find({ ...baseFilter, isPriority: false })
-          .sort({ date: -1 })
-          .toArray();
-      } else {
+    if (userId === "null") {
+     
+       
         // No priority filter: fetch both (priority first, then others)
         const result1 = await collection
-          .find({ ...baseFilter, isPriority: true })
+          .find({ ...baseFilter, priorityId: { $ne: 0 }, })
           .sort({ priorityId: 1 })
           .toArray();
 
         const result2 = await collection
-          .find({ ...baseFilter, isPriority: false })
+          .find({ ...baseFilter,priorityId: { $eq: 0 } })
           .sort({ date: -1 })
           .toArray();
 
-        result = [...result1, ...result2];
-      }
-    } else if (id === "organiser" && userId) {
-      result = await collection
-        .find({ ...baseFilter, "createdBy.user_id": userId })
-        .sort({ date: -1 })
-        .toArray();
-    } else if (id === "approved") {
-      // If priority filter is explicitly set, respect it
-      if (filters?.priority === "true") {
-        // Only fetch priority events
-        result = await collection
-          .find({
-            ...baseFilter,
-            isApproved: true,
-            isPriority: true,
-          })
-          .sort({ priorityId: 1 })
-          .toArray();
-      } else if (filters?.priority === "false") {
-        // Only fetch non-priority events
-        result = await collection
-          .find({
-            ...baseFilter,
-            isApproved: true,
-            isPriority: false,
-          })
-          .sort({ date: -1 })
-          .toArray();
-      } else {
-        // No priority filter: fetch both (priority first, then others)
-        const result1 = await collection
-          .find({
-            ...baseFilter,
-            isApproved: true,
-            isPriority: true,
-          })
-          .sort({ priorityId: 1 })
-          .toArray();
-
-        const result2 = await collection
-          .find({
-            ...baseFilter,
-            isApproved: true,
-            isPriority: false,
-          })
-          .sort({ date: -1 })
-          .toArray();
-
-        result = [...result1, ...result2];
-      }
-    } else if (id === "priority") {
-      result = await collection
-        .find({ ...baseFilter, isApproved: true, isPriority: true })
-        .sort({ priorityId: 1 })
-        .toArray();
-    } else if (id === "approve") {
-      result = await collection
-        .find({
-          ...baseFilter,
-          isApproved: false,
-          "createdBy.user_role": "ORGANISER",
-        })
-        .sort({ date: -1 })
-        .toArray();
-    } else {
-      result = await collection.findOne({ _id: new ObjectId(id) });
+        result = [...result1,...result2];
+      
+    }   else  {
+      result = await collection.findOne({  "createdBy.user_id": userId });
     }
 
     return result;
@@ -322,6 +246,8 @@ export async function getEvents(
     await client.close();
   }
 }
+
+
 
 
 export async function createEvent(eventData: any) {
@@ -366,7 +292,7 @@ export async function updateEvent(eventData: any, id: string) {
   }
 }
 
-export async function ownerEventApprove(id: string) {
+export async function ownerEventApprove(id: string, data: string) {
   try {
     await client.connect();
     const db = client.db();
@@ -376,6 +302,7 @@ export async function ownerEventApprove(id: string) {
       {
         $set: {
           isApproved: true,
+          feedback: data,
           updatedAt: new Date(),
         },
       }
@@ -1903,13 +1830,10 @@ interface OrganiserDetailsInput {
 }
 
 export async function saveOrganiserDetails(
-  organiserId: string,
-  body: Partial<OrganiserDetailsInput>,
-  files?: {
-    panCard?: File | null;
-    cancelledCheque?: File[];
-  }
-) {
+organiserId: string, body: Partial<OrganiserDetailsInput>, files?: {
+  panCard?: File | null;
+  cancelledCheque?: File[];
+}, personaldata?: any) {
   await client.connect();
   const db = client.db();
   const users = db.collection("User");
@@ -1920,6 +1844,8 @@ export async function saveOrganiserDetails(
   if (!user) {
     throw new Error("You must register first before using this application.");
   }
+
+  
 
   // ✅ Directory setup
   const uploadDir = path.join(process.cwd(), "public", "uploads", "organisers");
@@ -1960,6 +1886,7 @@ export async function saveOrganiserDetails(
 
   // ✅ Prepare payload
   const updateFields: any = {
+    personalinfo:personaldata.organiser,
     organiserInfo: {
       panNumber: body.panNumber,
       gstinNumber: body.gstinNumber || null,
@@ -1982,6 +1909,28 @@ export async function saveOrganiserDetails(
     }));
   }
 
+   // Hash the password before storing it in the database
+      const hashedPassword = await bcrypt.hash(personaldata.organiser.password, 12);
+  const newuser = await db.collection("User").updateOne(
+      { _id: new ObjectId(organiserId.toString()) },
+      {
+        $set: {
+          name: personaldata.organiser.name, // organiser's name
+          email: personaldata.organiser.email, // organiser's email
+          password: hashedPassword, // hashed password
+          mobile: personaldata.organiser.mobile, // organiser's mobile
+          role: "ORGANISER", // role set to ORGANISER
+          status: personaldata.organiser.status, // default status
+          orgId: personaldata.organiser.orgId, // generate orgId based on count
+          createdBy: {
+            user_id: organiserId,
+            user_role: "ORGANISER",
+          },
+          createdAt:personaldata. organiser.createdAt,
+          updatedAt: new Date(), // current timestamp
+        },
+      }
+    );
   // ✅ Upsert DB record
   const result = await organiserDetails.updateOne(
     { userId: new ObjectId(organiserId) },
@@ -1989,7 +1938,20 @@ export async function saveOrganiserDetails(
     { upsert: true }
   );
 
-  return result;
+  return {
+    personalinfo:personaldata,
+    organiserInfo: {
+      panNumber: body.panNumber,
+      gstinNumber: body.gstinNumber || null,
+      address: body.address || "",
+    },
+    bankDetails: {
+      bankName: body.bankName,
+      accountNumber: body.accountNumber,
+      ifscCode: body.ifscCode,
+    },
+    updatedAt: new Date(),
+  };
 }
 
 export async function getEventById(eventId: string) {

@@ -10,7 +10,8 @@ export async function POST(req: Request) {
     const client = new MongoClient(process.env.DATABASE_URL as string);
     await client.connect();
     const db = client.db();
-    const customer = db.collection("Customer");
+    const user = db.collection("User");
+    // const customer = db.collection("Customer");
 
     // Input validation
     if (!email || !password) {
@@ -24,28 +25,28 @@ export async function POST(req: Request) {
     }
     let loggedinuserdetails;
 
-    const userdetails = await prisma.user.findUnique({ where: { email } });
+    const userdetails = await user.findOne({ email: email });
 
-    const customerdetails = await customer.findOne({ email: email });
+    // const customerdetails = await customer.findOne({ email: email });
 
-    console.log(customerdetails);
+    // console.log(customerdetails);
 
     if (!userdetails || !comparePass(password, userdetails.password)) {
-      if (
-        !customerdetails ||
-        !comparePass(password, customerdetails.password)
-      ) {
+      // if (
+      //   !customerdetails ||
+      //   !comparePass(password, customerdetails.password)
+      // ) {
         return NextResponse.json(
           { error: "Invalid credentials", code: "INVALID_CREDENTIALS" },
           { status: 401 }
         );
-      }
+      // }
     }
 
     if (userdetails) {
       loggedinuserdetails = userdetails;
-    } else if (customerdetails) {
-      loggedinuserdetails = customerdetails;
+    // } else if (customerdetails) {
+    //   loggedinuserdetails = customerdetails;
     }
 console.log(String(loggedinuserdetails["_id"]));
     // Generate tokens

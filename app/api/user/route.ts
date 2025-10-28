@@ -28,7 +28,7 @@ const current_userid = req.headers.get("user-id");
 
     await client.connect();
     const db = client.db();
-    const collection = db.collection("Customer");
+    const collection = db.collection("User");
 
     const existing = await collection.findOne({
       _id:new ObjectId(id)

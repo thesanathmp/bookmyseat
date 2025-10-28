@@ -128,6 +128,7 @@ export async function middleware(request: NextRequest) {
     }
     const payload = await verify(token);
     const headers = new Headers(request.headers);
+    console.log(payload);
     headers.set("user-id", payload["id"]);
     headers.set("user-role", payload["role"]);
 

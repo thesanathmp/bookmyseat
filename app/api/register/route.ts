@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
 
     await client.connect();
     const db = client.db();
-    const collection = db.collection("Customer");
+    const collection = db.collection("User");
 
     const existing = await collection.findOne({
       $or: [{ email }, { mobile }],
@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
     const result = await collection.insertOne(newCustomer);
 
     return NextResponse.json({
-      message: "Customer created successfully",
+      message: "User created successfully",
       created: true,
       customer: { ...newCustomer, _id: result.insertedId },
     });

@@ -26,34 +26,15 @@ export async function GET(req: Request) {
 
     let list;
 
-    if (current_userrole === "ORGANISER") {
-      // For organisers, get only their events
-      list = await getEvents("organiser", current_userid, {
+    
+      list = await getEvents(null, {
       search,
       approved,
       priority,
       startDate,
       endDate,
     });
-    } else if (current_userrole === "OWNER") {
-      // For owners, get all events (for approval)
-      list = await getEvents("null",null, {
-      search,
-      approved,
-      priority,
-      startDate,
-      endDate,
-    });
-    } else {
-      // For other users, get approved events only
-      list = await getEvents("approved",null, {
-      search,
-      approved,
-      priority,
-      startDate,
-      endDate,
-    });
-    }
+    
 
     return NextResponse.json(list);
   } catch (error) {
@@ -94,10 +75,12 @@ export async function POST(req: Request) {
     const description = formData.get("description")?.toString() || "";
     const subscription = formData.get("subscription") === "true";
     const foodItem = formData.get("foodItem") === "true";
-    const locationUrl = formData.get("locationUrl")?.toString() || "";
     const locationDataString = formData.get("locationData")?.toString();
     const locationData = locationDataString ? JSON.parse(locationDataString) : null;
     const assignedorganisers = formData.get("organisers")?.toString() || "";
+    const bookingtype= formData.get("bookingtype")?.toString() ;
+    const eventtype= formData.get("eventtype")?.toString() ;
+    const eventcategory= formData.get("eventcategory")?.toString() ;
     const subscriptioncount = 0;
     const intrestcount = 0;
 
@@ -115,22 +98,24 @@ export async function POST(req: Request) {
       }
     }
 
-    const file = formData.get("image") as File | null;
-    console.log(file);
+    const vertical_image_file = formData.get("vertical_image") as File | null;
+    const horizontal_image_file = formData.get("horizontal_image") as File | null;
+    console.log(vertical_image_file);
     // const dimensions = await getImageDimensions(file.size);
     // console.log(dimensions);
 
-    if (!name || !date || !auditoriumId || !file) {
+    if (!name || !date || !auditoriumId || !vertical_image_file || !horizontal_image_file || !eventcategory||!eventtype||!bookingtype) {
       return NextResponse.json(
         { error: "Missing required fields" },
         { status: 400 }
       );
     }
 
-    let imagePath = null;
+    let horizontal_imagePath = null;
+    let vertical_imagePath=null;
 
-    if (file) {
-      const bytes = await file.arrayBuffer();
+    if (vertical_image_file) {
+      const bytes = await vertical_image_file.arrayBuffer();
       const buffer = Buffer.from(bytes);
 
       
@@ -145,24 +130,61 @@ export async function POST(req: Request) {
 
       if (
         !(
-          (dimensions.width === 1280 && dimensions.height === 640) ||
-          (dimensions.width === 500 && dimensions.height === 750)
+          (dimensions.width === 1280 && dimensions.height === 640)
+          
         )
       ) {
         return NextResponse.json(
           {
-            error: `Allowed image dimensions: 1280x640 or 500x750. Uploaded: ${dimensions.width}x${dimensions.height}`,
+            error: `Allowed image dimensions vertical image: 1280x640 . Uploaded: ${dimensions.width}x${dimensions.height}`,
           },
           { status: 400 }
         );
       }
 
-      const ext = path.extname(file.name);
-      const fileName = `${Date.now()}_event_template${ext}`;
+      const ext = path.extname(vertical_image_file.name);
+      const fileName = `${Date.now()}_event_template_vertical${ext}`;
       const uploadDir = path.join(process.cwd(), "public", "uploads", "events");
 
       await writeFile(path.join(uploadDir, fileName), buffer);
-      imagePath = `/uploads/events/${fileName}`;
+      vertical_imagePath = `/uploads/events/${fileName}`;
+    }
+
+
+    if (horizontal_image_file) {
+      const bytes = await horizontal_image_file.arrayBuffer();
+      const buffer = Buffer.from(bytes);
+
+      
+      const dimensions = await getImageDimensionsFromBuffer(buffer);
+
+      if (!dimensions) {
+        return NextResponse.json(
+          { error: "Unable to read image dimensions" },
+          { status: 400 }
+        );
+      }
+
+      if (
+        !(
+          (dimensions.width === 500 && dimensions.height === 750)
+          
+        )
+      ) {
+        return NextResponse.json(
+          {
+            error: `Allowed image dimensions for horizontal image: 500x750 . Uploaded: ${dimensions.width}x${dimensions.height}`,
+          },
+          { status: 400 }
+        );
+      }
+
+      const ext = path.extname(horizontal_image_file.name);
+      const fileName = `${Date.now()}_event_template_horizontal${ext}`;
+      const uploadDir = path.join(process.cwd(), "public", "uploads", "events");
+
+      await writeFile(path.join(uploadDir, fileName), buffer);
+      horizontal_imagePath = `/uploads/events/${fileName}`;
     }
 
     const eventData = {
@@ -171,20 +193,23 @@ export async function POST(req: Request) {
       auditoriumId,
       auditorium,
       organisers: assignedorganisers,
-      image: imagePath,
+      vertical_image: vertical_imagePath,
+      horizontal_image:horizontal_imagePath,
       bookedSeats: [],
       subscription,
       subscriptioncount,
       intrestcount,
       foodItem,
       description,
-      locationUrl,
       locationData,
       createdBy: {
         user_id: current_userid,
         user_role: current_userrole,
       },
       isApproved: current_userrole == "OWNER" ? true : false,
+      bookingtype:bookingtype.toLowerCase(),
+      eventtype:eventtype.toLowerCase(),
+      eventcategory:eventcategory.toLowerCase(),
       createdAt: new Date(),
       updatedAt: new Date(),
     };

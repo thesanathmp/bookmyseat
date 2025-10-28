@@ -13,7 +13,7 @@ export async function verify(token) {
       console.log("Invalid token payload:", payload);
       return null;
     }
-
+console.log("Payload", payload);
     return payload; // returns the decoded payload object
   } catch (error) {
     if (error.code === "ERR_JWT_EXPIRED") {
