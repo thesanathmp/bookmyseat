@@ -218,7 +218,7 @@ export async function getEvents(
     console.log("🧩 Final Filter:", JSON.stringify(baseFilter, null, 2));
 
     // ─────────────────────────────────────────────
-    if (userId === "null") {
+    if (userId === null) {
      
        
         // No priority filter: fetch both (priority first, then others)
