@@ -130,13 +130,13 @@ export async function POST(req: Request) {
 
       if (
         !(
-          (dimensions.width === 1280 && dimensions.height === 640)
+          (dimensions.width === 640 && dimensions.height === 1280)
           
         )
       ) {
         return NextResponse.json(
           {
-            error: `Allowed image dimensions vertical image: 1280x640 . Uploaded: ${dimensions.width}x${dimensions.height}`,
+            error: `Allowed image dimensions vertical image: 640 * 1280 . Uploaded: ${dimensions.width}x${dimensions.height}`,
           },
           { status: 400 }
         );
@@ -167,13 +167,13 @@ export async function POST(req: Request) {
 
       if (
         !(
-          (dimensions.width === 500 && dimensions.height === 750)
+          (dimensions.width === 750 && dimensions.height === 500)
           
         )
       ) {
         return NextResponse.json(
           {
-            error: `Allowed image dimensions for horizontal image: 500x750 . Uploaded: ${dimensions.width}x${dimensions.height}`,
+            error: `Allowed image dimensions for horizontal image: 750 * 500 . Uploaded: ${dimensions.width}x${dimensions.height}`,
           },
           { status: 400 }
         );
