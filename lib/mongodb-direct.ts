@@ -259,14 +259,49 @@ export async function getEvents(
   }
 }
 
+export async function createNotification(from, to, message: string) {
+  const client = new MongoClient(process.env.DATABASE_URL as string);
+
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection("Notification");
+    const usercollection = db.collection("User");
+
+    // Fetch sender and receiver user data
+    const fromUser = await usercollection.findOne({ _id: new ObjectId(from) });
+    const toUser = await usercollection.findOne({ _id: new ObjectId(to) });
+
+    if (!fromUser || !toUser) {
+      throw new Error("Sender or receiver not found");
+    }
+
+    // Create the notification document
+    const notificationDoc = {
+      from: fromUser,
+      to: toUser,
+      message,
+      isread:false,
+      createdAt: new Date(),
+    };
+
+    const result = await collection.insertOne(notificationDoc);
+    return { ...notificationDoc, _id: result.insertedId };
+
+  } finally {
+    await client.close();
+  }
+}
 
 
 
-export async function createEvent(eventData: any) {
+
+export async function createEvent(eventData: any, assignedorganisers, current_userid: string, current_userrole: string) {
   try {
     await client.connect();
     const db = client.db();
     const collection = db.collection("Event");
+    const usercollection=db.collection("User");
     const result = await collection.insertOne({
       ...eventData,
       isDeleted: false,
@@ -275,6 +310,113 @@ export async function createEvent(eventData: any) {
       priorityId: 0,
       createdAt: new Date(),
     });
+console.log("EVENTTTT");
+    console.log(result);
+     const event = await collection.findOne({ _id: result.insertedId });
+     console.log(event);
+const fromuser_data = await usercollection.findOne({ _id: new ObjectId(current_userid) });
+
+if (!event) throw new Error("Event not found");
+if (!fromuser_data) throw new Error("Sender not found");
+
+
+
+
+let organisers = [];
+let owners=[];
+console.log("Current User ", current_userrole);
+if(current_userrole=="OWNER"){
+
+  try {
+  if (typeof event.organisers === "string") {
+    organisers = JSON.parse(event.organisers.replace(/'/g, '"')); // convert single to double quotes
+
+    console.log(organisers);
+  } else if (Array.isArray(event.organisers)) {
+    organisers = event.organisers;
+  }
+} catch (err) {
+  console.error("Error parsing organisers:", err);
+}
+
+//  Generate message 
+const message = `🤝 The owner has assigned you to collaborate on the event "${event.name}"! Let’s make it amazing! 🌟`;
+
+// Send notifications to all organisers
+if (organisers.length > 0) {
+  for (const organiserId of organisers) {
+    try {
+      console.log(organiserId);
+      try {
+    const response = await fetch(`http://localhost:3001/api/isregistered/${organiserId}`, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error(`API error: ${response.status}`);
+    }
+
+    const data = await response.json();
+
+    if(data.registerdata.organiser_registration==true){
+const touser_data = await usercollection.findOne({ _id: new ObjectId(organiserId) });
+      console.log(touser_data);
+      if (touser_data) {
+        await createNotification(current_userid, organiserId, message);
+      }
+    }
+
+    // you can now use 'data' to check registration status
+    console.log("Registration status:", data);
+
+    
+  } catch (error) {
+    console.error("Error checking registration:", error);
+    
+  }
+      
+    } catch (err) {
+      console.error(`Error sending notification to organiser ${organiserId}:`, err);
+    }
+  }
+} else {
+  console.log("⚠️ No valid organisers found for this event.");
+}
+
+}
+else if(current_userrole=="ORGANISER"){
+  console.log("I AM ORGANISER");
+   try {
+    
+  owners=await usercollection.find({ role: "OWNER" }).toArray();
+} catch (err) {
+  console.error("Error parsing organisers:", err);
+}
+
+
+if (owners.length > 0) {
+  for (const ownerid of owners) {
+    
+   const touser_data = ownerid;
+   const message = `🎭 A new event "${event.name}" has been created by organiser '${fromuser_data.name}'.\nPlease review and approve it 🌟`;
+      console.log(touser_data);
+      if (touser_data) {
+        await createNotification(current_userid, touser_data._id, message);
+      }
+      
+   
+  }
+} else {
+  console.log("⚠️ No valid organisers found for this event.");
+}
+
+}
+
+
+
     return result;
   } catch (error) {
     // MongoDB Error
@@ -304,21 +446,69 @@ export async function updateEvent(eventData: any, id: string) {
   }
 }
 
-export async function ownerEventApprove(id: string, data: string) {
+export async function ownerEventApprove(id: string, isApprove: boolean, feedback: string, current_userid: string) {
   try {
     await client.connect();
     const db = client.db();
     const collection = db.collection("Event");
+    const usercollection = db.collection("User");
     const result = await collection.updateOne(
       { _id: new ObjectId(id) },
       {
         $set: {
-          isApproved: true,
-          feedback: data,
+          isApproved: isApprove,
+          feedback: feedback,
           updatedAt: new Date(),
         },
       }
     );
+   const event = await collection.findOne({ _id: new ObjectId(id) });
+const fromuser_data = await usercollection.findOne({ _id: new ObjectId(current_userid) });
+
+if (!event) throw new Error("Event not found");
+if (!fromuser_data) throw new Error("Sender not found");
+
+
+
+
+let organisers = [];
+
+try {
+  if (typeof event.organisers === "string") {
+    organisers = JSON.parse(event.organisers.replace(/'/g, '"')); // convert single to double quotes
+    console.log(organisers);
+  } else if (Array.isArray(event.organisers)) {
+    organisers = event.organisers;
+  }
+} catch (err) {
+  console.error("Error parsing organisers:", err);
+}
+
+//  Generate message 
+const message = isApprove
+  ? `🎉 Great news! Your event "${event.name}" at ${event.auditorium?.name || "the venue"} is *approved*! 🚀`
+  : `❌ Your event "${event.name}" at ${event.auditorium?.name || "the venue"} was *not approved*. 😞
+📝 Feedback: ${event.feedback || "Please review and try again."}`;
+
+// Send notifications to all organisers
+if (organisers.length > 0) {
+  for (const organiserId of organisers) {
+    try {
+      console.log(organiserId);
+      const touser_data = await usercollection.findOne({ _id: new ObjectId(organiserId) });
+      console.log(touser_data);
+      if (touser_data) {
+        await createNotification(current_userid, organiserId, message);
+      }
+    } catch (err) {
+      console.error(`Error sending notification to organiser ${organiserId}:`, err);
+    }
+  }
+} else {
+  console.log("⚠️ No valid organisers found for this event.");
+}
+
+
     return result;
   } catch (error) {
     // MongoDB Error
@@ -852,7 +1042,7 @@ export async function deleteEvent(eventId: string) {
   }
 }
 
-export async function newBooking(bookingData: any) {
+export async function newBooking(bookingData: any, current_userid: string, current_userrole: string) {
   try {
     await client.connect();
     const db = client.db();
@@ -865,7 +1055,7 @@ export async function newBooking(bookingData: any) {
       : [String(bookingData.seats)];
 
     // 1️⃣ Find event by ID
-    const event = await eventCollection.findOne({
+     const event = await eventCollection.findOne({
       _id: new ObjectId(bookingData.eventId),
     });
     if (!event) {
@@ -900,6 +1090,17 @@ export async function newBooking(bookingData: any) {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
+
+     const message = (bookingData.status === "PAID")
+  ? `🎟️ Congratulations! Your seat for event '${event.name}' is booked and ready at '${event.auditorium.name}'. 🎉`
+  : `🤝 We've reserved your seat — don’t miss the show!`;
+
+  if(result.insertedId){
+    if(current_userrole=="USER"){
+        await createNotification(current_userid,current_userid,message);
+    }
+    
+  }
 
     return result;
   } catch (error) {

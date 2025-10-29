@@ -214,7 +214,7 @@ export async function POST(req: Request) {
       updatedAt: new Date(),
     };
 
-    const result = await createEvent(eventData);
+    const result = await createEvent(eventData,assignedorganisers,current_userid,current_userrole);
 
     return NextResponse.json({
       id: result.insertedId,

@@ -5,6 +5,7 @@ import {
   checkExistingBookings,
   checkSeatExists,
   createBooking,
+  createNotification,
   getBlockedSeats,
   getBookingByBookingId,
   getEventById,
@@ -172,7 +173,7 @@ export async function POST(req: Request) {
     body.remaining !== undefined ? Number(body.remaining) : total - paid;
   const status =
     current_userrole != "ORGANISER" && paid == 0
-      ? "RESERVED"
+      ? "RESERVED":current_userrole != "ORGANISER" && remaining <= 0?"PAID"
       : current_userrole == "ORGANISER" && remaining <= 0
       ? "PAID"
       : "PENDING"; // Consider overpayment as paid
@@ -196,7 +197,9 @@ export async function POST(req: Request) {
     createdAt: new Date(),
   };
 
-  const res = await newBooking(newBookingdata);
+
+  const res = await newBooking(newBookingdata,current_userid,current_userrole);
+ 
   const newbookingresult = await getBookingByBookingId(
     res.insertedId.toString()
   );
