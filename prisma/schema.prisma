@@ -101,6 +101,14 @@ model Posts {
   updatedAt         DateTime @updatedAt
 }
 
+model Notification{
+  id                String  @id @default(auto()) @map("_id") @db.ObjectId
+  from              String
+  to                String
+  message           String
+  createdAt         DateTime @default(now())
+}
+
 model Food {
   id                String   @id @default(auto()) @map("_id") @db.ObjectId
   name              String
