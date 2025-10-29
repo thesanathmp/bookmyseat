@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import RecentEventsShortcut from '@/components/RecentEventsShortcut';
 import GoogleMapsLocationPicker from '@/components/GoogleMapsLocationPicker';
+import AuthExpiredModal from '@/components/AuthExpiredModal';
 import { authenticatedFetch } from '@/lib/api-utils';
 const EventsByMonthChart = dynamic(() => import('@/components/EventsByMonthChart'), { ssr: false });
 const OwnerVisualEditor = dynamic(() => import('../../organiser/visual-editor/page'), { ssr: false });
@@ -125,12 +126,22 @@ export default function OwnerDashboard() {
         setOverviewError(null);
         setOverviewLoading(true);
         const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-        const headers = ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {} as any;
+        
+        if (!ownerToken) {
+          setOverviewError('No authentication token found');
+          return;
+        }
 
         const base = process.env.NEXT_PUBLIC_API_BASE_URL || '';
-        const eventsReq = fetch(`${base}/api/events`, { headers });
-        const orgReq = fetch(`${base}/api/owner/organiser`, { headers });
-        const bookingsReq = fetch(`${base}/api/bookings`, { headers });
+        const eventsReq = authenticatedFetch(`${base}/api/events`, { 
+          headers: { Authorization: `Bearer ${ownerToken}` } 
+        });
+        const orgReq = authenticatedFetch(`${base}/api/owner/organiser`, { 
+          headers: { Authorization: `Bearer ${ownerToken}` } 
+        });
+        const bookingsReq = authenticatedFetch(`${base}/api/bookings`, { 
+          headers: { Authorization: `Bearer ${ownerToken}` } 
+        });
 
         const [eventsRes, orgRes, bookingsRes] = await Promise.all([eventsReq, orgReq, bookingsReq]);
         const [eventsJson, orgJson, bookingsJson] = await Promise.all([
@@ -194,7 +205,13 @@ export default function OwnerDashboard() {
         });
         setOverviewMonthlyEventsData(monthNames.map((m, idx) => ({ month: m, events: counts[idx] })));
       } catch (e: any) {
-        setOverviewError(e.message || 'Failed to load overview');
+        console.error('Overview loading error:', e);
+        if (e.message === 'Authentication expired') {
+          // The auth:expired event will be dispatched by authenticatedFetch
+          setOverviewError('Session expired. Please sign in again.');
+        } else {
+          setOverviewError(e.message || 'Failed to load overview');
+        }
       } finally {
         setOverviewLoading(false);
       }
@@ -211,7 +228,14 @@ export default function OwnerDashboard() {
         setAuditoriumsError(null);
         setAuditoriumsLoading(true);
         const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-        const res = await authenticatedFetch('/api/auditoriums');
+        
+        if (!ownerToken) {
+          throw new Error('No authentication token found');
+        }
+        
+        const res = await authenticatedFetch('/api/auditoriums', {
+          headers: { Authorization: `Bearer ${ownerToken}` }
+        });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
           throw new Error(data?.error || 'Failed to load auditoriums');
@@ -219,7 +243,12 @@ export default function OwnerDashboard() {
         const data = await res.json();
         setAuditoriums(Array.isArray(data) ? data : []);
       } catch (e: any) {
-        setAuditoriumsError(e.message || 'Error loading auditoriums');
+        console.error('Auditoriums loading error:', e);
+        if (e.message === 'Authentication expired') {
+          setAuditoriumsError('Session expired. Please sign in again.');
+        } else {
+          setAuditoriumsError(e.message || 'Error loading auditoriums');
+        }
       } finally {
         setAuditoriumsLoading(false);
       }
@@ -233,7 +262,14 @@ export default function OwnerDashboard() {
     try {
       setAuditoriumsError(null);
       const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-      const res = await fetch('/api/auditoriums', { headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {} });
+      
+      if (!ownerToken) {
+        throw new Error('No authentication token found');
+      }
+      
+      const res = await authenticatedFetch('/api/auditoriums', { 
+        headers: { Authorization: `Bearer ${ownerToken}` } 
+      });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data?.error || 'Failed to load auditoriums');
@@ -241,7 +277,12 @@ export default function OwnerDashboard() {
       const data = await res.json();
       setAuditoriums(Array.isArray(data) ? data : []);
     } catch (e: any) {
-      setAuditoriumsError(e.message || 'Error loading auditoriums');
+      console.error('Auditoriums refresh error:', e);
+      if (e.message === 'Authentication expired') {
+        setAuditoriumsError('Session expired. Please sign in again.');
+      } else {
+        setAuditoriumsError(e.message || 'Error loading auditoriums');
+      }
     }
   };
 
@@ -1131,6 +1172,11 @@ export default function OwnerDashboard() {
     const [subscription, setSubscription] = useState(false);
     const [foodItem, setFoodItem] = useState(false);
     const [image, setImage] = useState<File | null>(null);
+    const [bookingtype, setBookingtype] = useState('');
+    const [eventtype, setEventtype] = useState('');
+    const [eventcategory, setEventcategory] = useState('');
+    const [verticalImage, setVerticalImage] = useState<File | null>(null);
+    const [horizontalImage, setHorizontalImage] = useState<File | null>(null);
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -1146,15 +1192,25 @@ export default function OwnerDashboard() {
         try {
           setAuditoriumsLoading(true);
           const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-          const res = await fetch('/api/auditoriums', {
-            headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
+          
+          if (!ownerToken) {
+            console.error('No authentication token found');
+            return;
+          }
+          
+          const res = await authenticatedFetch('/api/auditoriums', {
+            headers: { Authorization: `Bearer ${ownerToken}` }
           });
           if (res.ok) {
             const data = await res.json();
             setAuditoriums(Array.isArray(data) ? data : []);
           }
-        } catch (e) {
+        } catch (e: any) {
           console.error('Error loading auditoriums:', e);
+          if (e.message === 'Authentication expired') {
+            // The auth:expired event will be dispatched by authenticatedFetch
+            console.log('Session expired while loading auditoriums');
+          }
         } finally {
           setAuditoriumsLoading(false);
         }
@@ -1168,16 +1224,26 @@ export default function OwnerDashboard() {
         try {
           setOrganisersLoading(true);
           const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-          const res = await fetch('/api/owner/organiser/', {
-            headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
+          
+          if (!ownerToken) {
+            console.error('No authentication token found');
+            return;
+          }
+          
+          const res = await authenticatedFetch('/api/owner/organiser/', {
+            headers: { Authorization: `Bearer ${ownerToken}` }
           });
           if (res.ok) {
             const data = await res.json();
             // The API returns organisers in a 'user' property
             setOrganisers(Array.isArray(data.user) ? data.user : []);
           }
-        } catch (e) {
+        } catch (e: any) {
           console.error('Error loading organisers:', e);
+          if (e.message === 'Authentication expired') {
+            // The auth:expired event will be dispatched by authenticatedFetch
+            console.log('Session expired while loading organisers');
+          }
         } finally {
           setOrganisersLoading(false);
         }
@@ -1207,6 +1273,15 @@ export default function OwnerDashboard() {
         formData.append('subscription', subscription.toString());
         formData.append('foodItem', foodItem.toString());
         formData.append('organisers', selectedOrganisers.join(','));
+        formData.append('bookingtype', bookingtype);
+        formData.append('eventtype', eventtype);
+        formData.append('eventcategory', eventcategory);
+        if (verticalImage) {
+          formData.append('vertical_image', verticalImage);
+        }
+        if (horizontalImage) {
+          formData.append('horizontal_image', horizontalImage);
+        }
         if (image) {
           formData.append('image', image);
         }
@@ -1220,7 +1295,7 @@ export default function OwnerDashboard() {
           }));
         }
 
-        const res = await fetch('/api/events', {
+        const res = await authenticatedFetch('/api/events', {
           method: 'POST',
           headers: {
             ...(ownerToken ? { 'Authorization': `Bearer ${ownerToken}` } : {})
@@ -1245,8 +1320,18 @@ export default function OwnerDashboard() {
         setFoodItem(false);
         setImage(null);
         setSelectedOrganisers([]);
+        setBookingtype('');
+        setEventtype('');
+        setEventcategory('');
+        setVerticalImage(null);
+        setHorizontalImage(null);
       } catch (err: any) {
-        setError(err.message || 'Something went wrong');
+        console.error('Event creation error:', err);
+        if (err.message === 'Authentication expired') {
+          setError('Session expired. Please sign in again.');
+        } else {
+          setError(err.message || 'Something went wrong');
+        }
       } finally {
         setLoading(false);
       }
@@ -1314,6 +1399,52 @@ export default function OwnerDashboard() {
                 ))}
               </select>
             )}
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Booking Type</label>
+            <select
+              value={bookingtype}
+              onChange={(e) => setBookingtype(e.target.value)}
+              className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+              required
+            >
+              <option value="">Select booking type</option>
+              <option value="random">Random Seat Selection</option>
+              <option value="manual">Manual Seat Selection</option>
+            </select>
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Event Type</label>
+            <select
+              value={eventtype}
+              onChange={(e) => setEventtype(e.target.value)}
+              className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+              required
+            >
+              <option value="">Select event type</option>
+              <option value="booking">Booking</option>
+              <option value="reserve">Reserve</option>
+              <option value="viewonly">View-only</option>
+            </select>
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Event Category</label>
+            <select
+              value={eventcategory}
+              onChange={(e) => setEventcategory(e.target.value)}
+              className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+              required
+            >
+              <option value="">Select event category</option>
+              <option value="yakshagana">Yakshagana</option>
+              <option value="play">Play</option>
+              <option value="sport">Sport</option>
+              <option value="experience">Experience</option>
+              <option value="livestream">Live Stream</option>
+            </select>
           </div>
           
           <div>
@@ -1453,16 +1584,30 @@ export default function OwnerDashboard() {
           />
         </div>
 
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">Event Image</label>
-          <input
-            type="file"
-            accept="image/*"
-            onChange={(e) => setImage(e.target.files?.[0] || null)}
-            className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
-            required
-          />
-          <p className="text-xs text-gray-500 mt-1">Upload an image for your event poster.</p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Vertical Image (500x750)</label>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => setVerticalImage(e.target.files?.[0] || null)}
+              className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+              required
+            />
+            <p className="text-xs text-gray-500 mt-1">Required: Upload a vertical image with dimensions 500x750 pixels.</p>
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Horizontal Image (1280x640)</label>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => setHorizontalImage(e.target.files?.[0] || null)}
+              className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+              required
+            />
+            <p className="text-xs text-gray-500 mt-1">Required: Upload a horizontal image with dimensions 1280x640 pixels.</p>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -2085,9 +2230,9 @@ export default function OwnerDashboard() {
                               <p className="text-gray-700 mb-4">{event.description}</p>
                             )}
                           </div>
-                          {event.image && (
+                          {event.vertical_image && (
                             <img 
-                              src={event.image} 
+                              src={event.vertical_image} 
                               alt={event.name}
                               className="w-20 h-20 object-cover rounded-lg ml-4"
                             />
@@ -2849,9 +2994,9 @@ export default function OwnerDashboard() {
                       <div key={event._id || event.id} className="group bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-xl hover:border-[#f09536]/20 transition-all duration-300 transform hover:-translate-y-1">
                         {/* Event Image Header */}
                         <div className="relative bg-gradient-to-br from-[#f09536]/10 to-orange-100">
-                          {event.image ? (
+                          {event.vertical_image ? (
                             <img 
-                              src={event.image} 
+                              src={event.vertical_image} 
                               alt={event.name}
                               className="w-full h-auto"
                               style={{ aspectRatio: 'auto' }}
@@ -3506,6 +3651,9 @@ export default function OwnerDashboard() {
           </div>
         </div>
       )}
+      
+      {/* Auth Expired Modal */}
+      <AuthExpiredModal />
     </div>
   );
 }

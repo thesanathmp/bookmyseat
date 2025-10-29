@@ -15,6 +15,7 @@ const protectedRoutes = {
 const publicRoutes = [
   '/',
   '/api/login',
+  '/api/gatekeeper/login',
   '/api/register',
   // Login pages
   '/login',

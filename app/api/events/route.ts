@@ -130,13 +130,13 @@ export async function POST(req: Request) {
 
       if (
         !(
-          (dimensions.width === 750 && dimensions.height === 500)
+          (dimensions.width === 500 && dimensions.height === 750)
           
         )
       ) {
         return NextResponse.json(
           {
-            error: `Allowed image dimensions vertical image: 750 * 500 . Uploaded: ${dimensions.width}x${dimensions.height}`,
+            error: `Allowed image dimensions vertical image: 500 * 750 . Uploaded: ${dimensions.width}x${dimensions.height}`,
           },
           { status: 400 }
         );
