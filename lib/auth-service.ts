@@ -1,10 +1,15 @@
 // Frontend authentication utilities
 export interface AuthUser {
   id: string;
-  role: 'OWNER' | 'ORGANISER' | 'GATEKEEPER';
+  role: 'OWNER' | 'ORGANISER' | 'GATEKEEPER' | 'USER';
   orgId?: string;
   eventId?: string;
   username?: string;
+  email?: string;
+  name?: string;
+  mobile?: string;
+  status?: string;
+  createdAt?: string;
 }
 
 export interface LoginResponse {
@@ -19,9 +24,9 @@ export interface LoginResponse {
 class AuthService {
   private baseURL = '/api';
 
-  // Login methods for different user types
-  async loginOrganiser(email: string, password: string): Promise<LoginResponse> {
-    const response = await fetch(`${this.baseURL}/organiser/login`, {
+  // Unified login method for all user types
+  async login(email: string, password: string): Promise<LoginResponse> {
+    const response = await fetch(`${this.baseURL}/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
@@ -30,36 +35,45 @@ class AuthService {
     const data = await response.json();
     
     if (response.ok) {
-      // Store token in localStorage for backward compatibility
-      localStorage.setItem('orgToken', data.token);
+      // Store token and user info based on role
+      const role = data?.user?.role || 'USER';
       
-      // Also store user info
-      if (data.user) {
-        localStorage.setItem('orgUser', JSON.stringify(data.user));
+      switch (role) {
+        case 'ORGANISER':
+          localStorage.setItem('orgToken', data.token);
+          if (data.user) localStorage.setItem('orgUser', JSON.stringify(data.user));
+          break;
+        case 'OWNER':
+          localStorage.setItem('ownerToken', data.token);
+          if (data.user) localStorage.setItem('ownerUser', JSON.stringify(data.user));
+          break;
+        case 'GATEKEEPER':
+          localStorage.setItem('gatekeeper_token', data.token);
+          if (data.gateKeeper || data.event) {
+            localStorage.setItem('gatekeeper_data', JSON.stringify({
+              gateKeeper: data.gateKeeper,
+              event: data.event
+            }));
+          }
+          break;
+        case 'USER':
+        default:
+          localStorage.setItem('userToken', data.token);
+          if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
+          break;
       }
     }
     
     return data;
   }
 
-  async loginOwner(email: string, password: string): Promise<LoginResponse> {
-    const response = await fetch(`${this.baseURL}/owner/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
+  // Backward compatibility methods
+  async loginOrganiser(email: string, password: string): Promise<LoginResponse> {
+    return this.login(email, password);
+  }
 
-    const data = await response.json();
-    
-    if (response.ok) {
-      localStorage.setItem('ownerToken', data.token);
-      
-      if (data.user) {
-        localStorage.setItem('ownerUser', JSON.stringify(data.user));
-      }
-    }
-    
-    return data;
+  async loginOwner(email: string, password: string): Promise<LoginResponse> {
+    return this.login(email, password);
   }
 
   async loginGatekeeper(username: string, password: string): Promise<LoginResponse> {
@@ -108,6 +122,9 @@ class AuthService {
           case 'GATEKEEPER':
             localStorage.setItem('gatekeeper_token', data.token);
             break;
+          case 'USER':
+            localStorage.setItem('userToken', data.token);
+            break;
         }
       }
     }
@@ -130,6 +147,8 @@ class AuthService {
       localStorage.removeItem('orgUser');
       localStorage.removeItem('ownerToken');
       localStorage.removeItem('ownerUser');
+      localStorage.removeItem('userToken');
+      localStorage.removeItem('user');
       localStorage.removeItem('gatekeeper_token');
       localStorage.removeItem('gatekeeper_data');
     }
@@ -141,18 +160,21 @@ class AuthService {
     const orgToken = localStorage.getItem('orgToken');
     const ownerToken = localStorage.getItem('ownerToken');
     const gatekeeperToken = localStorage.getItem('gatekeeper_token');
+    const userToken = localStorage.getItem('userToken');
     
-    return orgToken || ownerToken || gatekeeperToken;
+    return orgToken || ownerToken || gatekeeperToken || userToken;
   }
 
   // Get current user info
   getCurrentUser(): AuthUser | null {
     const orgUser = localStorage.getItem('orgUser');
     const ownerUser = localStorage.getItem('ownerUser');
+    const userData = localStorage.getItem('user');
     const gatekeeperData = localStorage.getItem('gatekeeper_data');
     
     if (orgUser) return JSON.parse(orgUser);
     if (ownerUser) return JSON.parse(ownerUser);
+    if (userData) return JSON.parse(userData);
     if (gatekeeperData) {
       const data = JSON.parse(gatekeeperData);
       return data.gateKeeper;
@@ -235,6 +257,7 @@ export const authService = new AuthService();
 
 // Export individual functions for convenience
 export const {
+  login,
   loginOrganiser,
   loginOwner,
   loginGatekeeper,
