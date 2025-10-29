@@ -10,10 +10,15 @@ export type EventItem = {
 	 venue: string;
 	 city: string;
 	 bannerUrl: string;
+	 verticalImage?: string;
 	 priceFrom: number;
 	 distanceKm?: number;
 	 isPriority?: boolean;
 	 priorityId?: number | null;
+	 // Metadata fields for filtering
+	 bookingtype?: string;
+	 eventtype?: string;
+	 eventcategory?: string;
 };
 
 type Props = {
@@ -46,10 +51,10 @@ export default function EventCard({ event, onSelect }: Props) {
 			 }}
 			 className="text-left bg-white rounded-2xl shadow-md hover:shadow-xl transition-all duration-300 overflow-hidden w-full focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#f09536] cursor-pointer transform hover:-translate-y-1 border border-gray-100"
 		>
-			 <div className="relative w-full overflow-hidden">
-				 {/* eslint-disable-next-line @next/next/no-img-element */}
+				 <div className="relative w-full overflow-hidden">
+					{/* eslint-disable-next-line @next/next/no-img-element */}
 				 <img
-					 src={event.bannerUrl}
+					 src={event.verticalImage || event.bannerUrl}
 					 alt={event.name}
 					 className="w-full h-auto transition-transform duration-300 hover:scale-105"
 					 style={{ aspectRatio: 'auto' }}

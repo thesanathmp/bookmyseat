@@ -223,6 +223,16 @@ function BookingContent() {
         const eventData = await eventResponse.json();
         setEvent(eventData);
 
+        // Set booking mode based on event's bookingtype (only for non-view-only events)
+        if (eventData.eventtype !== 'viewonly') {
+          if (eventData.bookingtype === 'random') {
+            setRandomMode(true); // Force random mode for random booking type events
+          } else if (eventData.bookingtype === 'manual') {
+            setRandomMode(false); // Force manual mode for manual booking type events
+          }
+          // If no bookingtype is set or it's invalid, allow both modes (default behavior)
+        }
+
         // Load auditorium data
         if (eventData.auditoriumId) {
           const auditoriumResponse = await authenticatedFetch(`/api/auditoriums/${eventData.auditoriumId}`);
@@ -411,17 +421,19 @@ function BookingContent() {
                 <div>
                   <h1 className="text-3xl font-bold text-gray-900 mb-1">{event.name}</h1>
                   <div className="flex items-center gap-4 text-gray-600">
-                    <div className="flex items-center gap-1">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                      </svg>
-                      <span className="font-medium">{new Date(event.date).toLocaleDateString('en-US', { 
-                        weekday: 'long', 
-                        year: 'numeric', 
-                        month: 'long', 
-                        day: 'numeric' 
-                      })}</span>
-                    </div>
+                    {event?.eventtype !== 'viewonly' && (
+                      <div className="flex items-center gap-1">
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                        </svg>
+                        <span className="font-medium">{new Date(event.date).toLocaleDateString('en-US', { 
+                          weekday: 'long', 
+                          year: 'numeric', 
+                          month: 'long', 
+                          day: 'numeric' 
+                        })}</span>
+                      </div>
+                    )}
                     <div className="flex items-center gap-1">
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
@@ -475,6 +487,41 @@ function BookingContent() {
               )}
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Event Image and Description Section */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div className="bg-white/95 backdrop-blur-sm rounded-2xl p-6 shadow-2xl ring-1 ring-slate-200/50 border border-slate-100">
+          {/* Horizontal Image Display */}
+          {event.horizontal_image && (
+            <div className="mb-8">
+              <div className="relative w-full aspect-[2/1] rounded-2xl overflow-hidden shadow-2xl group">
+                <img
+                  src={event.horizontal_image}
+                  className="w-full h-full object-contain transition-transform duration-500"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent"></div>
+              </div>
+            </div>
+          )}
+          
+          {/* Event Description */}
+          {event.description && (
+            <div className="mb-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="p-2 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-lg">
+                  <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                </div>
+                <h3 className="text-xl font-bold text-gray-900">About This Event</h3>
+              </div>
+              <div className="bg-gradient-to-r from-gray-50 to-blue-50 rounded-xl p-6 border border-gray-200">
+                <p className="text-gray-700 leading-relaxed whitespace-pre-wrap text-base">{event.description}</p>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -551,11 +598,14 @@ function BookingContent() {
           {/* Seat Map - Full Width */}
           <div>
             {/* Seat Map */}
+            {event?.eventtype !== 'viewonly' && (
             <div className="bg-white/95 backdrop-blur-sm rounded-2xl p-6 shadow-2xl ring-1 ring-slate-200/50 border border-slate-100">
               {auditorium.length > 0 ? (
                 <div>
                   {/* Enhanced Header */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
+                  {/* Select Your Seats Section - Hide for view-only events */}
+                  {event?.eventtype !== 'viewonly' && (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
                     <div className="flex items-center gap-3">
                       <div className="p-2 bg-gradient-to-r from-green-500 to-emerald-600 rounded-lg">
                         <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -616,59 +666,62 @@ function BookingContent() {
                         </div>
                       </div>
                     )}
-                  </div>
+                    </div>
+                  )}
 
-                  {/* Selection Mode Toggle */}
-                  <div className="mb-8">
-                    <div className="flex justify-center">
-                      <div className="bg-gray-100 p-1 rounded-2xl shadow-inner">
-                        <div className="flex gap-1">
-                          {/* Manual Selection Button */}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRandomMode(false);
-                              setRandomSeatsSelected(false);
-                              setSelected([]);
-                            }}
-                            className={`px-6 py-3 rounded-xl font-semibold transition-all duration-300 flex items-center gap-3 ${
-                              !randomMode && !randomSeatsSelected
-                                ? 'bg-white text-gray-900 shadow-lg border border-gray-200' 
-                                : 'text-gray-600 hover:text-gray-800 hover:bg-gray-50'
-                            }`}
-                          >
-                            <div className={`p-1.5 rounded-lg ${!randomMode && !randomSeatsSelected ? 'bg-blue-100' : 'bg-gray-200'}`}>
-                              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
-                              </svg>
-                            </div>
-                            Manual Selection
-                          </button>
-                          
-                          {/* Random Selection Button */}
-                          <button
-                            type="button"
-                            onClick={() => setRandomMode(true)}
-                            className={`px-6 py-3 rounded-xl font-semibold transition-all duration-300 flex items-center gap-3 ${
-                              randomMode
-                                ? 'bg-white text-gray-900 shadow-lg border border-gray-200' 
-                                : 'text-gray-600 hover:text-gray-800 hover:bg-gray-50'
-                            }`}
-                          >
-                            <div className={`p-1.5 rounded-lg ${randomMode ? 'bg-purple-100' : 'bg-gray-200'}`}>
-                              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10" />
-                              </svg>
-                            </div>
-                            Random Selection
-                          </button>
+                  {/* Selection Mode Toggle - Only show if booking type allows both modes and not view-only */}
+                  {event?.bookingtype !== 'random' && event?.bookingtype !== 'manual' && event?.eventtype !== 'viewonly' && (
+                    <div className="mb-8">
+                      <div className="flex justify-center">
+                        <div className="bg-gray-100 p-1 rounded-2xl shadow-inner">
+                          <div className="flex gap-1">
+                            {/* Manual Selection Button */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRandomMode(false);
+                                setRandomSeatsSelected(false);
+                                setSelected([]);
+                              }}
+                              className={`px-6 py-3 rounded-xl font-semibold transition-all duration-300 flex items-center gap-3 ${
+                                !randomMode && !randomSeatsSelected
+                                  ? 'bg-white text-gray-900 shadow-lg border border-gray-200' 
+                                  : 'text-gray-600 hover:text-gray-800 hover:bg-gray-50'
+                              }`}
+                            >
+                              <div className={`p-1.5 rounded-lg ${!randomMode && !randomSeatsSelected ? 'bg-blue-100' : 'bg-gray-200'}`}>
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
+                                </svg>
+                              </div>
+                              Manual Selection
+                            </button>
+                            
+                            {/* Random Selection Button */}
+                            <button
+                              type="button"
+                              onClick={() => setRandomMode(true)}
+                              className={`px-6 py-3 rounded-xl font-semibold transition-all duration-300 flex items-center gap-3 ${
+                                randomMode
+                                  ? 'bg-white text-gray-900 shadow-lg border border-gray-200' 
+                                  : 'text-gray-600 hover:text-gray-800 hover:bg-gray-50'
+                              }`}
+                            >
+                              <div className={`p-1.5 rounded-lg ${randomMode ? 'bg-purple-100' : 'bg-gray-200'}`}>
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10" />
+                                </svg>
+                              </div>
+                              Random Selection
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>
-                  </div>
+                  )}
 
-                  {/* Random Seat Selection Panel */}
-                  {randomMode && (
+                  {/* Random Seat Selection Panel - Only show if not view-only */}
+                  {event?.eventtype !== 'viewonly' && randomMode && (
                     <div className="mb-8 bg-gradient-to-br from-purple-50 via-indigo-50 to-blue-50 rounded-2xl p-8 border border-purple-200 shadow-lg">
                       <div className="text-center mb-8">
                         <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-r from-purple-500 to-indigo-600 rounded-full mb-4 shadow-lg">
@@ -796,8 +849,8 @@ function BookingContent() {
                     </div>
                   )}
 
-                  {/* Seat Map Container - Hidden in random mode or after random seats selected */}
-                  {!randomMode && !randomSeatsSelected && (
+                  {/* Seat Map Container - Show for manual booking type or when not in random mode, but not for view-only */}
+                  {event?.eventtype !== 'viewonly' && ((event?.bookingtype === 'manual') || (!randomMode && !randomSeatsSelected)) && (
                     <div className="bg-gradient-to-br from-gray-50 to-blue-50 rounded-2xl p-6 border-2 border-gray-200 shadow-lg">
                       <div className="mb-4 text-center">
                       </div>
@@ -860,8 +913,8 @@ function BookingContent() {
                     </div>
                   )}
 
-                  {/* Legend - Hidden in random mode or after random seats selected */}
-                  {!randomMode && !randomSeatsSelected && (
+                  {/* Legend - Hidden in random mode, after random seats selected, or for view-only events */}
+                  {!randomMode && !randomSeatsSelected && event?.eventtype !== 'viewonly' && (
                     <div className="mt-6 flex flex-wrap justify-center items-center gap-6 text-sm">
                       <div className="flex items-center gap-2">
                         <div className="w-4 h-4 bg-green-500 rounded border"></div>
@@ -900,6 +953,7 @@ function BookingContent() {
                 </div>
               )}
             </div>
+            )}
           </div>
         </div>
       </div>

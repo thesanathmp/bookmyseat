@@ -21,6 +21,18 @@ const scrollbarStyles = `
 `;
 
 export default function SeatMap({ rows, booked, blocked = [], groups, selected, onToggle, curved = false, sectioned = false, zoom = 1, headerAlignments = [], columnOffsets = [], interactionMode = 'book', highlight = [] }: any) {
+  // Safety check for rows
+  if (!rows || !Array.isArray(rows) || rows.length === 0) {
+    return (
+      <div className="flex items-center justify-center h-64 text-gray-500">
+        <div className="text-center">
+          <div className="text-lg font-medium mb-2">No seating data available</div>
+          <div className="text-sm">Please contact the event organizer</div>
+        </div>
+      </div>
+    );
+  }
+
   // Calculate optimal seat size based on total seats
   const maxSeatsInRow = Math.max(...rows.map((r: any) => r.totalSeats));
   // Track scroll container to compute full-width divider line independent of viewport
