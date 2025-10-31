@@ -23,16 +23,16 @@ export default function InterestCard({
   };
 
   return (
-    <div className="bg-gray-900 rounded-xl p-6 shadow-2xl border border-gray-700 relative overflow-hidden">
+    <div className=" bg-white/95 backdrop-blur-sm rounded-xl p-6 shadow-md ring-1 ring-slate-200/50 overflow-hidden">
       {/* Background blur effect */}
-      <div className="absolute inset-0 bg-gradient-to-br from-red-900/20 to-orange-900/20 backdrop-blur-sm"></div>
+      <div className="absolute inset-0 bg-white shadow-md backdrop-blur-sm"></div>
       
       {/* Content */}
       <div className="relative z-10 flex items-center justify-between">
         {/* Left side - Icon and text */}
         <div className="flex items-center gap-4">
           {/* Thumbs up icon */}
-          <div className="p-2 bg-green-500 rounded-lg shadow-lg">
+          <div className="p-2 bg-orange-500 rounded-lg shadow-lg">
             <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 10h4.764a2 2 0 011.789 2.894l-3.5 7A2 2 0 0115.263 21h-4.017c-.163 0-.326-.02-.485-.06L7 20m7-10V5a2 2 0 00-2-2h-.095c-.5 0-.905.405-.905.905 0 .714-.211 1.412-.608 2.006L7 11v9m7-10h-2M7 20H5a2 2 0 01-2-2v-6a2 2 0 012-2h2.5" />
             </svg>
@@ -40,11 +40,8 @@ export default function InterestCard({
           
           {/* Text content */}
           <div>
-            <div className="text-black font-bold text-lg">
+            <div className="text-black font-semibold text-lg">
               {formatCount(interestCount)} are interested
-            </div>
-            <div className="text-gray-300 text-sm">
-              Mark interested to know when bookings open
             </div>
           </div>
         </div>

@@ -1,6 +1,7 @@
 
 'use client';
 import React, { useEffect, useRef, useState, useMemo } from 'react';
+import { useGesture } from '@use-gesture/react';
 
 // Custom scrollbar styles
 const scrollbarStyles = `
@@ -18,9 +19,28 @@ const scrollbarStyles = `
   .custom-scrollbar::-webkit-scrollbar-thumb:hover {
     background: #94a3b8;
   }
+  
+  /* Ensure cursor styles work properly */
+  .seat-map-container {
+    cursor: grab !important;
+  }
+  .seat-map-container:active {
+    cursor: grabbing !important;
+  }
+  .seat-map-container.dragging {
+    cursor: grabbing !important;
+  }
+  
+  /* Fallback cursor styles */
+  .seat-map-container:hover {
+    cursor: grab !important;
+  }
+  .seat-map-container:active:hover {
+    cursor: grabbing !important;
+  }
 `;
 
-export default function SeatMap({ rows, booked, blocked = [], groups, selected, onToggle, curved = false, sectioned = false, zoom = 1, headerAlignments = [], columnOffsets = [], interactionMode = 'book', highlight = [] }: any) {
+export default function SeatMap({ rows, booked, blocked = [], groups, selected, onToggle, curved = false, sectioned = false, zoom = 1, headerAlignments = [], columnOffsets = [], interactionMode = 'book', highlight = [], alphabetPosition = 'center', stagePosition = { x: 0, y: 0 }, seatLayoutPosition = { x: 0, y: 0 }, alphabetOffset = { x: 0, y: 0 } }: any) {
   // Safety check for rows
   if (!rows || !Array.isArray(rows) || rows.length === 0) {
     return (
@@ -33,11 +53,21 @@ export default function SeatMap({ rows, booked, blocked = [], groups, selected, 
     );
   }
 
+  // Gesture state management
+  const [gestureState, setGestureState] = useState({
+    scale: 0.7, // Default to 70%
+    x: 0,
+    y: 0,
+    isDragging: false,
+    isZooming: false
+  });
+
   // Calculate optimal seat size based on total seats
   const maxSeatsInRow = Math.max(...rows.map((r: any) => r.totalSeats));
   // Track scroll container to compute full-width divider line independent of viewport
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const hasCenteredRef = useRef<boolean>(false);
   const [lineMetrics, setLineMetrics] = useState<{ width: number; left: number }>({ width: 0, left: 0 });
   const [isMobile, setIsMobile] = useState(false);
   useEffect(() => {
@@ -58,6 +88,39 @@ export default function SeatMap({ rows, booked, blocked = [], groups, selected, 
     };
   }, [rows]);
 
+  // Compute center offsets for given scale
+  const computeCenterOffsets = (scale: number): { x: number; y: number } => {
+    const container = scrollRef.current;
+    const inner = contentRef.current;
+    if (!container || !inner) return { x: 0, y: 0 };
+    const containerWidth = container.clientWidth;
+    const containerHeight = container.clientHeight;
+    const contentWidth = inner.scrollWidth; // unscaled intrinsic
+    const contentHeight = inner.scrollHeight; // unscaled intrinsic
+    const x = (containerWidth - contentWidth * scale) / 2;
+    const y = (containerHeight - contentHeight * scale) / 2;
+    return { x, y };
+  };
+
+  // Center once on initial mount/default view
+  useEffect(() => {
+    if (hasCenteredRef.current) return;
+    const { x, y } = computeCenterOffsets(gestureState.scale);
+    setGestureState(prev => ({ ...prev, x, y }));
+    hasCenteredRef.current = true;
+  }, [rows]);
+
+  // Re-center on resize when at default zoom and not interacting
+  useEffect(() => {
+    const onResize = () => {
+      if (gestureState.scale !== 0.7 || gestureState.isDragging || gestureState.isZooming) return;
+      const { x, y } = computeCenterOffsets(0.7);
+      setGestureState(prev => ({ ...prev, x, y }));
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [gestureState.scale, gestureState.isDragging, gestureState.isZooming]);
+
   // Track viewport to tweak label offsets on mobile like in visual editor
   useEffect(() => {
     const checkIsMobile = () => setIsMobile(typeof window !== 'undefined' && window.innerWidth < 768);
@@ -65,6 +128,107 @@ export default function SeatMap({ rows, booked, blocked = [], groups, selected, 
     window.addEventListener('resize', checkIsMobile);
     return () => window.removeEventListener('resize', checkIsMobile);
   }, []);
+
+  // Keyboard shortcuts for zoom and pan
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target !== document.body) return; // Only handle when no input is focused
+      
+      switch (e.key) {
+        case '+':
+        case '=':
+          e.preventDefault();
+          setGestureState(prev => ({ ...prev, scale: Math.min(0.9, prev.scale + 0.1) }));
+          break;
+        case '-':
+          e.preventDefault();
+          setGestureState(prev => ({ ...prev, scale: Math.max(0.7, prev.scale - 0.1) }));
+          break;
+        case '0':
+          e.preventDefault();
+          setGestureState(prev => ({ ...prev, scale: 0.7, x: 0, y: 0 }));
+          break;
+        case 'ArrowUp':
+          e.preventDefault();
+          setGestureState(prev => ({ ...prev, y: Math.max(-500, prev.y - 20) }));
+          break;
+        case 'ArrowDown':
+          e.preventDefault();
+          setGestureState(prev => ({ ...prev, y: Math.min(500, prev.y + 20) }));
+          break;
+        case 'ArrowLeft':
+          e.preventDefault();
+          setGestureState(prev => ({ ...prev, x: Math.max(-500, prev.x - 20) }));
+          break;
+        case 'ArrowRight':
+          e.preventDefault();
+          setGestureState(prev => ({ ...prev, x: Math.min(500, prev.x + 20) }));
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // Direct wheel event handler for better zoom control
+  useEffect(() => {
+    const handleWheel = (e: WheelEvent) => {
+      const container = scrollRef.current;
+      if (!container || !container.contains(e.target as Node)) return;
+      
+      e.preventDefault();
+      const deltaY = e.deltaY;
+      const scaleChange = deltaY > 0 ? -0.05 : 0.05; // Scroll down = zoom out, scroll up = zoom in
+      
+      setGestureState(prev => {
+        const nextScale = Math.max(0.7, Math.min(0.9, prev.scale + scaleChange));
+        // Keep current center while zooming around center by re-centering only when at default scale
+        if (nextScale === 0.7) {
+          const { x, y } = computeCenterOffsets(nextScale);
+          return { ...prev, scale: nextScale, x, y };
+        }
+        return { ...prev, scale: nextScale };
+      });
+    };
+
+    const container = scrollRef.current;
+    if (container) {
+      container.addEventListener('wheel', handleWheel, { passive: false });
+      return () => container.removeEventListener('wheel', handleWheel);
+    }
+  }, []);
+
+  // Gesture handlers for pan and zoom
+  const bind = useGesture(
+    {
+      onDrag: ({ active, offset: [x, y] }) => {
+        setGestureState(prev => ({
+          ...prev,
+          x,
+          y,
+          isDragging: active
+        }));
+      },
+      onPinch: ({ active, offset: [scale] }) => {
+        setGestureState(prev => ({
+          ...prev,
+          scale: Math.max(0.7, Math.min(0.9, scale)),
+          isZooming: active
+        }));
+      },
+    },
+    {
+      drag: {
+        bounds: { left: -500, right: 500, top: -500, bottom: 500 },
+        rubberband: true
+      },
+      pinch: {
+        scaleBounds: { min: 0.7, max: 0.9 },
+        rubberband: true
+      }
+    }
+  );
   
   // Use smaller, compact sizes with better spacing
   const getSeatSize = () => {
@@ -187,13 +351,19 @@ export default function SeatMap({ rows, booked, blocked = [], groups, selected, 
               key={id}
               title={isBlocked ? `Seat ${id} (Disabled)` : (grp ? `${grp.name} - ₹${grp.price}` : `${row.category || 'Regular'} - Seat ${id}`)}
               disabled={isBooked || (!isBlockMode && isBlocked)}
-              onClick={() => onToggle(id)}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggle(id);
+              }}
+              onMouseDown={(e) => e.stopPropagation()}
+              onTouchStart={(e) => e.stopPropagation()}
               style={{
                 width: seatSize.width,
                 height: seatSize.height,
                 fontSize: seatSize.fontSize,
                 minWidth: seatSize.width,
-                minHeight: seatSize.height
+                minHeight: seatSize.height,
+                touchAction: 'manipulation'
               }}
               className={`
                 rounded font-bold transition-all duration-300 border-2 shadow-md relative overflow-hidden flex items-center justify-center
@@ -260,13 +430,19 @@ export default function SeatMap({ rows, booked, blocked = [], groups, selected, 
                         key={id}
                         title={isBlocked ? `Seat ${id} (Disabled)` : (grp ? `${grp.name} - ₹${grp.price}` : `${row.category || 'Regular'} - Seat ${id}`)}
                         disabled={isBooked || (!isBlockMode && isBlocked)}
-                        onClick={() => onToggle(id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggle(id);
+                        }}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onTouchStart={(e) => e.stopPropagation()}
                         style={{
                           width: seatSize.width,
                           height: seatSize.height,
                           fontSize: seatSize.fontSize,
                           minWidth: seatSize.width,
-                          minHeight: seatSize.height
+                          minHeight: seatSize.height,
+                          touchAction: 'manipulation'
                         }}
                         className={`
                           rounded font-bold transition-all duration-300 border-2 shadow-md relative overflow-hidden flex items-center justify-center
@@ -341,7 +517,13 @@ export default function SeatMap({ rows, booked, blocked = [], groups, selected, 
           <button
             key={`s_${blockIdx}_${no}`}
             disabled={isBooked || disabled}
-            onClick={() => onToggle(id)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggle(id);
+            }}
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+            style={{ touchAction: 'manipulation' }}
             className={`
               w-7 h-7 rounded flex items-center justify-center text-[11px] font-bold border-2 transition-all duration-200
               ${disabled ? 'bg-gray-300 text-gray-700 border-gray-400 cursor-not-allowed' : 
@@ -357,21 +539,8 @@ export default function SeatMap({ rows, booked, blocked = [], groups, selected, 
       });
       seatCounter += count;
       
-      if (blockIdx > 0) {
-        blocks.push(
-          <div
-            key={`sep_${blockIdx}`}
-            className="flex-shrink-0 w-8 md:w-10 flex items-center justify-center"
-          >
-            <span
-              className="text-xs md:text-sm font-bold text-slate-700 select-none"
-              style={blockIdx === 1 ? { transform: `translateX(${isMobile ? '-36px' : '-54px'})` } : undefined}
-            >
-              {r.label}
-            </span>
-          </div>
-        );
-      }
+      // Remove inline label rendering - labels are now positioned absolutely based on alphabetPosition
+      // Labels will be rendered separately via rowLabelPositions calculation
       
       const maxCountAtIndex = sectionMaxSeatCounts && sectionMaxSeatCounts[blockIdx] ? sectionMaxSeatCounts[blockIdx] : count;
       const widthPx = maxCountAtIndex * SEAT + Math.max(0, maxCountAtIndex - 1) * GAP;
@@ -405,21 +574,152 @@ export default function SeatMap({ rows, booked, blocked = [], groups, selected, 
     }); 
   });
 
+  // Calculate row label positions based on alphabetPosition and alphabetOffset
+  // This matches the calculation in the visual editor
+  const calculateRowLabelPositions = useMemo(() => {
+    if (alphabetPosition === 'hidden') return [];
+    if (!rows || rows.length === 0) return [];
+    
+    const positions: { rowId: string; y: number; label: string }[] = [];
+    let currentY = 0;
+    
+    groupedRows.forEach((g, groupIdx) => {
+      // Add space for group gap (space-y-6 = 24px)
+      if (groupIdx > 0) {
+        currentY += 24;
+      }
+      
+      // Account for header height + margin
+      const hasHeader = headerAlignments.some((a: any) => a !== null);
+      if (hasHeader) {
+        currentY += 32; // Approximate header height with spacing
+      }
+      
+      // Position each row in the group
+      g.rows.forEach((r: any, rowIdx: number) => {
+        // Add row spacing (space-y-3 = 12px)
+        if (rowIdx > 0) {
+          currentY += 12;
+        }
+      
+      positions.push({
+          rowId: r.id || `row-${groupIdx}-${rowIdx}`,
+          y: currentY,
+          label: r.label || r.id || String.fromCharCode(65 + rowIdx) // Fallback to A, B, C, etc.
+        });
+        
+        // Add row height (seat height = 28px)
+        currentY += 28;
+      });
+    });
+    
+    return positions;
+  }, [groupedRows, alphabetPosition, headerAlignments]);
+
+  const rowLabelPositions = calculateRowLabelPositions;
+
   return (
     <>
       <style dangerouslySetInnerHTML={{ __html: scrollbarStyles }} />
-      <div className="bg-white rounded-2xl shadow-2xl w-full overflow-y-auto">
+      <div className="bg-white rounded-2xl shadow-2xl w-full overflow-hidden">
         <div className="p-4">
-          {/* Stage */}
-          <div className="text-center mb-4">
-            <div className="mx-auto w-32 h-4 rounded-t-lg bg-amber-300 mb-2"></div>
-            <div className="text-sm font-semibold text-slate-700 uppercase">Stage</div>
-          </div>
+          {/* Zoom Controls */}
+          <div className="flex justify-between items-center mb-4">
+            <div className="flex items-center gap-4">
+              <div className="text-xs text-gray-500 hidden sm:block">
+                {gestureState.isDragging ? (
+                  <span className="text-blue-600 font-medium">🖐️ Dragging to pan</span>
+                ) : gestureState.isZooming ? (
+                  <span className="text-blue-600 font-medium">🔍 Zooming</span>
+                ) : (
+                  "Drag to pan • Pinch to zoom • Use +/- keys or arrow keys"
+                )}
+              </div>
+            </div>
+            </div>
           
-          {/* Seat Map */}
-          <div ref={scrollRef} className="overflow-x-auto custom-scrollbar w-full">
-            <div style={{ transform: `scale(${zoom})`, transformOrigin: 'top center' }}>
-              <div ref={contentRef} className="space-y-6 w-full pr-4">
+          {/* Seat Map with Gesture Controls */}
+          <div 
+            ref={scrollRef} 
+            className="seat-map-container overflow-hidden w-full h-96 relative transition-all duration-200 rounded-lg"
+            {...bind()}
+            style={{ 
+              touchAction: 'none',
+              userSelect: 'none',
+              cursor: gestureState.isDragging ? 'grabbing' : 'grab'
+            }}
+          >
+            <div 
+              style={{ 
+                transform: `translate3d(${gestureState.x}px, ${gestureState.y}px, 0) scale(${gestureState.scale})`,
+                transformOrigin: 'center center',
+                transition: gestureState.isDragging || gestureState.isZooming ? 'none' : 'transform 0.1s ease-out'
+              }}
+            >
+              <div className="relative" style={{ minHeight: '100px' }}>
+                {/* Alphabet Labels positioned absolutely - matches visual editor behavior */}
+                {alphabetPosition !== 'hidden' && rowLabelPositions && rowLabelPositions.length > 0 && (
+                  <div 
+                    className="absolute select-none z-20"
+                    style={{ 
+                      left: `${(alphabetOffset?.x || 0)}px`,
+                      top: `${alphabetOffset?.y || 0}px`,
+                      pointerEvents: 'auto',
+                      minWidth: '32px'
+                    }}
+                  >
+                    <div className="relative">
+                      {rowLabelPositions.map((pos) => {
+                        if (!pos.label && !pos.rowId) return null;
+                        return (
+                          <div 
+                            key={`alphabet-${pos.rowId}`}
+                            className="absolute w-8 h-8 flex items-center justify-center bg-white rounded-lg shadow-md border-2 border-blue-400 hover:border-blue-600 transition-colors"
+                            style={{ 
+                              top: `${pos.y}px`,
+                              left: 0,
+                              zIndex: 21
+                            }}
+                          >
+                            <span className="text-sm font-bold text-slate-700">{pos.label || pos.rowId || ''}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                
+                {/* Stage - positioned absolutely like in visual editor */}
+                <div 
+                  className="relative mb-3 sm:mb-4"
+                >
+                  <div 
+                    className="absolute select-none"
+                    style={{ 
+                      left: `${stagePosition?.x || 0}px`,
+                      top: `${stagePosition?.y || 0}px`
+                    }}
+                  >
+                    <div className="w-32 sm:w-40 h-3 sm:h-4 rounded-t-lg bg-amber-300 mx-auto mb-2 shadow-md"></div>
+                    <div className="text-xs sm:text-sm font-semibold text-slate-700 uppercase text-center">
+                      Stage
+                    </div>
+                  </div>
+                  
+                  {/* Invisible spacer to maintain layout height */}
+                  <div className="h-8 sm:h-10"></div>
+                </div>
+                
+                {/* Seat Layout with position offset */}
+                <div 
+                  ref={contentRef} 
+                  className="space-y-6 w-full pr-4"
+                  style={{ 
+                    position: 'relative',
+                    left: `${seatLayoutPosition?.x || 0}px`,
+                    top: `${seatLayoutPosition?.y || 0}px`
+                  }}
+                >
               {groupedRows.map((g, gi) => (
                 <div key={`grp_${gi}`} className="space-y-3">
                   {/* Per-column header with price and category aligned for each section */}
@@ -473,6 +773,7 @@ export default function SeatMap({ rows, booked, blocked = [], groups, selected, 
                   </div>
                 </div>
               ))}
+                </div>
               </div>
             </div>
           </div>

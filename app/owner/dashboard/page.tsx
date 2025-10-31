@@ -34,6 +34,8 @@ export default function OwnerDashboard() {
   const [organisersDropdownOpen, setOrganisersDropdownOpen] = useState(false);
   const [foodDropdownOpen, setFoodDropdownOpen] = useState(false);
   const [auditoriumsDropdownOpen, setAuditoriumsDropdownOpen] = useState(false);
+  const [showProfileDropdown, setShowProfileDropdown] = useState(false);
+  const [showNotificationDropdown, setShowNotificationDropdown] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const organisersDropdownRef = useRef<HTMLDivElement>(null);
   const foodsDropdownRef = useRef<HTMLDivElement>(null);
@@ -784,6 +786,24 @@ export default function OwnerDashboard() {
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [activeSection]);
+
+  // Close profile dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+      if (!target.closest('.profile-dropdown')) {
+        setShowProfileDropdown(false);
+      }
+    };
+
+    if (showProfileDropdown) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [showProfileDropdown]);
 
   const sidebarItems = [
     {
@@ -1771,39 +1791,51 @@ export default function OwnerDashboard() {
                     if (item.hasDropdown) {
                       // Close all other dropdowns first
                       if (item.id === 'events') {
+                        const wasOpen = eventsDropdownOpen;
                         setEventsDropdownOpen(!eventsDropdownOpen);
                         setOrganisersDropdownOpen(false);
                         setFoodDropdownOpen(false);
                         setAuditoriumsDropdownOpen(false);
-                        // Clear active section when switching menus to prevent previous menu highlighting
-                        if (!eventsDropdownOpen) {
+                        // When opening the dropdown, set default to 'event-create' so Create Event is highlighted
+                        if (!wasOpen) {
+                          setActiveSection('event-create');
+                        } else {
                           setActiveSection('');
                         }
                       } else if (item.id === 'organisers') {
+                        const wasOpen = organisersDropdownOpen;
                         setOrganisersDropdownOpen(!organisersDropdownOpen);
                         setEventsDropdownOpen(false);
                         setFoodDropdownOpen(false);
                         setAuditoriumsDropdownOpen(false);
-                        // Clear active section when switching menus to prevent previous menu highlighting
-                        if (!organisersDropdownOpen) {
+                        // When opening the dropdown, set default to 'organiser-create' so Create Organiser is highlighted
+                        if (!wasOpen) {
+                          setActiveSection('organiser-create');
+                        } else {
                           setActiveSection('');
                         }
                       } else if (item.id === 'food-items') {
+                        const wasOpen = foodDropdownOpen;
                         setFoodDropdownOpen(!foodDropdownOpen);
                         setEventsDropdownOpen(false);
                         setOrganisersDropdownOpen(false);
                         setAuditoriumsDropdownOpen(false);
-                        // Clear active section when switching menus to prevent previous menu highlighting
-                        if (!foodDropdownOpen) {
+                        // When opening the dropdown, set default to 'add-food-item' so Add Food Item is highlighted
+                        if (!wasOpen) {
+                          setActiveSection('add-food-item');
+                        } else {
                           setActiveSection('');
                         }
                       } else if (item.id === 'auditoriums') {
+                        const wasOpen = auditoriumsDropdownOpen;
                         setAuditoriumsDropdownOpen(!auditoriumsDropdownOpen);
                         setEventsDropdownOpen(false);
                         setOrganisersDropdownOpen(false);
                         setFoodDropdownOpen(false);
-                        // Clear active section when switching menus to prevent previous menu highlighting
-                        if (!auditoriumsDropdownOpen) {
+                        // When opening the dropdown, set default to 'create-audi' so Create Audi is highlighted
+                        if (!wasOpen) {
+                          setActiveSection('create-audi');
+                        } else {
                           setActiveSection('');
                         }
                       }
@@ -1968,8 +2000,128 @@ export default function OwnerDashboard() {
 
       {/* Main content */}
       <div className="ml-64">
+        {/* Header */}
+        <header className="sticky top-0 z-20 bg-white border-b border-gray-200 shadow-sm">
+          <div className="px-8 py-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h1 className="text-2xl font-bold text-gray-900">Owner Dashboard</h1>
+                <p className="text-sm text-gray-600 mt-1">Welcome back, {ownerName || 'Owner'}</p>
+              </div>
+              
+              <div className="flex items-center gap-4">
+                {/* Notifications */}
+                <div className="relative">
+                  <button
+                    onClick={() => {
+                      setShowNotificationDropdown((v) => !v); setShowProfileDropdown(false);
+                    }}
+                    className={`relative p-2 text-gray-600 hover:text-[#f09536] hover:bg-gray-100 rounded-lg transition-colors${showNotificationDropdown ? ' ring-2 ring-[#f09536]' : ''}`}
+                  >
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                    </svg>
+                    {/* Notification badge */}
+                    <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full"></span>
+                  </button>
+                  {/* Notification Dropdown */}
+                  {showNotificationDropdown && (
+                    <div className="absolute right-0 mt-2 w-96 max-w-xs bg-white rounded-xl shadow-lg border border-gray-200 z-50 overflow-hidden">
+                      <div className="px-4 py-3 border-b border-gray-100 font-bold text-gray-900 flex items-center justify-between">
+                        <span>Notifications</span>
+                        <button className="ml-2 text-gray-400 hover:text-red-400" onClick={() => setShowNotificationDropdown(false)}>
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                      </div>
+                      <ul className="max-h-64 overflow-y-auto divide-y divide-gray-100">
+                        <li className="px-4 py-3 hover:bg-gray-50 transition-colors">
+                          <div className="font-semibold text-sm text-gray-800">Event Approved</div>
+                          <div className="text-xs leading-tight text-gray-500 mt-1">Congrats, your event 'Music Fest' was approved!</div>
+                          <div className="text-xs text-right text-gray-400 mt-1">2 minutes ago</div>
+                        </li>
+                        <li className="px-4 py-3 hover:bg-gray-50 transition-colors">
+                          <div className="font-semibold text-sm text-gray-800">Payout Processed</div>
+                          <div className="text-xs leading-tight text-gray-500 mt-1">Your payout for event 'TechTalks' is processed.</div>
+                          <div className="text-xs text-right text-gray-400 mt-1">1 hour ago</div>
+                        </li>
+                        <li className="px-4 py-3 hover:bg-gray-50 transition-colors">
+                          <div className="font-semibold text-sm text-gray-800">Profile Updated</div>
+                          <div className="text-xs leading-tight text-gray-500 mt-1">Your profile information was updated.</div>
+                          <div className="text-xs text-right text-gray-400 mt-1">Yesterday</div>
+                        </li>
+                      </ul>
+                    </div>
+                  )}
+                </div>
+                {/* Profile */}
+                <div className="relative profile-dropdown pl-4 border-l border-gray-200">
+                  <button
+                    onClick={() => setShowProfileDropdown(!showProfileDropdown)}
+                    className="flex items-center gap-2 hover:bg-gray-100 rounded-lg p-2 transition-colors"
+                  >
+                    <div className="w-8 h-8 bg-[#f09536] rounded-full flex items-center justify-center">
+                      <span className="text-white font-semibold text-sm">
+                        {ownerName ? ownerName.charAt(0).toUpperCase() : 'O'}
+                      </span>
+                    </div>
+                    <div className="hidden md:block">
+                      <p className="text-sm font-medium text-gray-900">
+                        {ownerName || 'Owner'}
+                      </p>
+                    </div>
+                    <svg 
+                      className={`w-4 h-4 text-gray-500 transition-transform ${showProfileDropdown ? 'rotate-180' : ''}`}
+                      fill="none" 
+                      stroke="currentColor" 
+                      viewBox="0 0 24 24"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </button>
+
+                  {/* Dropdown Menu */}
+                  {showProfileDropdown && (
+                    <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-lg border border-gray-200 py-2 z-50">
+                      {/* Profile Header */}
+                      <div className="px-4 py-3 border-b border-gray-100">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 bg-[#f09536] rounded-full flex items-center justify-center">
+                            <span className="text-white font-semibold">
+                              {ownerName ? ownerName.charAt(0).toUpperCase() : 'O'}
+                            </span>
+                          </div>
+                          <div>
+                            <p className="text-sm font-semibold text-gray-900">
+                              {ownerName || 'Owner'}
+                            </p>
+                            <p className="text-xs text-gray-500">
+                              Owner Account
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Sign Out Button */}
+                      <div className="px-4 py-2 border-t border-gray-100">
+                        <button
+                          onClick={handleSignOut}
+                          className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors flex items-center gap-2"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                          </svg>
+                          Sign Out
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </header>
+
         <div className="p-8">
-          {/* Header removed as requested */}
 
           {/* Overview Section */}
           {activeSection === 'overview' && (

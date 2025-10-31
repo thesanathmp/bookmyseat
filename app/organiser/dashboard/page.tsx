@@ -9,6 +9,8 @@ export default function EventsPage() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [eventToDelete, setEventToDelete] = useState<any>(null);
   const [organiserName, setOrganiserName] = useState<string>('');
+  const [showProfileDropdown, setShowProfileDropdown] = useState(false);
+  const [showNotificationDropdown, setShowNotificationDropdown] = useState(false);
   const router = useRouter();
   
   // Posts management state
@@ -24,9 +26,40 @@ export default function EventsPage() {
   });
   const [showPostsSection, setShowPostsSection] = useState(false);
   
+  // Click-outside for profile dropdown
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+      if (!target.closest('.profile-dropdown')) {
+        setShowProfileDropdown(false);
+      }
+    };
+    if (showProfileDropdown) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [showProfileDropdown]);
+
+  // Click-outside for notification dropdown
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+      if (!target.closest('.notification-dropdown')) {
+        setShowNotificationDropdown(false);
+      }
+    };
+    if (showNotificationDropdown) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [showNotificationDropdown]);
+
   function handleSignOut() {
     try {
-      // Clear all localStorage items
       localStorage.clear();
     } catch {}
     location.href = '/';
@@ -205,16 +238,105 @@ export default function EventsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <div className="max-w-7xl mx-auto">
-        {/* Greeting Message */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900">
-            Hello {organiserName || 'Organiser'}
-          </h1>
-          <p className="text-gray-600 mt-2">Welcome to your dashboard</p>
+    <div className="min-h-screen bg-gray-50">
+      {/* Header */}
+      <header className="sticky top-0 z-20 bg-white border-b border-gray-200 shadow-sm">
+        <div className="px-8 py-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-2xl font-bold text-gray-900">Organiser Dashboard</h1>
+              <p className="text-sm text-gray-600 mt-1">Welcome back, {organiserName || 'Organiser'}</p>
+            </div>
+            <div className="flex items-center gap-4">
+              {/* Notifications */}
+              <div className="relative notification-dropdown">
+                <button
+                  onClick={() => { setShowNotificationDropdown(v => !v); setShowProfileDropdown(false); }}
+                  className={`relative p-2 text-gray-600 hover:text-[#f09536] hover:bg-gray-100 rounded-lg transition-colors${showNotificationDropdown ? ' ring-2 ring-[#f09536]' : ''}`}
+                >
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                  </svg>
+                  <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full"></span>
+                </button>
+                {/* Notification Dropdown */}
+                {showNotificationDropdown && (
+                  <div className="absolute right-0 mt-2 w-96 max-w-xs bg-white rounded-xl shadow-lg border border-gray-200 z-50 overflow-hidden">
+                    <div className="px-4 py-3 border-b border-gray-100 font-bold text-gray-900 flex items-center justify-between">
+                      <span>Notifications</span>
+                      <button className="ml-2 text-gray-400 hover:text-red-400" onClick={() => setShowNotificationDropdown(false)}>
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/></svg>
+                      </button>
+                    </div>
+                    <ul className="max-h-64 overflow-y-auto divide-y divide-gray-100">
+                      <li className="px-4 py-3 hover:bg-gray-50 transition-colors">
+                        <div className="font-semibold text-sm text-gray-800">Event Approved</div>
+                        <div className="text-xs leading-tight text-gray-500 mt-1">Congrats, your event 'Startup Expo' was approved!</div>
+                        <div className="text-xs text-right text-gray-400 mt-1">2 minutes ago</div>
+                      </li>
+                      <li className="px-4 py-3 hover:bg-gray-50 transition-colors">
+                        <div className="font-semibold text-sm text-gray-800">Tickets Sold Out</div>
+                        <div className="text-xs leading-tight text-gray-500 mt-1">All tickets for 'Tech Marathon' are sold out.</div>
+                        <div className="text-xs text-right text-gray-400 mt-1">1 hour ago</div>
+                      </li>
+                      <li className="px-4 py-3 hover:bg-gray-50 transition-colors">
+                        <div className="font-semibold text-sm text-gray-800">Profile Updated</div>
+                        <div className="text-xs leading-tight text-gray-500 mt-1">Your profile information was updated.</div>
+                        <div className="text-xs text-right text-gray-400 mt-1">Yesterday</div>
+                      </li>
+                    </ul>
+                  </div>
+                )}
+              </div>
+              {/* Profile */}
+              <div className="relative profile-dropdown pl-4 border-l border-gray-200">
+                <button
+                  onClick={() => { setShowProfileDropdown(v => !v); setShowNotificationDropdown(false); }}
+                  className="flex items-center gap-2 hover:bg-gray-100 rounded-lg p-2 transition-colors"
+                >
+                  <div className="w-8 h-8 bg-[#f09536] rounded-full flex items-center justify-center">
+                    <span className="text-white font-semibold text-sm">{organiserName ? organiserName.charAt(0).toUpperCase() : 'O'}</span>
+                  </div>
+                  <div className="hidden md:block">
+                    <p className="text-sm font-medium text-gray-900">{organiserName || 'Organiser'}</p>
+                  </div>
+                  <svg className={`w-4 h-4 text-gray-500 transition-transform ${showProfileDropdown ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+                {/* Profile Dropdown */}
+                {showProfileDropdown && (
+                  <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-lg border border-gray-200 py-2 z-50">
+                    <div className="px-4 py-3 border-b border-gray-100">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 bg-[#f09536] rounded-full flex items-center justify-center">
+                          <span className="text-white font-semibold">{organiserName ? organiserName.charAt(0).toUpperCase() : 'O'}</span>
+                        </div>
+                        <div>
+                          <p className="text-sm font-semibold text-gray-900">{organiserName || 'Organiser'}</p>
+                          <p className="text-xs text-gray-500">Organiser Account</p>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="px-4 py-2 border-t border-gray-100">
+                      <button
+                        onClick={handleSignOut}
+                        className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors flex items-center gap-2"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                        </svg>
+                        Sign Out
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
-
+      </header>
+      <div className="max-w-7xl mx-auto">
         {/* Event Summary */}
         {!loading && items.length > 0 && (
           <div className="mb-8 grid grid-cols-1 md:grid-cols-3 gap-6">

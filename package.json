@@ -17,6 +17,7 @@
     "@mui/icons-material": "^7.3.4",
     "@mui/material": "^7.3.4",
     "@prisma/client": "^6.15.0",
+    "@use-gesture/react": "^10.3.1",
     "bcryptjs": "^2.4.3",
     "canvas": "^3.2.0",
     "html2canvas": "^1.4.1",
