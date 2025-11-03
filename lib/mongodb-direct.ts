@@ -5,6 +5,7 @@ import path from "path";
 import fs from "fs/promises";
 
 import bcrypt from "bcryptjs";
+import { exit } from "process";
 
 const uri = process.env.DATABASE_URL;
 if (!uri) {
@@ -30,7 +31,7 @@ export async function createAuditorium(
         user_id: current_userid,
         user_role: current_userrole,
       },
-       isDeleted:false,
+      isDeleted: false,
       createdAt: new Date(),
     });
 
@@ -153,15 +154,18 @@ export async function softdeleteAuditorium(auditoriumId: string) {
     let doc = null as any;
     // Try ObjectId lookup
     try {
-      doc = await collection.findOneAndUpdate({
-        _id: new ObjectId(auditoriumId)
-      },{
-        $set:{
-          isDeleted:true
+      doc = await collection.findOneAndUpdate(
+        {
+          _id: new ObjectId(auditoriumId),
+        },
+        {
+          $set: {
+            isDeleted: true,
+          },
         }
-      });
+      );
     } catch {}
-    
+
     return doc;
   } catch (error) {
     // MongoDB Error
@@ -189,7 +193,9 @@ export async function getEvents(
 
     // 🔍 Search filter (partial, case-insensitive)
     if (filters?.search && filters.search.trim() !== "") {
-      andConditions.push( {name: { $regex: filters.search.trim(), $options: "i" }});
+      andConditions.push({
+        name: { $regex: filters.search.trim(), $options: "i" },
+      });
     }
 
     // ✅ Approved / unapproved
@@ -219,35 +225,39 @@ export async function getEvents(
 
     // ─────────────────────────────────────────────
     if (userId === null) {
-     
-       
-        // No priority filter: fetch both (priority first, then others)
-        const result1 = await collection
-          .find({ ...baseFilter, priorityId: { $ne: 0 }, })
-          .sort({ priorityId: 1 })
-          .toArray();
+      // No priority filter: fetch both (priority first, then others)
+      const result1 = await collection
+        .find({ ...baseFilter, priorityId: { $ne: 0 } })
+        .sort({ priorityId: 1 })
+        .toArray();
 
-        const result2 = await collection
-          .find({ ...baseFilter,priorityId: { $eq: 0 } })
-          .sort({ date: -1 })
-          .toArray();
+      const result2 = await collection
+        .find({ ...baseFilter, priorityId: { $eq: 0 } })
+        .sort({ date: -1 })
+        .toArray();
 
-        result = [...result1,...result2];
-      
-    }   else  {
-        // No priority filter: fetch both (priority first, then others)
-        const result1 = await collection
-          .find({ ...baseFilter, priorityId: { $ne: 0 },"createdBy.user_id": userId })
-          .sort({ priorityId: 1 })
-          .toArray();
+      result = [...result1, ...result2];
+    } else {
+      // No priority filter: fetch both (priority first, then others)
+      const result1 = await collection
+        .find({
+          ...baseFilter,
+          priorityId: { $ne: 0 },
+          "createdBy.user_id": userId,
+        })
+        .sort({ priorityId: 1 })
+        .toArray();
 
-        const result2 = await collection
-          .find({ ...baseFilter,priorityId: { $eq: 0 },"createdBy.user_id": userId })
-          .sort({ date: -1 })
-          .toArray();
+      const result2 = await collection
+        .find({
+          ...baseFilter,
+          priorityId: { $eq: 0 },
+          "createdBy.user_id": userId,
+        })
+        .sort({ date: -1 })
+        .toArray();
 
-        result = [...result1,...result2];
-     
+      result = [...result1, ...result2];
     }
 
     return result;
@@ -281,146 +291,204 @@ export async function createNotification(from, to, message: string) {
       from: fromUser,
       to: toUser,
       message,
-      isread:false,
+      isread: false,
       createdAt: new Date(),
     };
 
     const result = await collection.insertOne(notificationDoc);
     return { ...notificationDoc, _id: result.insertedId };
-
   } finally {
     await client.close();
   }
 }
 
-
-
-
-export async function createEvent(eventData: any, assignedorganisers, current_userid: string, current_userrole: string) {
+export async function createEvent(
+  eventData: any,
+  assignedorganisers,
+  current_userid: string,
+  current_userrole: string
+) {
   try {
     await client.connect();
     const db = client.db();
     const collection = db.collection("Event");
-    const usercollection=db.collection("User");
-    const result = await collection.insertOne({
-      ...eventData,
-      isDeleted: false,
-      
-      isPriority: false,
-      priorityId: 0,
-      createdAt: new Date(),
-    });
-console.log("EVENTTTT");
-    console.log(result);
-     const event = await collection.findOne({ _id: result.insertedId });
-     console.log(event);
-const fromuser_data = await usercollection.findOne({ _id: new ObjectId(current_userid) });
+    const usercollection = db.collection("User");
+    let organisers = [];
+    let owners = [];
+    let isallorganiserRegistered = true;
+    let insertresult;
+    console.log("FIRST CHECK");
+    console.log(eventData.organisers);
 
-if (!event) throw new Error("Event not found");
-if (!fromuser_data) throw new Error("Sender not found");
-
-
-
-
-let organisers = [];
-let owners=[];
-console.log("Current User ", current_userrole);
-if(current_userrole=="OWNER"){
-
-  try {
-  if (typeof event.organisers === "string") {
-    organisers = JSON.parse(event.organisers.replace(/'/g, '"')); // convert single to double quotes
-
-    console.log(organisers);
-  } else if (Array.isArray(event.organisers)) {
-    organisers = event.organisers;
-  }
-} catch (err) {
-  console.error("Error parsing organisers:", err);
-}
-
-//  Generate message 
-const message = `🤝 The owner has assigned you to collaborate on the event "${event.name}"! Let’s make it amazing! 🌟`;
-
-// Send notifications to all organisers
-if (organisers.length > 0) {
-  for (const organiserId of organisers) {
-    try {
-      console.log(organiserId);
-      try {
-    const response = await fetch(`http://localhost:3001/api/isregistered/${organiserId}`, {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-      },
-    });
-
-    if (!response.ok) {
-      throw new Error(`API error: ${response.status}`);
+    if (typeof eventData.organisers === "string") {
+      organisers = JSON.parse(eventData.organisers.replace(/'/g, '"'));
+    } else if (Array.isArray(eventData.organisers)) {
+      organisers = eventData.organisers;
     }
 
-    const data = await response.json();
+    if (organisers.length > 0) {
+      for (const organiserId of organisers) {
+        if (isallorganiserRegistered) {
+          const response = await fetch(
+            `http://localhost:3001/api/isregistered/${organiserId}`,
+            {
+              method: "GET",
+              headers: {
+                "Content-Type": "application/json",
+              },
+            }
+          );
 
-    if(data.registerdata.organiser_registration==true){
-const touser_data = await usercollection.findOne({ _id: new ObjectId(organiserId) });
-      console.log(touser_data);
-      if (touser_data) {
-        await createNotification(current_userid, organiserId, message);
+          if (!response.ok) {
+            console.error("Error checking organiser:", organiserId);
+            return NextResponse.json(
+              { error: `Failed to verify organiser ${organiserId}` },
+              { status: 500 }
+            );
+          }
+
+          const data = await response.json();
+
+          if (data?.registerdata?.organiser_registration === false) {
+            console.log(" Organiser not registered:", organiserId);
+            isallorganiserRegistered = false;
+           
+          }
+        }
       }
+    } else {
+      console.warn(" No valid organisers found for this event.");
     }
+    if (isallorganiserRegistered == true) {
+      console.log("insertresult", isallorganiserRegistered);
+      insertresult = await collection.insertOne({
+        ...eventData,
+        isDeleted: false,
 
-    // you can now use 'data' to check registration status
-    console.log("Registration status:", data);
+        isPriority: false,
+        priorityId: 0,
+        createdAt: new Date(),
+      });
 
-    
-  } catch (error) {
-    console.error("Error checking registration:", error);
-    
-  }
-      
-    } catch (err) {
-      console.error(`Error sending notification to organiser ${organiserId}:`, err);
-    }
-  }
-} else {
-  console.log("⚠️ No valid organisers found for this event.");
-}
+      console.log("EVENTTTT");
+      console.log(insertresult);
+      const event = await collection.findOne({ _id: insertresult.insertedId });
+      console.log(event);
+      const fromuser_data = await usercollection.findOne({
+        _id: new ObjectId(current_userid),
+      });
 
-}
-else if(current_userrole=="ORGANISER"){
-  console.log("I AM ORGANISER");
-   try {
-    
-  owners=await usercollection.find({ role: "OWNER" }).toArray();
-} catch (err) {
-  console.error("Error parsing organisers:", err);
-}
+      if (!event) throw new Error("Event not found");
+      if (!fromuser_data) throw new Error("Sender not found");
 
+      console.log("Current User ", current_userrole);
+      if (current_userrole == "OWNER") {
+        try {
+          if (typeof event.organisers === "string") {
+            console.log(typeof event.organisers);
+            organisers = JSON.parse(event.organisers.replace(/'/g, '"')); // convert single to double quotes
 
-if (owners.length > 0) {
-  for (const ownerid of owners) {
-    
-   const touser_data = ownerid;
-   const message = `🎭 A new event "${event.name}" has been created by organiser '${fromuser_data.name}'.\nPlease review and approve it 🌟`;
-      console.log(touser_data);
-      if (touser_data) {
-        await createNotification(current_userid, touser_data._id, message);
+            console.log(organisers);
+          } else if (Array.isArray(event.organisers)) {
+            console.log(typeof event.organisers);
+            organisers = event.organisers;
+          }
+        } catch (err) {
+          console.error("Error parsing organisers:", err);
+        }
+
+        //  Generate message
+        const message = `🤝 The owner has assigned you to collaborate on the event "${event.name}"! Let’s make it amazing! 🌟`;
+
+        // Send notifications to all organisers
+        if (organisers.length > 0) {
+          for (const organiserId of organisers) {
+            try {
+              console.log(organiserId);
+              try {
+                const response = await fetch(
+                  `http://localhost:3001/api/isregistered/${organiserId}`,
+                  {
+                    method: "GET",
+                    headers: {
+                      "Content-Type": "application/json",
+                    },
+                  }
+                );
+
+                if (!response.ok) {
+                  throw new Error(`API error: ${response.status}`);
+                }
+
+                const data = await response.json();
+
+                if (data.registerdata.organiser_registration == true) {
+                  const touser_data = await usercollection.findOne({
+                    _id: new ObjectId(organiserId),
+                  });
+                  console.log(touser_data);
+                  if (touser_data) {
+                    await createNotification(
+                      current_userid,
+                      organiserId,
+                      message
+                    );
+                  }
+                }
+
+                // you can now use 'data' to check registration status
+                console.log("Registration status:", data);
+              } catch (error) {
+                console.error("Error checking registration:", error);
+              }
+            } catch (err) {
+              console.error(
+                `Error sending notification to organiser ${organiserId}:`,
+                err
+              );
+            }
+          }
+        } else {
+          console.log("⚠️ No valid organisers found for this event.");
+        }
+      } else if (current_userrole == "ORGANISER") {
+        console.log("I AM ORGANISER");
+        try {
+          owners = await usercollection.find({ role: "OWNER" }).toArray();
+        } catch (err) {
+          console.error("Error parsing organisers:", err);
+        }
+
+        if (owners.length > 0) {
+          for (const ownerid of owners) {
+            const touser_data = ownerid;
+            const message = `🎭 A new event "${event.name}" has been created by organiser '${fromuser_data.name}'.\nPlease review and approve it 🌟`;
+            console.log(touser_data);
+            if (touser_data) {
+              await createNotification(
+                current_userid,
+                touser_data._id,
+                message
+              );
+            }
+          }
+        } else {
+          console.log("⚠️ No valid organisers found for this event.");
+        }
       }
-      
-   
-  }
-} else {
-  console.log("⚠️ No valid organisers found for this event.");
-}
+    } else {
+      return {
+        isallorganiserRegistered: isallorganiserRegistered,
+        data: insertresult,
+      };
+    }
 
-}
-
-
-
-    return result;
+    return {
+      isallorganiserRegistered: isallorganiserRegistered,
+      data: insertresult,
+    };
   } catch (error) {
-    // MongoDB Error
-    throw error;
+    console.log(error);
   }
 }
 
@@ -446,7 +514,12 @@ export async function updateEvent(eventData: any, id: string) {
   }
 }
 
-export async function ownerEventApprove(id: string, isApprove: boolean, feedback: string, current_userid: string) {
+export async function ownerEventApprove(
+  id: string,
+  isApprove: boolean,
+  feedback: string,
+  current_userid: string
+) {
   try {
     await client.connect();
     const db = client.db();
@@ -462,52 +535,59 @@ export async function ownerEventApprove(id: string, isApprove: boolean, feedback
         },
       }
     );
-   const event = await collection.findOne({ _id: new ObjectId(id) });
-const fromuser_data = await usercollection.findOne({ _id: new ObjectId(current_userid) });
+    const event = await collection.findOne({ _id: new ObjectId(id) });
+    const fromuser_data = await usercollection.findOne({
+      _id: new ObjectId(current_userid),
+    });
 
-if (!event) throw new Error("Event not found");
-if (!fromuser_data) throw new Error("Sender not found");
+    if (!event) throw new Error("Event not found");
+    if (!fromuser_data) throw new Error("Sender not found");
 
+    let organisers = [];
 
-
-
-let organisers = [];
-
-try {
-  if (typeof event.organisers === "string") {
-    organisers = JSON.parse(event.organisers.replace(/'/g, '"')); // convert single to double quotes
-    console.log(organisers);
-  } else if (Array.isArray(event.organisers)) {
-    organisers = event.organisers;
-  }
-} catch (err) {
-  console.error("Error parsing organisers:", err);
-}
-
-//  Generate message 
-const message = isApprove
-  ? `🎉 Great news! Your event "${event.name}" at ${event.auditorium?.name || "the venue"} is *approved*! 🚀`
-  : `❌ Your event "${event.name}" at ${event.auditorium?.name || "the venue"} was *not approved*. 😞
-📝 Feedback: ${event.feedback || "Please review and try again."}`;
-
-// Send notifications to all organisers
-if (organisers.length > 0) {
-  for (const organiserId of organisers) {
     try {
-      console.log(organiserId);
-      const touser_data = await usercollection.findOne({ _id: new ObjectId(organiserId) });
-      console.log(touser_data);
-      if (touser_data) {
-        await createNotification(current_userid, organiserId, message);
+      if (typeof event.organisers === "string") {
+        organisers = JSON.parse(event.organisers.replace(/'/g, '"')); // convert single to double quotes
+        console.log(organisers);
+      } else if (Array.isArray(event.organisers)) {
+        organisers = event.organisers;
       }
     } catch (err) {
-      console.error(`Error sending notification to organiser ${organiserId}:`, err);
+      console.error("Error parsing organisers:", err);
     }
-  }
-} else {
-  console.log("⚠️ No valid organisers found for this event.");
-}
 
+    //  Generate message
+    const message = isApprove
+      ? `🎉 Great news! Your event "${event.name}" at ${
+          event.auditorium?.name || "the venue"
+        } is *approved*! 🚀`
+      : `❌ Your event "${event.name}" at ${
+          event.auditorium?.name || "the venue"
+        } was *not approved*. 😞
+📝 Feedback: ${event.feedback || "Please review and try again."}`;
+
+    // Send notifications to all organisers
+    if (organisers.length > 0) {
+      for (const organiserId of organisers) {
+        try {
+          console.log(organiserId);
+          const touser_data = await usercollection.findOne({
+            _id: new ObjectId(organiserId),
+          });
+          console.log(touser_data);
+          if (touser_data) {
+            await createNotification(current_userid, organiserId, message);
+          }
+        } catch (err) {
+          console.error(
+            `Error sending notification to organiser ${organiserId}:`,
+            err
+          );
+        }
+      }
+    } else {
+      console.log("⚠️ No valid organisers found for this event.");
+    }
 
     return result;
   } catch (error) {
@@ -516,20 +596,14 @@ if (organisers.length > 0) {
   }
 }
 
-
-
 export async function addFoodItemToEvents(fooditems: any[], id: string) {
   try {
-   
-    
-
     const db = client.db();
     const collection = db.collection("Event");
 
     const result = await collection.updateOne(
       { _id: new ObjectId(id) },
       {
-        
         $addToSet: {
           assignedfoodId: { $each: fooditems }, // add only new items
         },
@@ -539,16 +613,12 @@ export async function addFoodItemToEvents(fooditems: any[], id: string) {
       }
     );
 
-    
     return result;
   } catch (error) {
     console.error("Error adding food items:", error);
     throw error;
   }
 }
-
-
-
 
 interface EventDoc {
   _id: ObjectId;
@@ -558,31 +628,29 @@ interface EventDoc {
   updatedAt?: Date;
 }
 
-export async function removeFoodItemFromEvents(fooditems: string[], id: string) {
+export async function removeFoodItemFromEvents(
+  fooditems: string[],
+  id: string
+) {
   try {
-    
-
     const db = client.db();
-    
+
     const collection = db.collection<EventDoc>("Event");
 
     const result = await collection.updateOne(
       { _id: new ObjectId(id) },
       {
-        
         $pullAll: { assignedfoodId: fooditems },
         $set: { updatedAt: new Date() },
       }
     );
 
-   
     return result;
   } catch (error) {
     console.error("Error removing food items:", error);
     throw error;
   }
 }
-
 
 interface EventDoc {
   _id: ObjectId;
@@ -697,7 +765,10 @@ export async function eventPriority(id: string, targetPriority?: number) {
     }
 
     // If event already prioritized and no targetPriority provided -> return message
-    if (eventDoc.isPriority && (targetPriority === undefined || targetPriority === null)) {
+    if (
+      eventDoc.isPriority &&
+      (targetPriority === undefined || targetPriority === null)
+    ) {
       return {
         message:
           "Priority already set. If you want to change it, pass targetPriority (number).",
@@ -706,11 +777,20 @@ export async function eventPriority(id: string, targetPriority?: number) {
     }
 
     // CASE A: No targetPriority provided and event is NOT prioritized -> append to end
-    if (!eventDoc.isPriority && (targetPriority === undefined || targetPriority === null)) {
+    if (
+      !eventDoc.isPriority &&
+      (targetPriority === undefined || targetPriority === null)
+    ) {
       const newPriority = maxPriority + 1;
       await collection.updateOne(
         { _id: new ObjectId(id) },
-        { $set: { isPriority: true, priorityId: newPriority, updatedAt: new Date() } }
+        {
+          $set: {
+            isPriority: true,
+            priorityId: newPriority,
+            updatedAt: new Date(),
+          },
+        }
       );
       return { message: "Priority set to end", priorityId: newPriority };
     }
@@ -718,7 +798,10 @@ export async function eventPriority(id: string, targetPriority?: number) {
     // From here: targetPriority is provided (we need to insert / move)
     // Normalize & clamp the requested target to [1, maxPriority+ (if event not currently prioritized ? 1 : 0)]
     const allowMax = eventDoc.isPriority ? maxPriority : maxPriority + 1;
-    let newPriority = Math.max(1, Math.min(Math.floor(targetPriority as number), allowMax));
+    let newPriority = Math.max(
+      1,
+      Math.min(Math.floor(targetPriority as number), allowMax)
+    );
 
     // If event is currently prioritized, we need to **move** it:
     if (eventDoc.isPriority) {
@@ -726,13 +809,20 @@ export async function eventPriority(id: string, targetPriority?: number) {
 
       // if same position requested -> nothing to do
       if (currentPriority === newPriority) {
-        return { message: "Event already at requested priority", priorityId: currentPriority };
+        return {
+          message: "Event already at requested priority",
+          priorityId: currentPriority,
+        };
       }
 
       // Remove the event's slot by shifting events after currentPriority up by -1
       // i.e. for events with priorityId > currentPriority: decrement by 1
       await collection.updateMany(
-        { isApproved: true, isPriority: true, priorityId: { $gt: currentPriority } },
+        {
+          isApproved: true,
+          isPriority: true,
+          priorityId: { $gt: currentPriority },
+        },
         { $inc: { priorityId: -1 } }
       );
 
@@ -745,14 +835,24 @@ export async function eventPriority(id: string, targetPriority?: number) {
 
       // Now make room at newPriority: increment priorityId >= newPriority by 1
       await collection.updateMany(
-        { isApproved: true, isPriority: true, priorityId: { $gte: newPriority } },
+        {
+          isApproved: true,
+          isPriority: true,
+          priorityId: { $gte: newPriority },
+        },
         { $inc: { priorityId: 1 } }
       );
 
       // Finally set this event to target
       await collection.updateOne(
         { _id: new ObjectId(id) },
-        { $set: { isPriority: true, priorityId: newPriority, updatedAt: new Date() } }
+        {
+          $set: {
+            isPriority: true,
+            priorityId: newPriority,
+            updatedAt: new Date(),
+          },
+        }
       );
 
       // Final normalization pass (ensure continuity)
@@ -763,27 +863,46 @@ export async function eventPriority(id: string, targetPriority?: number) {
       for (let i = 0; i < after.length; i++) {
         const expected = i + 1;
         if (after[i].priorityId !== expected) {
-          await collection.updateOne({ _id: after[i]._id }, { $set: { priorityId: expected } });
+          await collection.updateOne(
+            { _id: after[i]._id },
+            { $set: { priorityId: expected } }
+          );
         }
       }
 
-      return { message: `Moved event to priority ${newPriority}`, priorityId: newPriority };
+      return {
+        message: `Moved event to priority ${newPriority}`,
+        priorityId: newPriority,
+      };
     } else {
       // Event is NOT currently prioritized, and a targetPriority is provided -> INSERT
 
       // Clamp again now that maxPriority is known
-      newPriority = Math.max(1, Math.min(Math.floor(targetPriority as number), maxPriority + 1));
+      newPriority = Math.max(
+        1,
+        Math.min(Math.floor(targetPriority as number), maxPriority + 1)
+      );
 
       // Shift existing events with priorityId >= newPriority down by +1
       await collection.updateMany(
-        { isApproved: true, isPriority: true, priorityId: { $gte: newPriority } },
+        {
+          isApproved: true,
+          isPriority: true,
+          priorityId: { $gte: newPriority },
+        },
         { $inc: { priorityId: 1 } }
       );
 
       // Assign this event to newPriority
       await collection.updateOne(
         { _id: new ObjectId(id) },
-        { $set: { isPriority: true, priorityId: newPriority, updatedAt: new Date() } }
+        {
+          $set: {
+            isPriority: true,
+            priorityId: newPriority,
+            updatedAt: new Date(),
+          },
+        }
       );
 
       // Normalization pass (just in case)
@@ -794,11 +913,17 @@ export async function eventPriority(id: string, targetPriority?: number) {
       for (let i = 0; i < after.length; i++) {
         const expected = i + 1;
         if (after[i].priorityId !== expected) {
-          await collection.updateOne({ _id: after[i]._id }, { $set: { priorityId: expected } });
+          await collection.updateOne(
+            { _id: after[i]._id },
+            { $set: { priorityId: expected } }
+          );
         }
       }
 
-      return { message: `Inserted event at priority ${newPriority}`, priorityId: newPriority };
+      return {
+        message: `Inserted event at priority ${newPriority}`,
+        priorityId: newPriority,
+      };
     }
   } catch (err) {
     console.error("eventPriority error:", err);
@@ -807,7 +932,6 @@ export async function eventPriority(id: string, targetPriority?: number) {
     await client.close();
   }
 }
-
 
 export async function setEventPriority(
   id: string,
@@ -947,8 +1071,6 @@ export async function setEventPriority(
   }
 }
 
-
-
 export async function removeEventPriority(id: string) {
   await client.connect();
   const db = client.db();
@@ -959,8 +1081,7 @@ export async function removeEventPriority(id: string) {
   if (!event) throw new Error("Event not found");
 
   // 2️⃣ If event is not prioritized, skip reorder
-  if (!event.isPriority)
-    return { message: "Event has no priority set." };
+  if (!event.isPriority) return { message: "Event has no priority set." };
 
   // 3️⃣ Remove priority from target event
   await col.updateOne(
@@ -1042,7 +1163,11 @@ export async function deleteEvent(eventId: string) {
   }
 }
 
-export async function newBooking(bookingData: any, current_userid: string, current_userrole: string) {
+export async function newBooking(
+  bookingData: any,
+  current_userid: string,
+  current_userrole: string
+) {
   try {
     await client.connect();
     const db = client.db();
@@ -1055,7 +1180,7 @@ export async function newBooking(bookingData: any, current_userid: string, curre
       : [String(bookingData.seats)];
 
     // 1️⃣ Find event by ID
-     const event = await eventCollection.findOne({
+    const event = await eventCollection.findOne({
       _id: new ObjectId(bookingData.eventId),
     });
     if (!event) {
@@ -1086,21 +1211,21 @@ export async function newBooking(bookingData: any, current_userid: string, curre
     const result = await bookingCollection.insertOne({
       ...bookingData,
       seats: newSeats,
-      isDeleted:false,
+      isDeleted: false,
       createdAt: new Date(),
       updatedAt: new Date(),
     });
 
-     const message = (bookingData.status === "PAID")
-  ? `🎟️ Congratulations! Your seat for event '${event.name}' is booked and ready at '${event.auditorium.name}'. 🎉`
-  : `🤝 We've reserved your seat — don’t miss the show!`;
+    const message =
+      bookingData.status === "PAID"
+        ? `🎟️ Congratulations! Your seat for event '${event.name}' is booked and ready at '${event.auditorium.name}'. 🎉`
+        : `🤝 We've reserved your seat — don’t miss the show!`;
 
-  if(result.insertedId){
-    if(current_userrole=="USER"){
-        await createNotification(current_userid,current_userid,message);
+    if (result.insertedId) {
+      if (current_userrole == "USER") {
+        await createNotification(current_userid, current_userid, message);
+      }
     }
-    
-  }
 
     return result;
   } catch (error) {
@@ -1225,9 +1350,9 @@ export async function getPosts(id: string, eventId?: string) {
       if (eventId) {
         // Get posts for specific event
         result = await collection
-          .find({ 
+          .find({
             eventId: eventId,
-            isDeleted: false 
+            isDeleted: false,
           })
           .sort({ createdAt: -1 }) // sort by most recent
           .toArray();
@@ -1337,39 +1462,38 @@ export async function getDashboardDetails() {
     await client.connect();
     const db = client.db();
     const usercollection = db.collection("User");
-    const bookingCollection=db.collection("Booking");
-    const eventCollection=db.collection("Event");
+    const bookingCollection = db.collection("Booking");
+    const eventCollection = db.collection("Event");
     let organisercount;
     let gatekeepercount;
     let bookingcount;
     let eventscount;
-    
-      organisercount = await usercollection
-        .find({"role":"ORGANISER"}) // filter directly here
-        .sort({ date: -1 }) // sort by most recent
-        .toArray();
 
-      gatekeepercount=await usercollection
-        .find({"role":"GATEKEEPER"}) // filter directly here
-        .sort({ date: -1 }) // sort by most recent
-        .toArray();
+    organisercount = await usercollection
+      .find({ role: "ORGANISER" }) // filter directly here
+      .sort({ date: -1 }) // sort by most recent
+      .toArray();
 
-      bookingcount=await bookingCollection
-        .find() // filter directly here
-        .sort({ date: -1 }) // sort by most recent
-        .toArray();
+    gatekeepercount = await usercollection
+      .find({ role: "GATEKEEPER" }) // filter directly here
+      .sort({ date: -1 }) // sort by most recent
+      .toArray();
 
-      eventscount=await eventCollection
-        .find() // filter directly here
-        .sort({ date: -1 }) // sort by most recent
-        .toArray();
-  
+    bookingcount = await bookingCollection
+      .find() // filter directly here
+      .sort({ date: -1 }) // sort by most recent
+      .toArray();
+
+    eventscount = await eventCollection
+      .find() // filter directly here
+      .sort({ date: -1 }) // sort by most recent
+      .toArray();
 
     return {
-      organiser:organisercount.length,
-      gatekeeper:gatekeepercount.length,
-      booking:bookingcount.length,
-      events:eventscount.length
+      organiser: organisercount.length,
+      gatekeeper: gatekeepercount.length,
+      booking: bookingcount.length,
+      events: eventscount.length,
     };
   } catch (error) {
     // MongoDB Error
@@ -1416,7 +1540,7 @@ export async function newSubscription(eventId: string, current_userid: string) {
         userId: current_userid,
       });
 
-      if (docsubscription==null) {
+      if (docsubscription == null) {
         subscriptioncollectiondoc = await intrestcollection.insertOne({
           eventId: eventId,
           userId: current_userid,
@@ -1456,11 +1580,8 @@ export async function newSubscription(eventId: string, current_userid: string) {
             },
           }
         );
-
-       
-        
       }
-       currentcount =await getSubscriptionCount(eventId);
+      currentcount = await getSubscriptionCount(eventId);
     } catch (error) {
       return NextResponse.json({ error: "Already User Liked the Event." });
     }
@@ -1476,7 +1597,9 @@ export async function unSubscription(eventId: string, current_userid: string) {
   try {
     // Validate input parameters
     if (!eventId || !current_userid) {
-      throw new Error("Missing required parameters: eventId and current_userid");
+      throw new Error(
+        "Missing required parameters: eventId and current_userid"
+      );
     }
 
     // Validate ObjectId format
@@ -1498,7 +1621,7 @@ export async function unSubscription(eventId: string, current_userid: string) {
     try {
       docintrest = await intrestcollection.findOne({
         eventId: eventId,
-        userId: current_userid
+        userId: current_userid,
       });
 
       console.log(current_userid);
@@ -1578,7 +1701,9 @@ export async function newLike(eventId: string, current_userid: string) {
   try {
     // Validate input parameters
     if (!eventId || !current_userid) {
-      throw new Error("Missing required parameters: eventId and current_userid");
+      throw new Error(
+        "Missing required parameters: eventId and current_userid"
+      );
     }
 
     // Validate ObjectId format
@@ -1603,7 +1728,6 @@ export async function newLike(eventId: string, current_userid: string) {
         userId: current_userid,
       });
 
-      
       if (!docintrest) {
         intrestcollectiondoc = await intrestcollection.insertOne({
           eventId: eventId,
@@ -1668,7 +1792,9 @@ export async function unLike(eventId: string, current_userid: string) {
   try {
     // Validate input parameters
     if (!eventId || !current_userid) {
-      throw new Error("Missing required parameters: eventId and current_userid");
+      throw new Error(
+        "Missing required parameters: eventId and current_userid"
+      );
     }
 
     // Validate ObjectId format
@@ -1851,8 +1977,6 @@ export async function checkSeatExists(eventId: string, seats: string[]) {
   }
 }
 
-
-
 export async function getAllAvailableSeats(eventId: string) {
   try {
     const uri = process.env.DATABASE_URL as string;
@@ -1875,12 +1999,19 @@ export async function getAllAvailableSeats(eventId: string) {
 
     //  Prepare lookups
     const bookedSeats = new Set(
-      (eventDetails.bookedSeats || []).map((s: string) => s.trim().toUpperCase())
+      (eventDetails.bookedSeats || []).map((s: string) =>
+        s.trim().toUpperCase()
+      )
     );
 
     const availableByCategory: Record<
       string,
-      { price: number; seats: string[]; totalSeats: number; availableCount: number }
+      {
+        price: number;
+        seats: string[];
+        totalSeats: number;
+        availableCount: number;
+      }
     > = {};
 
     const unavailableSeats: string[] = [];
@@ -1933,19 +2064,17 @@ export async function getAllAvailableSeats(eventId: string) {
 
     //  Return everything cleanly structured
     return {
-      totalSeatCount,          
-      totalAvailableCount,      
+      totalSeatCount,
+      totalAvailableCount,
       totalUnavailableCount: unavailableSeats.length,
-      availableSeats: availableByCategory, 
-      unavailableSeats,         
+      availableSeats: availableByCategory,
+      unavailableSeats,
     };
   } catch (error) {
     console.error("Error in getAllAvailableSeats:", error);
     throw error;
   }
 }
-
-
 
 export async function deleteBookingByBookingId(bookingId: string) {
   try {
@@ -1965,9 +2094,14 @@ export async function softdeleteBookingByBookingId(bookingId: string) {
     await client.connect();
     const db = client.db();
     const collection = db.collection("Booking");
-    const result = await collection.findOneAndUpdate({ _id: new ObjectId(bookingId) },{$set:{
-      isDelete:true
-    }});
+    const result = await collection.findOneAndUpdate(
+      { _id: new ObjectId(bookingId) },
+      {
+        $set: {
+          isDelete: true,
+        },
+      }
+    );
     return result;
   } catch (error) {
     // MongoDB Error
@@ -2004,7 +2138,11 @@ export async function listRecentBookings(eventId: any) {
   }
 }
 
-export async function listBookingsByEventId(query: string, condition: string, status: string) {
+export async function listBookingsByEventId(
+  query: string,
+  condition: string,
+  status: string
+) {
   try {
     await client.connect();
     const db = client.db();
@@ -2013,9 +2151,13 @@ export async function listBookingsByEventId(query: string, condition: string, st
     try {
       if (condition == "event") {
         // const objectIdEventId = new ObjectId();
-        docs = await collection.find({ eventId: query,status: status.toUpperCase() }).toArray();
+        docs = await collection
+          .find({ eventId: query, status: status.toUpperCase() })
+          .toArray();
       } else if (condition == "mobile") {
-        docs = await collection.find({ phone: query,status: status.toUpperCase() }).toArray();
+        docs = await collection
+          .find({ phone: query, status: status.toUpperCase() })
+          .toArray();
       } else if (condition == "bookingid") {
         docs = await collection.find({ _id: new ObjectId(query) }).toArray();
       }
@@ -2030,7 +2172,6 @@ export async function listBookingsByEventId(query: string, condition: string, st
   }
 }
 
-
 interface OrganiserDetailsInput {
   bankName?: string;
   accountNumber?: string;
@@ -2043,22 +2184,27 @@ interface OrganiserDetailsInput {
 }
 
 export async function saveOrganiserDetails(
-organiserId: string, body: Partial<OrganiserDetailsInput>, files?: {
-  panCard?: File | null;
-  cancelledCheque?: File[];
-}, personaldata?: any) {
+  organiserId: string,
+  body: Partial<OrganiserDetailsInput>,
+  files?: {
+    panCard?: File | null;
+    cancelledCheque?: File[];
+  },
+  personaldata?: any
+) {
   await client.connect();
   const db = client.db();
   const users = db.collection("User");
   const organiserDetails = db.collection("OrganiserDetails");
 
   // ✅ Validate organiser existence
-  const user = await users.findOne({ _id: new ObjectId(organiserId), role: "ORGANISER" });
+  const user = await users.findOne({
+    _id: new ObjectId(organiserId),
+    role: "ORGANISER",
+  });
   if (!user) {
     throw new Error("You must register first before using this application.");
   }
-
-  
 
   // ✅ Directory setup
   const uploadDir = path.join(process.cwd(), "public", "uploads", "organisers");
@@ -2070,7 +2216,8 @@ organiserId: string, body: Partial<OrganiserDetailsInput>, files?: {
   // ✅ PAN card upload
   if (files?.panCard) {
     const ext = path.extname(files.panCard.name).toLowerCase();
-    if (!allowedExtensions.includes(ext)) throw new Error("PAN Card must be PDF or DOCX");
+    if (!allowedExtensions.includes(ext))
+      throw new Error("PAN Card must be PDF or DOCX");
 
     const filePath = path.join(uploadDir, `${organiserId}_pan${ext}`);
     const buffer = Buffer.from(await files.panCard.arrayBuffer());
@@ -2084,12 +2231,18 @@ organiserId: string, body: Partial<OrganiserDetailsInput>, files?: {
     for (let i = 0; i < files.cancelledCheque.length; i++) {
       const file = files.cancelledCheque[i];
       const ext = path.extname(file.name).toLowerCase();
-      if (!allowedExtensions.includes(ext)) throw new Error("Cancelled cheque must be PDF or DOCX");
+      if (!allowedExtensions.includes(ext))
+        throw new Error("Cancelled cheque must be PDF or DOCX");
 
-      const filePath = path.join(uploadDir, `${organiserId}_cheque_${i + 1}${ext}`);
+      const filePath = path.join(
+        uploadDir,
+        `${organiserId}_cheque_${i + 1}${ext}`
+      );
       const buffer = Buffer.from(await file.arrayBuffer());
       await fs.writeFile(filePath, buffer);
-      chequeUrls.push(`/uploads/organisers/${organiserId}_cheque_${i + 1}${ext}`);
+      chequeUrls.push(
+        `/uploads/organisers/${organiserId}_cheque_${i + 1}${ext}`
+      );
     }
     fileData.cancelledCheque = chequeUrls;
   }
@@ -2099,7 +2252,7 @@ organiserId: string, body: Partial<OrganiserDetailsInput>, files?: {
 
   // ✅ Prepare payload
   const updateFields: any = {
-    personalinfo:personaldata.organiser,
+    personalinfo: personaldata.organiser,
     organiserInfo: {
       panNumber: body.panNumber,
       gstinNumber: body.gstinNumber || null,
@@ -2116,34 +2269,36 @@ organiserId: string, body: Partial<OrganiserDetailsInput>, files?: {
   if (fileData.panCard) updateFields["documents.panCard"] = fileData.panCard;
 
   if (fileData.cancelledCheque?.length) {
-    updateFields["documents.cancelledCheque"] = fileData.cancelledCheque.map((url) => ({
-      fileUrl: url,
-      uploadedAt: new Date(),
-    }));
+    updateFields["documents.cancelledCheque"] = fileData.cancelledCheque.map(
+      (url) => ({
+        fileUrl: url,
+        uploadedAt: new Date(),
+      })
+    );
   }
 
-   // Hash the password before storing it in the database
-      const hashedPassword = await bcrypt.hash(personaldata.organiser.password, 12);
+  // Hash the password before storing it in the database
+  const hashedPassword = await bcrypt.hash(personaldata.organiser.password, 12);
   const newuser = await db.collection("User").updateOne(
-      { _id: new ObjectId(organiserId.toString()) },
-      {
-        $set: {
-          name: personaldata.organiser.name, // organiser's name
-          email: personaldata.organiser.email, // organiser's email
-          password: hashedPassword, // hashed password
-          mobile: personaldata.organiser.mobile, // organiser's mobile
-          role: "ORGANISER", // role set to ORGANISER
-          status: personaldata.organiser.status, // default status
-          orgId: personaldata.organiser.orgId, // generate orgId based on count
-          createdBy: {
-            user_id: organiserId,
-            user_role: "ORGANISER",
-          },
-          createdAt:personaldata. organiser.createdAt,
-          updatedAt: new Date(), // current timestamp
+    { _id: new ObjectId(organiserId.toString()) },
+    {
+      $set: {
+        name: personaldata.organiser.name, // organiser's name
+        email: personaldata.organiser.email, // organiser's email
+        password: hashedPassword, // hashed password
+        mobile: personaldata.organiser.mobile, // organiser's mobile
+        role: "ORGANISER", // role set to ORGANISER
+        status: personaldata.organiser.status, // default status
+        orgId: personaldata.organiser.orgId, // generate orgId based on count
+        createdBy: {
+          user_id: organiserId,
+          user_role: "ORGANISER",
         },
-      }
-    );
+        createdAt: personaldata.organiser.createdAt,
+        updatedAt: new Date(), // current timestamp
+      },
+    }
+  );
   // ✅ Upsert DB record
   const result = await organiserDetails.updateOne(
     { userId: new ObjectId(organiserId) },
@@ -2152,7 +2307,7 @@ organiserId: string, body: Partial<OrganiserDetailsInput>, files?: {
   );
 
   return {
-    personalinfo:personaldata,
+    personalinfo: personaldata,
     organiserInfo: {
       panNumber: body.panNumber,
       gstinNumber: body.gstinNumber || null,
@@ -2267,13 +2422,10 @@ export async function removeBlockedSeats(eventId: string, seats: string[]) {
     );
     if (cleanSeats.length === 0) return await getBlockedSeats(eventId);
     const now = new Date();
-    await collection.updateOne(
-      { eventId },
-      { 
-        $set: { updatedAt: now }, 
-        $pull: { seats: { $in: cleanSeats } } 
-      } as any
-    );
+    await collection.updateOne({ eventId }, {
+      $set: { updatedAt: now },
+      $pull: { seats: { $in: cleanSeats } },
+    } as any);
     return await getBlockedSeats(eventId);
   } catch (error) {
     throw error;
@@ -2420,12 +2572,12 @@ export async function getOrganisers() {
     await client.connect();
     const db = client.db();
     const collection = db.collection("Organiser");
-    
+
     const organisers = await collection
       .find({ role: "ORGANISER", isActive: true })
       .project({ password: 0 }) // Exclude password from results
       .toArray();
-    
+
     return organisers;
   } catch (error) {
     console.error("Error fetching organisers:", error);

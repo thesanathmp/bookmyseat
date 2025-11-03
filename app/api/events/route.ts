@@ -14,7 +14,6 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   try {
-
     const url = new URL(req.url);
     const search = url.searchParams.get("search") || "";
     const approved = url.searchParams.get("approved");
@@ -26,15 +25,13 @@ export async function GET(req: Request) {
 
     let list;
 
-    
-      list = await getEvents(null, {
+    list = await getEvents(null, {
       search,
       approved,
       priority,
       startDate,
       endDate,
     });
-    
 
     return NextResponse.json(list);
   } catch (error) {
@@ -57,7 +54,7 @@ export async function POST(req: Request) {
     async function getImageDimensionsFromBuffer(buffer) {
       try {
         const metadata = await sharp(buffer).metadata();
-       
+
         return { width: metadata.width, height: metadata.height };
       } catch (error) {
         console.error("Error getting image dimensions:", error);
@@ -71,16 +68,20 @@ export async function POST(req: Request) {
     const date = formData.get("date")?.toString();
     const auditoriumId = formData.get("auditoriumId")?.toString();
     const auditoriumString = formData.get("auditorium")?.toString();
-    const customAuditorium = auditoriumString ? JSON.parse(auditoriumString) : null;
+    const customAuditorium = auditoriumString
+      ? JSON.parse(auditoriumString)
+      : null;
     const description = formData.get("description")?.toString() || "";
     const subscription = formData.get("subscription") === "true";
     const foodItem = formData.get("foodItem") === "true";
     const locationDataString = formData.get("locationData")?.toString();
-    const locationData = locationDataString ? JSON.parse(locationDataString) : null;
+    const locationData = locationDataString
+      ? JSON.parse(locationDataString)
+      : null;
     const assignedorganisers = formData.get("organisers")?.toString() || "";
-    const bookingtype= formData.get("bookingtype")?.toString() ;
-    const eventtype= formData.get("eventtype")?.toString() ;
-    const eventcategory= formData.get("eventcategory")?.toString() ;
+    const bookingtype = formData.get("bookingtype")?.toString();
+    const eventtype = formData.get("eventtype")?.toString();
+    const eventcategory = formData.get("eventcategory")?.toString();
     const subscriptioncount = 0;
     const intrestcount = 0;
 
@@ -99,12 +100,23 @@ export async function POST(req: Request) {
     }
 
     const vertical_image_file = formData.get("vertical_image") as File | null;
-    const horizontal_image_file = formData.get("horizontal_image") as File | null;
+    const horizontal_image_file = formData.get(
+      "horizontal_image"
+    ) as File | null;
     console.log(vertical_image_file);
     // const dimensions = await getImageDimensions(file.size);
     // console.log(dimensions);
 
-    if (!name || !date || !auditoriumId || !vertical_image_file || !horizontal_image_file || !eventcategory||!eventtype||!bookingtype) {
+    if (
+      !name ||
+      !date ||
+      !auditoriumId ||
+      !vertical_image_file ||
+      !horizontal_image_file ||
+      !eventcategory ||
+      !eventtype ||
+      !bookingtype
+    ) {
       return NextResponse.json(
         { error: "Missing required fields" },
         { status: 400 }
@@ -112,13 +124,12 @@ export async function POST(req: Request) {
     }
 
     let horizontal_imagePath = null;
-    let vertical_imagePath=null;
+    let vertical_imagePath = null;
 
     if (vertical_image_file) {
       const bytes = await vertical_image_file.arrayBuffer();
       const buffer = Buffer.from(bytes);
 
-      
       const dimensions = await getImageDimensionsFromBuffer(buffer);
 
       if (!dimensions) {
@@ -128,12 +139,7 @@ export async function POST(req: Request) {
         );
       }
 
-      if (
-        !(
-          (dimensions.width === 500 && dimensions.height === 750)
-          
-        )
-      ) {
+      if (!(dimensions.width === 500 && dimensions.height === 750)) {
         return NextResponse.json(
           {
             error: `Allowed image dimensions vertical image: 500 * 750 . Uploaded: ${dimensions.width}x${dimensions.height}`,
@@ -150,12 +156,10 @@ export async function POST(req: Request) {
       vertical_imagePath = `/uploads/events/${fileName}`;
     }
 
-
     if (horizontal_image_file) {
       const bytes = await horizontal_image_file.arrayBuffer();
       const buffer = Buffer.from(bytes);
 
-      
       const dimensions = await getImageDimensionsFromBuffer(buffer);
 
       if (!dimensions) {
@@ -165,12 +169,7 @@ export async function POST(req: Request) {
         );
       }
 
-      if (
-        !(
-          (dimensions.width === 1280 && dimensions.height === 640)
-          
-        )
-      ) {
+      if (!(dimensions.width === 1280 && dimensions.height === 640)) {
         return NextResponse.json(
           {
             error: `Allowed image dimensions for horizontal image: 1280 * 640 . Uploaded: ${dimensions.width}x${dimensions.height}`,
@@ -194,7 +193,7 @@ export async function POST(req: Request) {
       auditorium,
       organisers: assignedorganisers,
       vertical_image: vertical_imagePath,
-      horizontal_image:horizontal_imagePath,
+      horizontal_image: horizontal_imagePath,
       bookedSeats: [],
       subscription,
       subscriptioncount,
@@ -207,19 +206,29 @@ export async function POST(req: Request) {
         user_role: current_userrole,
       },
       isApproved: current_userrole == "OWNER" ? true : false,
-      bookingtype:bookingtype.toLowerCase(),
-      eventtype:eventtype.toLowerCase(),
-      eventcategory:eventcategory.toLowerCase(),
+      bookingtype: bookingtype.toLowerCase(),
+      eventtype: eventtype.toLowerCase(),
+      eventcategory: eventcategory.toLowerCase(),
       createdAt: new Date(),
       updatedAt: new Date(),
     };
 
-    const result = await createEvent(eventData,assignedorganisers,current_userid,current_userrole);
-
-    return NextResponse.json({
-      id: result.insertedId,
-      ...eventData,
-    });
+    const result = await createEvent(
+      eventData,
+      assignedorganisers,
+      current_userid,
+      current_userrole
+    );
+    if (result["isallorganiserRegistered"] == true) {
+      return NextResponse.json({
+        id: result["data"].insertedId,
+        ...eventData,
+      });
+    } else {
+      return NextResponse.json({
+        message: "Organiser Not Registered.",
+      });
+    }
   } catch (error: any) {
     console.error(" Error creating event:", error);
     return NextResponse.json(
