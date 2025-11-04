@@ -219,13 +219,18 @@ export async function PUT(
 
 
     //  Update DB
-    const result = await updateEvent(eventData, id);
+    const result = await updateEvent(eventData, id,current_userid,current_userrole);
 
-    return NextResponse.json({
-      id,
-      ...eventData,
-      
-    });
+    if (result["isallorganiserRegistered"] == true) {
+      return NextResponse.json({
+        id: result["data"].insertedId,
+        ...eventData,
+      });
+    } else {
+      return NextResponse.json({
+        message: "Organiser Not Registered.",
+      });
+    }
   } catch (error: any) {
     console.error(" Error updating event:", error);
     return NextResponse.json(

@@ -7,9 +7,9 @@ export async function GET(req: Request) {
     const current_userid = req.headers.get("user-id");
     const current_userrole = req.headers.get("user-role");
 
-    if (current_userrole != "OWNER") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    // if (current_userrole == "OWNER" &&) {
+    //   return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    // }
    const url = new URL(req.url);
     const search = url.searchParams.get("search") || "";
     const approved = url.searchParams.get("approved");
@@ -21,7 +21,7 @@ export async function GET(req: Request) {
 
     let list;
 
-    
+    console.log(userid);
       list = await getEvents(userid, {
       search,
       approved,

@@ -181,7 +181,6 @@ export async function getEvents(
     priority?: string; // "true" | "false" | "all"
     startDate?: string;
     endDate?: string;
-    
   }
 ) {
   try {
@@ -244,7 +243,10 @@ export async function getEvents(
         .find({
           ...baseFilter,
           priorityId: { $ne: 0 },
-          "createdBy.user_id": userId,
+          $or: [
+            { "createdBy.user_id": userId },
+            { organisers: { $regex: userId } },
+          ],
         })
         .sort({ priorityId: 1 })
         .toArray();
@@ -253,7 +255,10 @@ export async function getEvents(
         .find({
           ...baseFilter,
           priorityId: { $eq: 0 },
-          "createdBy.user_id": userId,
+          $or: [
+            { "createdBy.user_id": userId },
+            { organisers: { $regex: userId } },
+          ],
         })
         .sort({ date: -1 })
         .toArray();
@@ -353,7 +358,6 @@ export async function createEvent(
           if (data?.registerdata?.organiser_registration === false) {
             console.log(" Organiser not registered:", organiserId);
             isallorganiserRegistered = false;
-           
           }
         }
       }
@@ -493,13 +497,66 @@ export async function createEvent(
   }
 }
 
-export async function updateEvent(eventData: any, id: string) {
+export async function updateEvent(
+  eventData: any,
+  eventid,
+  current_userid: string,
+  current_userrole: string
+) {
   try {
     await client.connect();
     const db = client.db();
     const collection = db.collection("Event");
-    const result = await collection.updateOne(
-      { _id: new ObjectId(id) },
+    const usercollection = db.collection("User");
+    let organisers = [];
+    let owners = [];
+    let isallorganiserRegistered = true;
+    let updateresult;
+    console.log("FIRST CHECK");
+    console.log(eventData.organisers);
+
+    if (typeof eventData.organisers === "string") {
+      organisers = JSON.parse(eventData.organisers.replace(/'/g, '"'));
+    } else if (Array.isArray(eventData.organisers)) {
+      organisers = eventData.organisers;
+    }
+
+    if (organisers.length > 0) {
+      for (const organiserId of organisers) {
+        if (isallorganiserRegistered) {
+          const response = await fetch(
+            `http://localhost:3001/api/isregistered/${organiserId}`,
+            {
+              method: "GET",
+              headers: {
+                "Content-Type": "application/json",
+              },
+            }
+          );
+
+          if (!response.ok) {
+            console.error("Error checking organiser:", organiserId);
+            return NextResponse.json(
+              { error: `Failed to verify organiser ${organiserId}` },
+              { status: 500 }
+            );
+          }
+
+          const data = await response.json();
+
+          if (data?.registerdata?.organiser_registration === false) {
+            console.log(" Organiser not registered:", organiserId);
+            isallorganiserRegistered = false;
+          }
+        }
+      }
+    } else {
+      console.warn(" No valid organisers found for this event.");
+    }
+    if (isallorganiserRegistered == true) {
+      console.log("insertresult", isallorganiserRegistered);
+       updateresult = await collection.updateOne(
+      { _id: new ObjectId(eventid) },
       {
         $set: {
           ...eventData,
@@ -508,12 +565,129 @@ export async function updateEvent(eventData: any, id: string) {
         },
       }
     );
-    return result;
+
+      console.log("EVENTTTT");
+      console.log(updateresult);
+      const event = await collection.findOne({ _id: new ObjectId(eventid) });
+      console.log(event);
+      const fromuser_data = await usercollection.findOne({
+        _id: new ObjectId(current_userid),
+      });
+
+      if (!event) throw new Error("Event not found");
+      if (!fromuser_data) throw new Error("Sender not found");
+
+      console.log("Current User ", current_userrole);
+      if (current_userrole == "OWNER") {
+        try {
+          if (typeof event.organisers === "string") {
+            console.log(typeof event.organisers);
+            organisers = JSON.parse(event.organisers.replace(/'/g, '"')); // convert single to double quotes
+
+            console.log(organisers);
+          } else if (Array.isArray(event.organisers)) {
+            console.log(typeof event.organisers);
+            organisers = event.organisers;
+          }
+        } catch (err) {
+          console.error("Error parsing organisers:", err);
+        }
+
+        //  Generate message
+        const message =`✏️ Event "${event.name}" has been updated by the owner. Please check the latest details.`;
+
+        // Send notifications to all organisers
+        if (organisers.length > 0) {
+          for (const organiserId of organisers) {
+            try {
+              console.log(organiserId);
+              try {
+                const response = await fetch(
+                  `http://localhost:3001/api/isregistered/${organiserId}`,
+                  {
+                    method: "GET",
+                    headers: {
+                      "Content-Type": "application/json",
+                    },
+                  }
+                );
+
+                if (!response.ok) {
+                  throw new Error(`API error: ${response.status}`);
+                }
+
+                const data = await response.json();
+
+                if (data.registerdata.organiser_registration == true) {
+                  const touser_data = await usercollection.findOne({
+                    _id: new ObjectId(organiserId),
+                  });
+                  console.log(touser_data);
+                  if (touser_data) {
+                    await createNotification(
+                      current_userid,
+                      organiserId,
+                      message
+                    );
+                  }
+                }
+
+                // you can now use 'data' to check registration status
+                console.log("Registration status:", data);
+              } catch (error) {
+                console.error("Error checking registration:", error);
+              }
+            } catch (err) {
+              console.error(
+                `Error sending notification to organiser ${organiserId}:`,
+                err
+              );
+            }
+          }
+        } else {
+          console.log("⚠️ No valid organisers found for this event.");
+        }
+      } else if (current_userrole == "ORGANISER") {
+        console.log("I AM ORGANISER");
+        try {
+          owners = await usercollection.find({ role: "OWNER" }).toArray();
+        } catch (err) {
+          console.error("Error parsing organisers:", err);
+        }
+
+        if (owners.length > 0) {
+          for (const ownerid of owners) {
+            const touser_data = ownerid;
+            const message =  `✏️ Event "${event.name}" has been updated by the organiser. Please check the latest details.`;
+            console.log(touser_data);
+            if (touser_data) {
+              await createNotification(
+                current_userid,
+                touser_data._id,
+                message
+              );
+            }
+          }
+        } else {
+          console.log("⚠️ No valid organisers found for this event.");
+        }
+      }
+    } else {
+      return {
+        isallorganiserRegistered: isallorganiserRegistered,
+        data: updateresult,
+      };
+    }
+
+    return {
+      isallorganiserRegistered: isallorganiserRegistered,
+      data: updateresult,
+    };
   } catch (error) {
-    // MongoDB Error
-    throw error;
+    console.log(error);
   }
 }
+
 
 export async function ownerEventApprove(
   id: string,
