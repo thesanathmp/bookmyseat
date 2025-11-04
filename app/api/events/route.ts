@@ -20,8 +20,8 @@ export async function GET(req: Request) {
     const priority = url.searchParams.get("priority");
     const startDate = url.searchParams.get("startDate");
     const endDate = url.searchParams.get("endDate");
-    const userid = req.headers.get("user_id");
-    const userrole = req.headers.get("user_role");
+    const userid =url.searchParams.get("user_id");
+    
 
     let list;
 
@@ -31,6 +31,8 @@ export async function GET(req: Request) {
       priority,
       startDate,
       endDate,
+      
+
     });
 
     return NextResponse.json(list);
@@ -73,7 +75,8 @@ export async function POST(req: Request) {
       : null;
     const description = formData.get("description")?.toString() || "";
     const subscription = formData.get("subscription") === "true";
-    const foodItem = formData.get("foodItem") === "true";
+    const foodItem = formData.get("foodItem")?.toString();
+    const foods=foodItem==="true"? JSON.parse(formData.get("foods")?.toString()):[];
     const locationDataString = formData.get("locationData")?.toString();
     const locationData = locationDataString
       ? JSON.parse(locationDataString)
@@ -199,6 +202,7 @@ export async function POST(req: Request) {
       subscriptioncount,
       intrestcount,
       foodItem,
+     assignedfoodId: foods,
       description,
       locationData,
       createdBy: {
