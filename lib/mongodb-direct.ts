@@ -555,16 +555,16 @@ export async function updateEvent(
     }
     if (isallorganiserRegistered == true) {
       console.log("insertresult", isallorganiserRegistered);
-       updateresult = await collection.updateOne(
-      { _id: new ObjectId(eventid) },
-      {
-        $set: {
-          ...eventData,
-          isDeleted: false,
-          createdAt: new Date(),
-        },
-      }
-    );
+      updateresult = await collection.updateOne(
+        { _id: new ObjectId(eventid) },
+        {
+          $set: {
+            ...eventData,
+            isDeleted: false,
+            createdAt: new Date(),
+          },
+        }
+      );
 
       console.log("EVENTTTT");
       console.log(updateresult);
@@ -594,7 +594,7 @@ export async function updateEvent(
         }
 
         //  Generate message
-        const message =`✏️ Event "${event.name}" has been updated by the owner. Please check the latest details.`;
+        const message = `✏️ Event "${event.name}" has been updated by the owner. Please check the latest details.`;
 
         // Send notifications to all organisers
         if (organisers.length > 0) {
@@ -658,7 +658,7 @@ export async function updateEvent(
         if (owners.length > 0) {
           for (const ownerid of owners) {
             const touser_data = ownerid;
-            const message =  `✏️ Event "${event.name}" has been updated by the organiser. Please check the latest details.`;
+            const message = `✏️ Event "${event.name}" has been updated by the organiser. Please check the latest details.`;
             console.log(touser_data);
             if (touser_data) {
               await createNotification(
@@ -687,7 +687,6 @@ export async function updateEvent(
     console.log(error);
   }
 }
-
 
 export async function ownerEventApprove(
   id: string,
@@ -2375,7 +2374,7 @@ export async function saveOrganiserDetails(
   // ✅ Validate organiser existence
   const user = await users.findOne({
     _id: new ObjectId(organiserId),
-    role: "ORGANISER",
+    $or: [{ role: "ORGANISER" }, { role: "USER" }],
   });
   if (!user) {
     throw new Error("You must register first before using this application.");
@@ -2476,7 +2475,7 @@ export async function saveOrganiserDetails(
   );
   // ✅ Upsert DB record
   const result = await organiserDetails.updateOne(
-    { userId: new ObjectId(organiserId) },
+    { organiserId: new ObjectId(organiserId) },
     { $set: updateFields, $setOnInsert: { createdAt: new Date() } },
     { upsert: true }
   );

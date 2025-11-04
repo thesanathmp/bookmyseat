@@ -69,6 +69,7 @@ export async function POST(
 ) {
   try {
     const { id } = params;
+    console.log("ORGANISER_ID", id);
     const contentType = req.headers.get("content-type") || "";
     let bankdata: any = {};
     let personaldata: any = {};
