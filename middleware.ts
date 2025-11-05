@@ -37,7 +37,8 @@ const protectedApiRoutes = [
   '/api/user',
   '/api/notification',
   '/api/bulkevent',
-  '/api/teams'
+  '/api/teams',
+  '/api/isregistered'
 ];
 
 function isPublicRoute(pathname: string): boolean {
