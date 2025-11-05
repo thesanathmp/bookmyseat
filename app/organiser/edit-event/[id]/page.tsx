@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import AuditoriumEditorModal from '@/components/AuditoriumEditorModal';
+import OrganiserHeader from '@/components/OrganiserHeader';
 
 export default function EditEvent() {
   const [auditoriums, setAuditoriums] = useState<any[]>([]);
@@ -171,18 +172,23 @@ export default function EditEvent() {
 
   if (initialLoading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading event data...</p>
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
+        <OrganiserHeader title="Edit Event" subtitle="Update your event details" />
+        <div className="flex items-center justify-center py-12">
+          <div className="text-center">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+            <p className="text-gray-600">Loading event data...</p>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-2 sm:p-4 md:p-6">
-      <div className="max-w-2xl mx-auto">
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
+      <OrganiserHeader title="Edit Event" subtitle="Update your event details" />
+      <div className="p-2 sm:p-4 md:p-6">
+        <div className="max-w-2xl mx-auto">
         {/* Back Button */}
         <div className="mb-4 sm:mb-6">
           <a
@@ -388,6 +394,8 @@ export default function EditEvent() {
         onSave={handleSaveCustomAuditorium}
         title="Customize Auditorium for This Event"
       />
+      </div>
     </div>
+  </div>
   );
 }
