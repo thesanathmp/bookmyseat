@@ -68,6 +68,8 @@ export async function POST(req: Request) {
 
     const name = formData.get("name")?.toString();
     const date = formData.get("date")?.toString();
+    const address=formData.get("address")?.toString();
+    const district=formData.get("district").toString();
     const auditoriumId = formData.get("auditoriumId")?.toString();
     const auditoriumString = formData.get("auditorium")?.toString();
     const customAuditorium = auditoriumString
@@ -77,6 +79,7 @@ export async function POST(req: Request) {
     const subscription = formData.get("subscription") === "true";
     const foodItem = formData.get("foodItem")?.toString();
     const foods=foodItem==="true"? JSON.parse(formData.get("foods")?.toString()):[];
+    const locationUrl=formData.get("locationUrl")?.toString();
     const locationDataString = formData.get("locationData")?.toString();
     const locationData = locationDataString
       ? JSON.parse(locationDataString)
@@ -118,7 +121,7 @@ export async function POST(req: Request) {
       !horizontal_image_file ||
       !eventcategory ||
       !eventtype ||
-      !bookingtype
+      !bookingtype|| !address ||!district
     ) {
       return NextResponse.json(
         { error: "Missing required fields" },
@@ -189,9 +192,13 @@ export async function POST(req: Request) {
       horizontal_imagePath = `/uploads/events/${fileName}`;
     }
 
+
+
     const eventData = {
       name,
       date: new Date(date),
+      address,
+      district,
       auditoriumId,
       auditorium,
       organisers: assignedorganisers,
@@ -204,6 +211,7 @@ export async function POST(req: Request) {
       foodItem,
      assignedfoodId: foods,
       description,
+      locationUrl,
       locationData,
       createdBy: {
         user_id: current_userid,

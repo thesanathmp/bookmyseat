@@ -35,8 +35,7 @@ const current_userid = req.headers.get("user-id");
 
      let registerdata={
       user_registration:userregistration_sts,
-      organiser_registration:organiserregistration_sts,
-      role:current_userrole
+      organiser_registration:organiserregistration_sts
 
      }
      

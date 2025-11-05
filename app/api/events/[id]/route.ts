@@ -72,12 +72,15 @@ export async function PUT(
     
         const name = formData.get("name")?.toString();
         const date = formData.get("date")?.toString();
+        const address=formData.get("address")?.toString();
+        const district=formData.get("district").toString();
         const auditoriumId = formData.get("auditoriumId")?.toString();
         const auditoriumString = formData.get("auditorium")?.toString();
         const customAuditorium = auditoriumString ? JSON.parse(auditoriumString) : null;
         const description = formData.get("description")?.toString() || "";
-        const subscription = formData.get("subscription") === "true";
-        const foodItem = formData.get("foodItem") === "true";
+        const subscription = formData.get("subscription");
+        const foodItem = formData.get("foodItem") ;
+        const locationUrl=formData.get("locationUrl")?.toString();
         const locationDataString = formData.get("locationData")?.toString();
         const locationData = locationDataString ? JSON.parse(locationDataString) : null;
         const assignedorganisers = formData.get("organisers")?.toString() || "";
@@ -107,7 +110,7 @@ export async function PUT(
         // const dimensions = await getImageDimensions(file.size);
         // console.log(dimensions);
     
-        if (!name || !date || !auditoriumId || !vertical_image_file || !horizontal_image_file || !eventcategory||!eventtype||!bookingtype) {
+        if (!name || !date || !auditoriumId || !vertical_image_file || !horizontal_image_file || !eventcategory||!eventtype||!bookingtype||!address||!district) {
           return NextResponse.json(
             { error: "Missing required fields" },
             { status: 400 }
@@ -193,6 +196,8 @@ export async function PUT(
     const eventData = {
       name,
       date: new Date(date),
+      address,
+      district,
       auditoriumId,
       auditorium,
       organisers: assignedorganisers,
@@ -204,6 +209,7 @@ export async function PUT(
       intrestcount,
       foodItem,
       description,
+      locationUrl,
       locationData,
       createdBy: {
         user_id: current_userid,
