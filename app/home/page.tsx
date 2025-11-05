@@ -27,6 +27,13 @@ export default function Home() {
   const [showMaps, setShowMaps] = useState(false);
   const [selectedMapLocation, setSelectedMapLocation] = useState<{ lat: number; lng: number; address: string } | null>(null);
   const [showLocationModal, setShowLocationModal] = useState(false);
+  const [isOrganiser, setIsOrganiser] = useState(false);
+  const [isUserMode, setIsUserMode] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('organiserMode') === 'user';
+    }
+    return false;
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -53,6 +60,9 @@ export default function Home() {
       
       const loggedIn = Boolean(ownerToken || orgToken || gatekeeperToken || userToken);
       setIsLoggedIn(loggedIn);
+
+      // Check if user is an organizer
+      setIsOrganiser(Boolean(orgToken));
 
       if (loggedIn) {
         // Try to get user data from localStorage
@@ -103,6 +113,7 @@ export default function Home() {
         // Build query parameters
         const params = new URLSearchParams();
         if (query) params.append('search', query);
+        params.append('approved', 'true');
         
         const url = `/api/events${params.toString() ? `?${params.toString()}` : ''}`;
         const response = await fetch(url);
@@ -215,6 +226,20 @@ export default function Home() {
     }
   };
 
+  // Toggle between organizer and user mode
+  const handleModeToggle = (mode: 'organiser' | 'user') => {
+    if (mode === 'organiser') {
+      setIsUserMode(false);
+      localStorage.setItem('organiserMode', 'organiser');
+      router.push('/organiser/dashboard');
+    } else {
+      setIsUserMode(true);
+      localStorage.setItem('organiserMode', 'user');
+      // Already on home page, just refresh to update UI
+      window.location.reload();
+    }
+  };
+
   const handleAutoDetectLocation = (coords: { lat: number; lng: number }) => {
     // Store the detected coordinates for distance calculations
     setUserCoords(coords);
@@ -294,11 +319,24 @@ export default function Home() {
             </div>
 
             <div className="flex items-center gap-2">
+              {/* List Your Show Button - Only visible to authenticated users/organisers */}
+              {isLoggedIn && (
+                <button
+                  onClick={() => router.push('/register-show')}
+                  className="flex items-center gap-2 px-4 py-2 bg-[#f09536] hover:bg-[#f09536]/90 text-white font-semibold rounded-lg transition-all duration-300 shadow-md hover:shadow-lg"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                  </svg>
+                  List Your Show
+                </button>
+              )}
+              
               <button className="flex items-center gap-2 px-4 py-2 hover:bg-gray-100 rounded-lg transition-colors group">
                 <NotificationsIcon className="w-5 h-5 text-[#f09536]" />
               </button>
 
-              {isLoggedIn ? (
+            {isLoggedIn ? (
               <div className="relative profile-dropdown">
                 <button
                   onClick={() => setShowProfileDropdown(!showProfileDropdown)}
@@ -346,6 +384,40 @@ export default function Home() {
                       </div>
                     </div>
 
+                    {/* Mode Switcher - Only show if organizer is logged in */}
+                    {isLoggedIn && isOrganiser && (
+                      <div className="px-4 py-2 border-t border-gray-100">
+                        <div className="px-3 py-2 flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                            </svg>
+                            <span className="text-sm text-gray-700">
+                              {isUserMode ? 'User Mode' : 'Organiser Mode'}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleModeToggle(isUserMode ? 'organiser' : 'user');
+                              setShowProfileDropdown(false);
+                            }}
+                            className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#f09536] focus:ring-offset-2 ${
+                              isUserMode ? 'bg-[#f09536]' : 'bg-gray-300'
+                            }`}
+                            role="switch"
+                            aria-checked={isUserMode}
+                          >
+                            <span
+                              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                                isUserMode ? 'translate-x-5' : 'translate-x-0'
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Manage Profile Button */}
                     <div className="px-4 py-2">
                       <button
@@ -377,15 +449,15 @@ export default function Home() {
                   </div>
                 )}
               </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => router.push('/login')}
-                  className="px-6 py-2 bg-[#f09536] hover:bg-[#f09536]/80 text-white font-semibold rounded-xl transition-all duration-300 shadow-lg hover:shadow-xl"
-                >
-                  Sign In
-                </button>
-              )}
+            ) : (
+              <button
+                type="button"
+                onClick={() => router.push('/login')}
+                className="px-6 py-2 bg-[#f09536] hover:bg-[#f09536]/80 text-white font-semibold rounded-xl transition-all duration-300 shadow-lg hover:shadow-xl"
+              >
+                Sign In
+              </button>
+            )}
             </div>
           </div>
         </div>
@@ -415,16 +487,16 @@ export default function Home() {
                 </div>
 
                 {/* Map Toggle Button */}
-                <button
-                  onClick={() => setShowMaps(!showMaps)}
-                  className="px-4 py-2 bg-[#f09536] hover:bg-[#f09536]/90 text-white font-medium rounded-lg transition-all duration-300 shadow-md hover:shadow-lg flex items-center gap-2 whitespace-nowrap"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                  </svg>
-                  {showMaps ? 'Hide' : 'Map'}
-                </button>
+                  <button
+                    onClick={() => setShowMaps(!showMaps)}
+                    className="px-4 py-2 bg-[#f09536] hover:bg-[#f09536]/90 text-white font-medium rounded-lg transition-all duration-300 shadow-md hover:shadow-lg flex items-center gap-2 whitespace-nowrap"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                    {showMaps ? 'Hide' : 'Map'}
+                  </button>
               </div>
             </div>
           </div>

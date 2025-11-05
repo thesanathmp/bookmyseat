@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import type { FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import OrganiserHeader from '@/components/OrganiserHeader';
 
 interface Event {
   id: string;
@@ -215,10 +216,12 @@ export default function GateKeeperManagement() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 py-8">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Back Button */}
-        <div className="mb-6">
+    <div className="min-h-screen bg-gray-50">
+      <OrganiserHeader title="Manage Gatekeepers" subtitle="Create and assign gatekeepers to your events" />
+      <div className="py-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          {/* Back Button */}
+          <div className="mb-6">
           <a
             href="/organiser/dashboard"
             className="inline-flex items-center text-red-500 text-2xl hover:text-gray-900 transition-colors"
@@ -399,6 +402,7 @@ export default function GateKeeperManagement() {
             </div>
           </>
         )}
+        </div>
       </div>
     </div>
   );

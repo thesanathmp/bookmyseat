@@ -6,6 +6,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import SeatMap from '@/components/SeatMap';
 import WhatsAppShareButton from '@/components/WhatsAppShareButton';
+import OrganiserHeader from '@/components/OrganiserHeader';
 // @ts-ignore - html2canvas types not available
 import html2canvas from 'html2canvas';
 import { authenticatedFetch } from '@/lib/api-utils';
@@ -896,19 +897,25 @@ function MakeBookingContent() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-        <span className="ml-3 text-gray-600">Loading bookings...</span>
+      <div className="min-h-screen bg-gray-50">
+        <OrganiserHeader title="Make Booking" subtitle="Create bookings for your events" />
+        <div className="flex items-center justify-center py-12">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+          <span className="ml-3 text-gray-600">Loading bookings...</span>
+        </div>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="text-red-600 mb-4">{error}</div>
-          <a href={`/organiser/make-booking?event=${eventId}`} className="text-blue-600 hover:underline">Go to Booking Page</a>
+      <div className="min-h-screen bg-gray-50">
+        <OrganiserHeader title="Make Booking" subtitle="Create bookings for your events" />
+        <div className="flex items-center justify-center py-12">
+          <div className="text-center">
+            <div className="text-red-600 mb-4">{error}</div>
+            <a href={`/organiser/make-booking?event=${eventId}`} className="text-blue-600 hover:underline">Go to Booking Page</a>
+          </div>
         </div>
       </div>
     );
@@ -1102,8 +1109,10 @@ function MakeBookingContent() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 p-2 sm:p-4 md:p-8">
-      <div className="max-w-6xl mx-auto">
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100">
+      <OrganiserHeader title="Make Booking" subtitle="Create bookings for your events" />
+      <div className="p-2 sm:p-4 md:p-8">
+        <div className="max-w-6xl mx-auto">
         {/* Header */}
         <div className="bg-white/90 backdrop-blur rounded-3xl p-4 sm:p-6 shadow-xl ring-1 ring-slate-200 mb-4 sm:mb-6">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between mb-4 sm:mb-5 gap-3">
@@ -1869,7 +1878,8 @@ function MakeBookingContent() {
           </div>
         </div>
       )}
-    </div>
+        </div>
+      </div>
   );
 }
 
