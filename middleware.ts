@@ -35,7 +35,9 @@ const protectedApiRoutes = [
   '/api/auditoriums/direct',
   '/api/food',
   '/api/user',
-  '/api/notification'
+  '/api/notification',
+  '/api/bulkevent',
+  '/api/teams'
 ];
 
 function isPublicRoute(pathname: string): boolean {

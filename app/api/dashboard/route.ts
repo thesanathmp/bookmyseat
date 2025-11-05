@@ -13,6 +13,7 @@ export async function GET(req: Request) {
 
     // Get events for this organiser
     const list = await getDashboardDetails();
+    
 
     return NextResponse.json(list);
   } catch (error) {
