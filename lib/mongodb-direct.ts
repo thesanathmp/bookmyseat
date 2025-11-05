@@ -173,6 +173,30 @@ export async function softdeleteAuditorium(auditoriumId: string) {
   }
 }
 
+export async function getCategory() {
+
+   await client.connect();
+    const db = client.db();
+    const collection = db.collection("Category");
+
+    const categories= await collection.find().toArray();
+
+return categories;
+  
+}
+
+export async function getDistrict() {
+
+   await client.connect();
+    const db = client.db();
+    const collection = db.collection("District");
+
+    const districts= await collection.find().toArray();
+
+return districts;
+  
+}
+
 export async function getEvents(
   userId?: string,
   filters?: {
@@ -426,6 +450,8 @@ export async function createEvent(
                 }
 
                 const data = await response.json();
+
+                console.log(data);
 
                 if (data.registerdata.organiser_registration == true) {
                   const touser_data = await usercollection.findOne({
