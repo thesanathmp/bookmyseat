@@ -26,6 +26,7 @@ const current_userid = req.headers.get("user-id");
     
     const organiser = await org_collection.findOne({
       userId:new ObjectId(id)
+      
     });
     if(organiser){
       organiserregistration_sts=true;
