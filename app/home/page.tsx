@@ -7,6 +7,7 @@ import LocationSelectorModal from "../../components/LocationSelectorModal";
 import { CITY_COORDS } from "../../lib/dummy-events";
 import { getUserCoordinates, haversineDistanceKm } from "../../lib/geo";
 import { useRouter } from "next/navigation";
+import NotificationsIcon from '@mui/icons-material/Notifications';
 
 type SortMode = "distance" | "date";
 
@@ -26,10 +27,13 @@ export default function Home() {
   const [showMaps, setShowMaps] = useState(false);
   const [selectedMapLocation, setSelectedMapLocation] = useState<{ lat: number; lng: number; address: string } | null>(null);
   const [showLocationModal, setShowLocationModal] = useState(false);
-  const [priorityFilter, setPriorityFilter] = useState<'all' | 'true' | 'false'>('all');
-  const [bookingTypeFilter, setBookingTypeFilter] = useState<string>('all');
-  const [eventTypeFilter, setEventTypeFilter] = useState<string>('all');
-  const [eventCategoryFilter, setEventCategoryFilter] = useState<string>('all');
+  const [isOrganiser, setIsOrganiser] = useState(false);
+  const [isUserMode, setIsUserMode] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('organiserMode') === 'user';
+    }
+    return false;
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -56,6 +60,9 @@ export default function Home() {
       
       const loggedIn = Boolean(ownerToken || orgToken || gatekeeperToken || userToken);
       setIsLoggedIn(loggedIn);
+
+      // Check if user is an organizer
+      setIsOrganiser(Boolean(orgToken));
 
       if (loggedIn) {
         // Try to get user data from localStorage
@@ -106,7 +113,7 @@ export default function Home() {
         // Build query parameters
         const params = new URLSearchParams();
         if (query) params.append('search', query);
-        if (priorityFilter !== 'all') params.append('priority', priorityFilter);
+        params.append('approved', 'true');
         
         const url = `/api/events${params.toString() ? `?${params.toString()}` : ''}`;
         const response = await fetch(url);
@@ -146,7 +153,7 @@ export default function Home() {
     };
 
     fetchEvents();
-  }, [query, priorityFilter]);
+  }, [query]);
 
   const filteredAndSorted = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -163,11 +170,8 @@ export default function Home() {
     const filtered = withDistance.filter(e => {
       const matchesQuery = !q || e.name.toLowerCase().includes(q) || e.city.toLowerCase().includes(q) || e.venue.toLowerCase().includes(q);
       const matchesCity = !city || e.city === city;
-      const matchesBookingType = bookingTypeFilter === 'all' || e.bookingtype === bookingTypeFilter;
-      const matchesEventType = eventTypeFilter === 'all' || e.eventtype === eventTypeFilter;
-      const matchesEventCategory = eventCategoryFilter === 'all' || e.eventcategory === eventCategoryFilter;
       
-      return matchesQuery && matchesCity && matchesBookingType && matchesEventType && matchesEventCategory;
+      return matchesQuery && matchesCity;
     });
 
     // Separate priority and non-priority events
@@ -194,7 +198,7 @@ export default function Home() {
 
     // Priority events always come first!
     return [...sortedPriority, ...sortedNonPriority];
-  }, [events, query, city, userCoords, sortMode, priorityFilter, bookingTypeFilter, eventTypeFilter, eventCategoryFilter]);
+  }, [events, query, city, userCoords, sortMode]);
 
   function handleSelect(eventId: string) {
     // Check if user is logged in
@@ -219,6 +223,20 @@ export default function Home() {
       setUser(null);
       setIsLoggedIn(false);
       router.push('/home');
+    }
+  };
+
+  // Toggle between organizer and user mode
+  const handleModeToggle = (mode: 'organiser' | 'user') => {
+    if (mode === 'organiser') {
+      setIsUserMode(false);
+      localStorage.setItem('organiserMode', 'organiser');
+      router.push('/organiser/dashboard');
+    } else {
+      setIsUserMode(true);
+      localStorage.setItem('organiserMode', 'user');
+      // Already on home page, just refresh to update UI
+      window.location.reload();
     }
   };
 
@@ -248,7 +266,7 @@ export default function Home() {
       </div>
 
       {/* Header */}
-      <header className="sticky top-0 z-20 bg-white/80 backdrop-blur-xl border-b border-white/20 h-20">
+      <header className="sticky top-0 z-20 bg-white border-b border-white/20 h-20">
         <div className="max-w-7xl mx-auto px-4 py-2 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center gap-4">
@@ -300,6 +318,24 @@ export default function Home() {
               </button>
             </div>
 
+            <div className="flex items-center gap-2">
+              {/* List Your Show Button - Only visible to authenticated users/organisers */}
+              {isLoggedIn && (
+                <button
+                  onClick={() => router.push('/register-show')}
+                  className="flex items-center gap-2 px-4 py-2 bg-[#f09536] hover:bg-[#f09536]/90 text-white font-semibold rounded-lg transition-all duration-300 shadow-md hover:shadow-lg"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                  </svg>
+                  List Your Show
+                </button>
+              )}
+              
+              <button className="flex items-center gap-2 px-4 py-2 hover:bg-gray-100 rounded-lg transition-colors group">
+                <NotificationsIcon className="w-5 h-5 text-[#f09536]" />
+              </button>
+
             {isLoggedIn ? (
               <div className="relative profile-dropdown">
                 <button
@@ -348,6 +384,40 @@ export default function Home() {
                       </div>
                     </div>
 
+                    {/* Mode Switcher - Only show if organizer is logged in */}
+                    {isLoggedIn && isOrganiser && (
+                      <div className="px-4 py-2 border-t border-gray-100">
+                        <div className="px-3 py-2 flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                            </svg>
+                            <span className="text-sm text-gray-700">
+                              {isUserMode ? 'User Mode' : 'Organiser Mode'}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleModeToggle(isUserMode ? 'organiser' : 'user');
+                              setShowProfileDropdown(false);
+                            }}
+                            className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#f09536] focus:ring-offset-2 ${
+                              isUserMode ? 'bg-[#f09536]' : 'bg-gray-300'
+                            }`}
+                            role="switch"
+                            aria-checked={isUserMode}
+                          >
+                            <span
+                              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                                isUserMode ? 'translate-x-5' : 'translate-x-0'
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Manage Profile Button */}
                     <div className="px-4 py-2">
                       <button
@@ -388,6 +458,7 @@ export default function Home() {
                 Sign In
               </button>
             )}
+            </div>
           </div>
         </div>
       </header>
@@ -396,9 +467,8 @@ export default function Home() {
       <main className="w-full px-4 sm:px-6 lg:px-8 py-8">
         <div className="bg-white rounded-2xl shadow-lg p-6 md:p-8">
 
-          {/* Search and filters */}
+          {/* Search Bar */}
           <div className="mb-8">
-            {/* Main Search Bar with Integrated Filters */}
             <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-2xl shadow-md border border-purple-100 p-4">
               <div className="flex flex-col md:flex-row gap-3 items-center">
                 {/* Search Input */}
@@ -416,125 +486,7 @@ export default function Home() {
                   />
                 </div>
 
-                {/* Filter Dropdowns */}
-                <div className="flex flex-wrap gap-2 items-center">
-                  {/* Booking Type Filter */}
-                  <select
-                    value={bookingTypeFilter}
-                    onChange={(e) => setBookingTypeFilter(e.target.value)}
-                    className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-[#f09536] focus:border-transparent outline-none shadow-sm"
-                  >
-                    <option value="all">All Booking Types</option>
-                    <option value="random">Random Seat Selection</option>
-                    <option value="manual">Manual Seat Selection</option>
-                  </select>
-
-                  {/* Event Type Filter */}
-                  <select
-                    value={eventTypeFilter}
-                    onChange={(e) => setEventTypeFilter(e.target.value)}
-                    className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-[#f09536] focus:border-transparent outline-none shadow-sm"
-                  >
-                    <option value="all">All Event Types</option>
-                    <option value="booking">Booking</option>
-                    <option value="reserve">Reserve</option>
-                    <option value="viewonly">View-only</option>
-                    <option value="other">Other</option>
-                  </select>
-
-                  {/* Event Category Filter */}
-                  <select
-                    value={eventCategoryFilter}
-                    onChange={(e) => setEventCategoryFilter(e.target.value)}
-                    className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-[#f09536] focus:border-transparent outline-none shadow-sm"
-                  >
-                    <option value="all">All Categories</option>
-                    <option value="business">Business</option>
-                    <option value="education">Education</option>
-                    <option value="entertainment">Entertainment</option>
-                    <option value="technology">Technology</option>
-                    <option value="health">Health</option>
-                    <option value="sports">Sports</option>
-                    <option value="arts">Arts</option>
-                    <option value="community">Community</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
-
-                {/* Active Filters & Actions */}
-                <div className="flex items-center gap-2 flex-wrap md:flex-nowrap">
-                  {city && (
-                    <div className="flex items-center gap-2 px-3 py-2 bg-white border border-orange-300 rounded-lg text-sm shadow-sm">
-                      <svg className="w-4 h-4 text-[#f09536]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                      </svg>
-                      <span className="font-medium text-gray-900">{city}</span>
-                      <button
-                        onClick={() => setCity("")}
-                        className="hover:bg-orange-100 rounded-full p-0.5 transition-colors"
-                      >
-                        <svg className="w-3.5 h-3.5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                      </button>
-                    </div>
-                  )}
-
-                  {priorityFilter !== 'all' && (
-                    <button
-                      onClick={() => setPriorityFilter('all')}
-                      className="px-3 py-2 text-sm bg-red-50 text-red-600 hover:bg-red-100 rounded-lg transition-colors flex items-center gap-1 shadow-sm whitespace-nowrap"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                      Clear Priority
-                    </button>
-                  )}
-
-                  {bookingTypeFilter !== 'all' && (
-                    <div className="flex items-center gap-2 px-3 py-2 bg-white border border-blue-300 rounded-lg text-sm shadow-sm">
-                      <span className="font-medium text-gray-900">Booking: {bookingTypeFilter}</span>
-                      <button
-                        onClick={() => setBookingTypeFilter('all')}
-                        className="hover:bg-blue-100 rounded-full p-0.5 transition-colors"
-                      >
-                        <svg className="w-3.5 h-3.5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                      </button>
-                    </div>
-                  )}
-
-                  {eventTypeFilter !== 'all' && (
-                    <div className="flex items-center gap-2 px-3 py-2 bg-white border border-green-300 rounded-lg text-sm shadow-sm">
-                      <span className="font-medium text-gray-900">Type: {eventTypeFilter}</span>
-                      <button
-                        onClick={() => setEventTypeFilter('all')}
-                        className="hover:bg-green-100 rounded-full p-0.5 transition-colors"
-                      >
-                        <svg className="w-3.5 h-3.5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                      </button>
-                    </div>
-                  )}
-
-                  {eventCategoryFilter !== 'all' && (
-                    <div className="flex items-center gap-2 px-3 py-2 bg-white border border-purple-300 rounded-lg text-sm shadow-sm">
-                      <span className="font-medium text-gray-900">Category: {eventCategoryFilter}</span>
-                      <button
-                        onClick={() => setEventCategoryFilter('all')}
-                        className="hover:bg-purple-100 rounded-full p-0.5 transition-colors"
-                      >
-                        <svg className="w-3.5 h-3.5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                      </button>
-                    </div>
-                  )}
-
+                {/* Map Toggle Button */}
                   <button
                     onClick={() => setShowMaps(!showMaps)}
                     className="px-4 py-2 bg-[#f09536] hover:bg-[#f09536]/90 text-white font-medium rounded-lg transition-all duration-300 shadow-md hover:shadow-lg flex items-center gap-2 whitespace-nowrap"
@@ -545,7 +497,6 @@ export default function Home() {
                     </svg>
                     {showMaps ? 'Hide' : 'Map'}
                   </button>
-                </div>
               </div>
             </div>
           </div>

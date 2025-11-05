@@ -106,6 +106,33 @@ export default function VerifyOtp() {
           if (data.user) {
             localStorage.setItem('orgUser', JSON.stringify(data.user));
           }
+          
+          // Check if organiser registration is complete
+          const userId = data.user?.id || data.user?._id;
+          if (userId) {
+            try {
+              const checkResponse = await fetch(`/api/isregistered/${userId}`, {
+                headers: {
+                  'Authorization': `Bearer ${data.token}`
+                }
+              });
+              
+              if (checkResponse.ok) {
+                const checkData = await checkResponse.json();
+                const registerdata = checkData.registerdata || checkData;
+                
+                // If registration is not complete, redirect to register-show page
+                if (!registerdata.organiser_registration) {
+                  router.push('/register-show');
+                  return;
+                }
+              }
+            } catch (error) {
+              console.error('Error checking registration status:', error);
+              // On error, proceed to dashboard
+            }
+          }
+          
           router.push('/organiser/dashboard');
         } else if (data.role === 'GATEKEEPER') {
           localStorage.setItem('gatekeeper_token', data.token);

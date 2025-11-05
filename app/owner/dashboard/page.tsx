@@ -34,6 +34,8 @@ export default function OwnerDashboard() {
   const [organisersDropdownOpen, setOrganisersDropdownOpen] = useState(false);
   const [foodDropdownOpen, setFoodDropdownOpen] = useState(false);
   const [auditoriumsDropdownOpen, setAuditoriumsDropdownOpen] = useState(false);
+  const [showProfileDropdown, setShowProfileDropdown] = useState(false);
+  const [showNotificationDropdown, setShowNotificationDropdown] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const organisersDropdownRef = useRef<HTMLDivElement>(null);
   const foodsDropdownRef = useRef<HTMLDivElement>(null);
@@ -49,11 +51,18 @@ export default function OwnerDashboard() {
   const [allEventsLoading, setAllEventsLoading] = useState(false);
   const [allEventsError, setAllEventsError] = useState<string | null>(null);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [viewEventId, setViewEventId] = useState<string | null>(null);
+  const [viewEventDetail, setViewEventDetail] = useState<any | null>(null);
+  const [viewingImage, setViewingImage] = useState<{ url: string; type: 'vertical' | 'horizontal' } | null>(null);
   const [eventDetail, setEventDetail] = useState<any | null>(null);
   const [eventSaving, setEventSaving] = useState(false);
   const [eventDeleting, setEventDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [eventToDelete, setEventToDelete] = useState<any | null>(null);
+  const [showRejectModal, setShowRejectModal] = useState(false);
+  const [eventToReject, setEventToReject] = useState<any | null>(null);
+  const [rejectionFeedback, setRejectionFeedback] = useState('');
+  const [rejectingEvent, setRejectingEvent] = useState(false);
   const [priorityEvents, setPriorityEvents] = useState<any[]>([]);
   const [priorityEventsLoading, setPriorityEventsLoading] = useState(false);
   const [priorityEventsError, setPriorityEventsError] = useState<string | null>(null);
@@ -101,6 +110,9 @@ export default function OwnerDashboard() {
   const [selectedEventForPriority, setSelectedEventForPriority] = useState<any | null>(null);
   const [targetPriority, setTargetPriority] = useState<number>(1);
 
+  // Add edit image states
+  const [editVerticalImage, setEditVerticalImage] = useState<File | null>(null);
+  const [editHorizontalImage, setEditHorizontalImage] = useState<File | null>(null);
 
   // Close dropdown when clicking outside, but not when in dropdown submenu
   useEffect(() => {
@@ -767,6 +779,39 @@ export default function OwnerDashboard() {
     fetchEventDetail();
   }, [selectedEventId]);
 
+  // Fetch event detail for view mode
+  useEffect(() => {
+    const fetchViewEventDetail = async () => {
+      if (!viewEventId) return;
+      try {
+        setViewEventDetail(null);
+        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const res = await fetch(`/api/events/${viewEventId}`, {
+          headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
+        });
+        const data = await res.json();
+        setViewEventDetail(data || null);
+      } catch {}
+    };
+    fetchViewEventDetail();
+  }, [viewEventId]);
+
+  // Close image viewer on ESC key
+  useEffect(() => {
+    const handleEscKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && viewingImage) {
+        setViewingImage(null);
+      }
+    };
+
+    if (viewingImage) {
+      document.addEventListener('keydown', handleEscKey);
+      return () => {
+        document.removeEventListener('keydown', handleEscKey);
+      };
+    }
+  }, [viewingImage]);
+
   
 
   // Close organisers dropdown when clicking outside, but not when in organiser submenu
@@ -784,6 +829,24 @@ export default function OwnerDashboard() {
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [activeSection]);
+
+  // Close profile dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+      if (!target.closest('.profile-dropdown')) {
+        setShowProfileDropdown(false);
+      }
+    };
+
+    if (showProfileDropdown) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [showProfileDropdown]);
 
   const sidebarItems = [
     {
@@ -1771,39 +1834,51 @@ export default function OwnerDashboard() {
                     if (item.hasDropdown) {
                       // Close all other dropdowns first
                       if (item.id === 'events') {
+                        const wasOpen = eventsDropdownOpen;
                         setEventsDropdownOpen(!eventsDropdownOpen);
                         setOrganisersDropdownOpen(false);
                         setFoodDropdownOpen(false);
                         setAuditoriumsDropdownOpen(false);
-                        // Clear active section when switching menus to prevent previous menu highlighting
-                        if (!eventsDropdownOpen) {
+                        // When opening the dropdown, set default to 'event-create' so Create Event is highlighted
+                        if (!wasOpen) {
+                          setActiveSection('event-create');
+                        } else {
                           setActiveSection('');
                         }
                       } else if (item.id === 'organisers') {
+                        const wasOpen = organisersDropdownOpen;
                         setOrganisersDropdownOpen(!organisersDropdownOpen);
                         setEventsDropdownOpen(false);
                         setFoodDropdownOpen(false);
                         setAuditoriumsDropdownOpen(false);
-                        // Clear active section when switching menus to prevent previous menu highlighting
-                        if (!organisersDropdownOpen) {
+                        // When opening the dropdown, set default to 'organiser-create' so Create Organiser is highlighted
+                        if (!wasOpen) {
+                          setActiveSection('organiser-create');
+                        } else {
                           setActiveSection('');
                         }
                       } else if (item.id === 'food-items') {
+                        const wasOpen = foodDropdownOpen;
                         setFoodDropdownOpen(!foodDropdownOpen);
                         setEventsDropdownOpen(false);
                         setOrganisersDropdownOpen(false);
                         setAuditoriumsDropdownOpen(false);
-                        // Clear active section when switching menus to prevent previous menu highlighting
-                        if (!foodDropdownOpen) {
+                        // When opening the dropdown, set default to 'add-food-item' so Add Food Item is highlighted
+                        if (!wasOpen) {
+                          setActiveSection('add-food-item');
+                        } else {
                           setActiveSection('');
                         }
                       } else if (item.id === 'auditoriums') {
+                        const wasOpen = auditoriumsDropdownOpen;
                         setAuditoriumsDropdownOpen(!auditoriumsDropdownOpen);
                         setEventsDropdownOpen(false);
                         setOrganisersDropdownOpen(false);
                         setFoodDropdownOpen(false);
-                        // Clear active section when switching menus to prevent previous menu highlighting
-                        if (!auditoriumsDropdownOpen) {
+                        // When opening the dropdown, set default to 'create-audi' so Create Audi is highlighted
+                        if (!wasOpen) {
+                          setActiveSection('create-audi');
+                        } else {
                           setActiveSection('');
                         }
                       }
@@ -1968,8 +2043,128 @@ export default function OwnerDashboard() {
 
       {/* Main content */}
       <div className="ml-64">
+        {/* Header */}
+        <header className="sticky top-0 z-20 bg-white border-b border-gray-200 shadow-sm">
+          <div className="px-8 py-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h1 className="text-2xl font-bold text-gray-900">Owner Dashboard</h1>
+                <p className="text-sm text-gray-600 mt-1">Welcome back, {ownerName || 'Owner'}</p>
+              </div>
+              
+              <div className="flex items-center gap-4">
+                {/* Notifications */}
+                <div className="relative">
+                  <button
+                    onClick={() => {
+                      setShowNotificationDropdown((v) => !v); setShowProfileDropdown(false);
+                    }}
+                    className={`relative p-2 text-gray-600 hover:text-[#f09536] hover:bg-gray-100 rounded-lg transition-colors${showNotificationDropdown ? ' ring-2 ring-[#f09536]' : ''}`}
+                  >
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                    </svg>
+                    {/* Notification badge */}
+                    <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full"></span>
+                  </button>
+                  {/* Notification Dropdown */}
+                  {showNotificationDropdown && (
+                    <div className="absolute right-0 mt-2 w-96 max-w-xs bg-white rounded-xl shadow-lg border border-gray-200 z-50 overflow-hidden">
+                      <div className="px-4 py-3 border-b border-gray-100 font-bold text-gray-900 flex items-center justify-between">
+                        <span>Notifications</span>
+                        <button className="ml-2 text-gray-400 hover:text-red-400" onClick={() => setShowNotificationDropdown(false)}>
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
+                      </div>
+                      <ul className="max-h-64 overflow-y-auto divide-y divide-gray-100">
+                        <li className="px-4 py-3 hover:bg-gray-50 transition-colors">
+                          <div className="font-semibold text-sm text-gray-800">Event Approved</div>
+                          <div className="text-xs leading-tight text-gray-500 mt-1">Congrats, your event 'Music Fest' was approved!</div>
+                          <div className="text-xs text-right text-gray-400 mt-1">2 minutes ago</div>
+                        </li>
+                        <li className="px-4 py-3 hover:bg-gray-50 transition-colors">
+                          <div className="font-semibold text-sm text-gray-800">Payout Processed</div>
+                          <div className="text-xs leading-tight text-gray-500 mt-1">Your payout for event 'TechTalks' is processed.</div>
+                          <div className="text-xs text-right text-gray-400 mt-1">1 hour ago</div>
+                        </li>
+                        <li className="px-4 py-3 hover:bg-gray-50 transition-colors">
+                          <div className="font-semibold text-sm text-gray-800">Profile Updated</div>
+                          <div className="text-xs leading-tight text-gray-500 mt-1">Your profile information was updated.</div>
+                          <div className="text-xs text-right text-gray-400 mt-1">Yesterday</div>
+                        </li>
+                      </ul>
+                    </div>
+                  )}
+                </div>
+                {/* Profile */}
+                <div className="relative profile-dropdown pl-4 border-l border-gray-200">
+                  <button
+                    onClick={() => setShowProfileDropdown(!showProfileDropdown)}
+                    className="flex items-center gap-2 hover:bg-gray-100 rounded-lg p-2 transition-colors"
+                  >
+                    <div className="w-8 h-8 bg-[#f09536] rounded-full flex items-center justify-center">
+                      <span className="text-white font-semibold text-sm">
+                        {ownerName ? ownerName.charAt(0).toUpperCase() : 'O'}
+                      </span>
+                    </div>
+                    <div className="hidden md:block">
+                      <p className="text-sm font-medium text-gray-900">
+                        {ownerName || 'Owner'}
+                      </p>
+                    </div>
+                    <svg 
+                      className={`w-4 h-4 text-gray-500 transition-transform ${showProfileDropdown ? 'rotate-180' : ''}`}
+                      fill="none" 
+                      stroke="currentColor" 
+                      viewBox="0 0 24 24"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </button>
+
+                  {/* Dropdown Menu */}
+                  {showProfileDropdown && (
+                    <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-lg border border-gray-200 py-2 z-50">
+                      {/* Profile Header */}
+                      <div className="px-4 py-3 border-b border-gray-100">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 bg-[#f09536] rounded-full flex items-center justify-center">
+                            <span className="text-white font-semibold">
+                              {ownerName ? ownerName.charAt(0).toUpperCase() : 'O'}
+                            </span>
+                          </div>
+                          <div>
+                            <p className="text-sm font-semibold text-gray-900">
+                              {ownerName || 'Owner'}
+                            </p>
+                            <p className="text-xs text-gray-500">
+                              Owner Account
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Sign Out Button */}
+                      <div className="px-4 py-2 border-t border-gray-100">
+                        <button
+                          onClick={handleSignOut}
+                          className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors flex items-center gap-2"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                          </svg>
+                          Sign Out
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </header>
+
         <div className="p-8">
-          {/* Header removed as requested */}
 
           {/* Overview Section */}
           {activeSection === 'overview' && (
@@ -3026,10 +3221,20 @@ export default function OwnerDashboard() {
                           </div>
 
                           {/* Creator Badge */}
-                          <div className="absolute top-4 right-4">
+                          <div className="absolute top-4 right-4 flex flex-col items-end gap-2">
                             <span className="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-medium bg-white/90 text-gray-700 shadow-sm">
                               {event.createdBy?.user_role === 'OWNER' ? '👑 Owner' : '👤 Organiser'}
                             </span>
+                            <button
+                              onClick={() => setViewEventId((event._id || event.id)?.toString?.() || event._id || event.id)}
+                              className="p-1.5 rounded-full bg-white/90 hover:bg-white text-gray-700 border border-gray-200 shadow-sm"
+                              title="View details"
+                            >
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.477 0 8.268 2.943 9.542 7-1.274 4.057-5.065 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                              </svg>
+                            </button>
                           </div>
                         </div>
 
@@ -3142,42 +3347,66 @@ export default function OwnerDashboard() {
                                 </button>
                               </div>
 
-                              {/* Approve Button - Full Width */}
-                              <button 
-                                onClick={async () => {
-                                  if (event.isApproved) return; // Don't do anything if already approved
-                                  
-                                  try {
-                                    const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-                                    const res = await fetch(`/api/events/approve/${event._id || event.id}`, {
-                                      method: 'PUT',
-                                      headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
-                                    });
+                              {/* Approve and Reject Buttons */}
+                              <div className="flex flex-col gap-2">
+                                <button 
+                                  onClick={async () => {
+                                    if (event.isApproved) return; // Don't do anything if already approved
                                     
-                                    if (res.ok) {
-                                      // Update the event in the list
-                                      setAllEvents((prev) => prev.map((e) => 
-                                        ((e._id || e.id)?.toString?.() || e._id || e.id) === (event._id || event.id)
-                                          ? { ...e, isApproved: true }
-                                          : e
-                                      ));
+                                    try {
+                                      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+                                      const res = await fetch(`/api/events/approve/${event._id || event.id}`, {
+                                        method: 'PUT',
+                                        headers: {
+                                          'Content-Type': 'application/json',
+                                          ...(ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {})
+                                        },
+                                        body: JSON.stringify({
+                                          isApprove: true,
+                                          feedback: 'Event approved by owner'
+                                        }),
+                                      });
+                                      
+                                      if (res.ok) {
+                                        // Update the event in the list
+                                        setAllEvents((prev) => prev.map((e) => 
+                                          ((e._id || e.id)?.toString?.() || e._id || e.id) === (event._id || event.id)
+                                            ? { ...e, isApproved: true }
+                                            : e
+                                        ));
+                                      }
+                                    } catch (error) {
+                                      console.error('Error approving event:', error);
+                                      alert('Failed to approve event. Please try again.');
                                     }
-                                  } catch (error) {
-                                    console.error('Error approving event:', error);
-                                  }
-                                }}
-                                disabled={event.isApproved}
-                                className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all duration-200 shadow-sm ${
-                                  event.isApproved 
-                                    ? 'text-green-700 bg-green-100 border border-green-200 cursor-not-allowed opacity-75' 
-                                    : 'text-white bg-green-600 hover:bg-green-700'
-                                }`}
-                              >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                                </svg>
-                                {event.isApproved ? 'Approved' : ' Approve Event'}
-                              </button>
+                                  }}
+                                  disabled={event.isApproved}
+                                  className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all duration-200 shadow-sm ${
+                                    event.isApproved 
+                                      ? 'text-green-700 bg-green-100 border border-green-200 cursor-not-allowed opacity-75' 
+                                      : 'text-white bg-green-600 hover:bg-green-700'
+                                  }`}
+                                >
+                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                                  </svg>
+                                  {event.isApproved ? 'Approved' : ' Approve Event'}
+                                </button>
+
+                                <button 
+                                  onClick={() => {
+                                    setEventToReject(event);
+                                    setRejectionFeedback('');
+                                    setShowRejectModal(true);
+                                  }}
+                                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all duration-200 shadow-sm text-white bg-red-600 hover:bg-red-700"
+                                >
+                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                  </svg>
+                                  Reject Event
+                                </button>
+                              </div>
                             </div>
                           </div>
                         </div>
@@ -3243,7 +3472,7 @@ export default function OwnerDashboard() {
               {/* backdrop */}
               <div className="absolute inset-0 bg-black/30" onClick={() => setSelectedOrganiserId(null)}></div>
               {/* drawer */}
-              <div className="absolute right-0 top-0 h-full w-full sm:w-[420px] bg-white shadow-xl border-l border-gray-200 flex flex-col">
+              <div className="absolute right-0 top-0 h-full w-full sm:w-[520px] bg-white shadow-xl border-l border-gray-200 flex flex-col">
                 <div className="p-4 border-b flex items-center justify-between">
                   <div>
                     <h3 className="text-lg font-semibold text-gray-900">Edit Organiser</h3>
@@ -3326,7 +3555,7 @@ export default function OwnerDashboard() {
               {/* backdrop */}
               <div className="absolute inset-0 bg-black/30" onClick={() => setSelectedEventId(null)}></div>
               {/* drawer */}
-              <div className="absolute right-0 top-0 h-full w-full sm:w-[420px] bg-white shadow-xl border-l border-gray-200 flex flex-col">
+              <div className="absolute right-0 top-0 h-full w-full sm:w-[520px] bg-white shadow-xl border-l border-gray-200 flex flex-col">
                 <div className="p-4 border-b flex items-center justify-between">
                   <div>
                     <h3 className="text-lg font-semibold text-gray-900">Edit Event</h3>
@@ -3339,6 +3568,9 @@ export default function OwnerDashboard() {
                     <p className="text-gray-600">Loading…</p>
                   ) : (
                     <>
+                      {/* Basic Info */}
+                      <div className="space-y-3">
+                        <h4 className="text-sm font-semibold text-gray-900">Basic Info</h4>
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Event Name</label>
                         <input 
@@ -3365,26 +3597,91 @@ export default function OwnerDashboard() {
                           rows={3}
                         />
                       </div>
+                      </div>
+
+                      <hr className="my-2 border-gray-200" />
+
+                      {/* Types */}
+                      <div className="space-y-3">
+                        <h4 className="text-sm font-semibold text-gray-900">Types</h4>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Location URL</label>
-                        <input 
-                          type="url"
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Booking Type</label>
+                            <select
                           className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#f09536] outline-none" 
-                          value={eventDetail.locationUrl || ''} 
-                          onChange={(e) => setEventDetail({ ...eventDetail, locationUrl: e.target.value })} 
-                        />
+                              value={eventDetail.bookingtype || ''}
+                              onChange={(e) => setEventDetail({ ...eventDetail, bookingtype: e.target.value })}
+                            >
+                              <option value="">Select booking type</option>
+                              <option value="random">Random Seat Selection</option>
+                              <option value="manual">Manual Seat Selection</option>
+                            </select>
                       </div>
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Event Type</label>
                         <select 
                           className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#f09536] outline-none" 
-                          value={eventDetail.isApproved ? 'approved' : 'pending'} 
-                          onChange={(e) => setEventDetail({ ...eventDetail, isApproved: e.target.value === 'approved' })}
-                        >
-                          <option value="pending">Pending</option>
-                          <option value="approved">Approved</option>
+                              value={eventDetail.eventtype || ''}
+                              onChange={(e) => setEventDetail({ ...eventDetail, eventtype: e.target.value })}
+                            >
+                              <option value="">Select event type</option>
+                              <option value="booking">Booking</option>
+                              <option value="reserve">Reserve</option>
+                              <option value="viewonly">View-only</option>
                         </select>
                       </div>
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Event Category</label>
+                            <select
+                              className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#f09536] outline-none"
+                              value={eventDetail.eventcategory || ''}
+                              onChange={(e) => setEventDetail({ ...eventDetail, eventcategory: e.target.value })}
+                            >
+                              <option value="">Select event category</option>
+                              <option value="yakshagana">Yakshagana</option>
+                              <option value="play">Play</option>
+                              <option value="sport">Sport</option>
+                              <option value="experience">Experience</option>
+                              <option value="livestream">Live Stream</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+
+                      <hr className="my-2 border-gray-200" />
+
+                      {/* Images */}
+                      <div className="space-y-3">
+                        <h4 className="text-sm font-semibold text-gray-900">Images</h4>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Vertical Image (500x750)</label>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => setEditVerticalImage(e.target.files?.[0] || null)}
+                              className="w-full px-3 py-2 border rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none"
+                            />
+                            <p className="text-xs text-gray-500 mt-1">Required by API: 500x750 pixels</p>
+                          </div>
+                          <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Horizontal Image (1280x640)</label>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => setEditHorizontalImage(e.target.files?.[0] || null)}
+                              className="w-full px-3 py-2 border rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none"
+                            />
+                            <p className="text-xs text-gray-500 mt-1">Required by API: 1280x640 pixels</p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <hr className="my-2 border-gray-200" />
+
+                      {/* Options */}
+                      <div className="space-y-3">
+                        <h4 className="text-sm font-semibold text-gray-900">Options</h4>
                       <div className="flex items-center gap-4">
                         <div className="flex items-center">
                           <input 
@@ -3405,6 +3702,7 @@ export default function OwnerDashboard() {
                             className="h-4 w-4 text-[#f09536] focus:ring-[#f09536] border-gray-300 rounded"
                           />
                           <label htmlFor="foodItem-edit" className="ml-2 text-sm text-gray-700">Food Items</label>
+                          </div>
                         </div>
                       </div>
                     </>
@@ -3452,9 +3750,14 @@ export default function OwnerDashboard() {
                           formData.append('date', eventDetail.date);
                           formData.append('auditoriumId', eventDetail.auditoriumId);
                           formData.append('description', eventDetail.description || '');
-                          formData.append('locationUrl', eventDetail.locationUrl || '');
                           formData.append('subscription', eventDetail.subscription?.toString() || 'false');
                           formData.append('foodItem', eventDetail.foodItem?.toString() || 'false');
+                          // New required fields per PUT API
+                          formData.append('bookingtype', String(eventDetail.bookingtype || ''));
+                          formData.append('eventtype', String(eventDetail.eventtype || ''));
+                          formData.append('eventcategory', String(eventDetail.eventcategory || ''));
+                          if (editVerticalImage) { formData.append('vertical_image', editVerticalImage); }
+                          if (editHorizontalImage) { formData.append('horizontal_image', editHorizontalImage); }
                           
                           const res = await fetch(`/api/events/${selectedEventId}`, { 
                             method: 'PUT', 
@@ -3476,6 +3779,252 @@ export default function OwnerDashboard() {
                       {eventSaving ? 'Saving…' : 'Save'}
                     </button>
                   </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Right Sidebar: View Event (Read-only) */}
+          {viewEventId && (
+            <div className="fixed inset-0 z-50">
+              {/* backdrop */}
+              <div className="absolute inset-0 bg-black/30" onClick={() => setViewEventId(null)}></div>
+              {/* drawer */}
+              <div className="absolute right-0 top-0 h-full w-full sm:w-[800px] bg-white shadow-xl border-l border-gray-200 flex flex-col">
+                <div className="p-4 border-b flex items-center justify-between">
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-900">Event Details</h3>
+                    <p className="text-gray-500 text-sm">View event information</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button className="text-gray-500 hover:text-gray-700" onClick={() => setViewEventId(null)}>✕</button>
+                  </div>
+                </div>
+                <div className="p-4 space-y-4 overflow-auto">
+                  {!viewEventDetail ? (
+                    <div className="flex items-center justify-center py-8">
+                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#f09536]"></div>
+                    </div>
+                  ) : (
+                    <>
+                      {/* Event Images Section */}
+                      <div className="space-y-4 mb-6">
+                        <h4 className="text-sm font-semibold text-gray-900">Event Images</h4>
+                        
+                        {/* Vertical Image */}
+                        <div className="flex items-center justify-between p-3 border border-gray-200 rounded-lg bg-gray-50">
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 bg-orange-100 rounded-lg flex items-center justify-center">
+                              <svg className="w-6 h-6 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                              </svg>
+                            </div>
+                            <div>
+                              <p className="text-sm font-medium text-gray-900">Vertical Image</p>
+                              <p className="text-xs text-gray-500">500x750 pixels</p>
+                            </div>
+                          </div>
+                          {viewEventDetail.vertical_image ? (
+                            <button
+                              onClick={() => setViewingImage({ url: viewEventDetail.vertical_image, type: 'vertical' })}
+                              className="flex items-center gap-2 px-3 py-2 text-sm text-[#f09536] border border-[#f09536] rounded-lg hover:bg-[#f09536] hover:text-white transition-colors"
+                            >
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.477 0 8.268 2.943 9.542 7-1.274 4.057-5.065 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                              </svg>
+                              View
+                            </button>
+                          ) : (
+                            <span className="text-xs text-gray-400">Not uploaded</span>
+                          )}
+                        </div>
+
+                        {/* Horizontal Image */}
+                        <div className="flex items-center justify-between p-3 border border-gray-200 rounded-lg bg-gray-50">
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
+                              <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                              </svg>
+                            </div>
+                            <div>
+                              <p className="text-sm font-medium text-gray-900">Horizontal Image</p>
+                              <p className="text-xs text-gray-500">1280x640 pixels</p>
+                            </div>
+                          </div>
+                          {viewEventDetail.horizontal_image ? (
+                            <button
+                              onClick={() => setViewingImage({ url: viewEventDetail.horizontal_image, type: 'horizontal' })}
+                              className="flex items-center gap-2 px-3 py-2 text-sm text-[#f09536] border border-[#f09536] rounded-lg hover:bg-[#f09536] hover:text-white transition-colors"
+                            >
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.477 0 8.268 2.943 9.542 7-1.274 4.057-5.065 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                              </svg>
+                              View
+                            </button>
+                          ) : (
+                            <span className="text-xs text-gray-400">Not uploaded</span>
+                          )}
+                        </div>
+                      </div>
+
+                      <hr className="my-4 border-gray-200" />
+
+                      {/* Basic Info */}
+                      <div className="space-y-3">
+                        <h4 className="text-sm font-semibold text-gray-900">Basic Information</h4>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-500 mb-1">Event Name</label>
+                          <p className="text-sm text-gray-900 font-medium">{viewEventDetail.name || 'N/A'}</p>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-500 mb-1">Date & Time</label>
+                          <p className="text-sm text-gray-900">
+                            {viewEventDetail.date 
+                              ? `${new Date(viewEventDetail.date).toLocaleDateString('en-US', { 
+                                  weekday: 'long', 
+                                  year: 'numeric', 
+                                  month: 'long', 
+                                  day: 'numeric' 
+                                })} at ${new Date(viewEventDetail.date).toLocaleTimeString('en-US', { 
+                                  hour: '2-digit', 
+                                  minute: '2-digit' 
+                                })}`
+                              : 'N/A'}
+                          </p>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-500 mb-1">Description</label>
+                          <p className="text-sm text-gray-700 whitespace-pre-wrap">{viewEventDetail.description || 'No description'}</p>
+                        </div>
+                      </div>
+
+                      <hr className="my-2 border-gray-200" />
+
+                      {/* Types */}
+                      <div className="space-y-3">
+                        <h4 className="text-sm font-semibold text-gray-900">Event Types</h4>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div>
+                            <label className="block text-xs font-medium text-gray-500 mb-1">Booking Type</label>
+                            <p className="text-sm text-gray-900 capitalize">{viewEventDetail.bookingtype || 'N/A'}</p>
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-gray-500 mb-1">Event Type</label>
+                            <p className="text-sm text-gray-900 capitalize">{viewEventDetail.eventtype || 'N/A'}</p>
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-gray-500 mb-1">Category</label>
+                            <p className="text-sm text-gray-900 capitalize">{viewEventDetail.eventcategory || 'N/A'}</p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <hr className="my-2 border-gray-200" />
+
+                      {/* Status */}
+                      <div className="space-y-3">
+                        <h4 className="text-sm font-semibold text-gray-900">Status</h4>
+                        <div className="flex items-center gap-2">
+                          <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium ${
+                            viewEventDetail.isApproved 
+                              ? 'bg-green-100 text-green-800' 
+                              : 'bg-yellow-100 text-yellow-800'
+                          }`}>
+                            {viewEventDetail.isApproved ? '✓ Approved' : '⏳ Pending Approval'}
+                          </span>
+                          {viewEventDetail.isPriority && (
+                            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
+                              ⭐ Priority Event #{viewEventDetail.priorityId}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <hr className="my-2 border-gray-200" />
+
+                      {/* Options */}
+                      <div className="space-y-3">
+                        <h4 className="text-sm font-semibold text-gray-900">Features</h4>
+                        <div className="flex items-center gap-4">
+                          <div className="flex items-center">
+                            <span className={`text-sm ${viewEventDetail.subscription ? 'text-green-600' : 'text-gray-400'}`}>
+                              {viewEventDetail.subscription ? '✓' : '✗'}
+                            </span>
+                            <span className="ml-2 text-sm text-gray-700">Subscription</span>
+                          </div>
+                          <div className="flex items-center">
+                            <span className={`text-sm ${viewEventDetail.foodItem ? 'text-green-600' : 'text-gray-400'}`}>
+                              {viewEventDetail.foodItem ? '✓' : '✗'}
+                            </span>
+                            <span className="ml-2 text-sm text-gray-700">Food Items</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Auditorium Info */}
+                      {viewEventDetail.auditoriumId && (
+                        <>
+                          <hr className="my-2 border-gray-200" />
+                          <div className="space-y-3">
+                            <h4 className="text-sm font-semibold text-gray-900">Venue</h4>
+                            <p className="text-sm text-gray-700">Auditorium: {viewEventDetail.auditorium?.name}</p>
+                          </div>
+                        </>
+                      )}
+
+                      {/* Location */}
+                      {viewEventDetail.locationUrl && (
+                        <>
+                          <hr className="my-2 border-gray-200" />
+                          <div className="space-y-3">
+                            <h4 className="text-sm font-semibold text-gray-900">Location</h4>
+                            <a 
+                              href={viewEventDetail.locationUrl} 
+                              target="_blank" 
+                              rel="noopener noreferrer"
+                              className="text-sm text-[#f09536] hover:underline break-all"
+                            >
+                              {viewEventDetail.locationUrl}
+                            </a>
+                          </div>
+                        </>
+                      )}
+
+                      {/* Created Info */}
+                      <hr className="my-2 border-gray-200" />
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between text-xs text-gray-500">
+                          <span>Created by:</span>
+                          <span className="capitalize">{viewEventDetail.createdBy?.user_role === 'OWNER' ? 'Owner' : 'Organiser'}</span>
+                        </div>
+                        <div className="flex items-center justify-between text-xs text-gray-500">
+                          <span>Created on:</span>
+                          <span>
+                            {viewEventDetail.createdAt 
+                              ? new Date(viewEventDetail.createdAt).toLocaleDateString('en-US', { 
+                                  year: 'numeric', 
+                                  month: 'short', 
+                                  day: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit'
+                                })
+                              : 'N/A'}
+                          </span>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+                <div className="p-4 border-t mt-auto">
+                  <button
+                    onClick={() => setViewEventId(null)}
+                    className="w-full px-4 py-2 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-700"
+                  >
+                    Close
+                  </button>
                 </div>
               </div>
             </div>
@@ -3546,6 +4095,128 @@ export default function OwnerDashboard() {
           )}
         </div>
       </div>
+
+      {/* Reject Event Modal with Feedback */}
+      {showRejectModal && eventToReject && (
+        <div className="fixed inset-0 z-50">
+          <div className="absolute inset-0 bg-black/30" onClick={() => {
+            setShowRejectModal(false);
+            setRejectionFeedback('');
+            setEventToReject(null);
+          }}></div>
+          <div className="absolute inset-0 flex items-center justify-center p-4">
+            <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="p-2 bg-red-100 rounded-full">
+                  <svg className="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold text-gray-900">Reject Event</h3>
+                  <p className="text-gray-600 text-sm">Please provide a reason for rejection</p>
+                </div>
+              </div>
+              
+              <div className="mb-6">
+                <div className="bg-gray-50 rounded-lg p-3 mb-4">
+                  <p className="font-medium text-gray-900">{eventToReject.name}</p>
+                  <p className="text-sm text-gray-600">
+                    {new Date(eventToReject.date).toLocaleDateString()} at {new Date(eventToReject.date).toLocaleTimeString()}
+                  </p>
+                </div>
+                
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Reason for Rejection <span className="text-red-500">*</span>
+                </label>
+                <textarea
+                  value={rejectionFeedback}
+                  onChange={(e) => setRejectionFeedback(e.target.value)}
+                  placeholder="Please provide detailed feedback on why this event is being rejected. This will be sent to the organiser."
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent outline-none resize-none"
+                  rows={5}
+                  required
+                />
+                <p className="text-xs text-gray-500 mt-2">
+                  This feedback will be sent to the organiser via notification.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <button 
+                  onClick={() => {
+                    setShowRejectModal(false);
+                    setRejectionFeedback('');
+                    setEventToReject(null);
+                  }}
+                  disabled={rejectingEvent}
+                  className="flex-1 px-4 py-2 rounded-lg border border-gray-200 hover:bg-gray-50 text-gray-700 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button 
+                  disabled={rejectingEvent || !rejectionFeedback.trim()}
+                  onClick={async () => {
+                    if (!rejectionFeedback.trim()) return;
+                    
+                    try {
+                      setRejectingEvent(true);
+                      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+                      const res = await fetch(`/api/events/approve/${eventToReject._id || eventToReject.id}`, {
+                        method: 'PUT',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          ...(ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {})
+                        },
+                        body: JSON.stringify({
+                          isApprove: false,
+                          feedback: rejectionFeedback.trim()
+                        }),
+                      });
+                      
+                      if (res.ok) {
+                        // Update the event in the list
+                        setAllEvents((prev) => prev.map((e) => 
+                          ((e._id || e.id)?.toString?.() || e._id || e.id) === (eventToReject._id || eventToReject.id)
+                            ? { ...e, isApproved: false }
+                            : e
+                        ));
+                        alert('Event rejected successfully. Notification has been sent to the organiser.');
+                        setShowRejectModal(false);
+                        setRejectionFeedback('');
+                        setEventToReject(null);
+                      } else {
+                        const error = await res.json().catch(() => ({}));
+                        throw new Error(error?.error || 'Failed to reject event');
+                      }
+                    } catch (error: any) {
+                      console.error('Error rejecting event:', error);
+                      alert(error?.message || 'Failed to reject event. Please try again.');
+                    } finally {
+                      setRejectingEvent(false);
+                    }
+                  }}
+                  className="flex-1 px-4 py-2 rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  {rejectingEvent ? (
+                    <>
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                      Rejecting...
+                    </>
+                  ) : (
+                    <>
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                      Send Rejection
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Create Post Modal */}
       {showCreatePostModal && (
@@ -3647,6 +4318,73 @@ export default function OwnerDashboard() {
               >
                 {settingPriority ? 'Setting...' : 'Set Priority'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Full-Size Image Viewer Modal */}
+      {viewingImage && (
+        <div 
+          className="fixed inset-0 z-[60] bg-black/90 flex items-center justify-center p-4"
+          onClick={() => setViewingImage(null)}
+        >
+          <div 
+            className="relative w-full h-full flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-3">
+                <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                  viewingImage.type === 'vertical' ? 'bg-orange-100' : 'bg-blue-100'
+                }`}>
+                  <svg className={`w-5 h-5 ${
+                    viewingImage.type === 'vertical' ? 'text-orange-600' : 'text-blue-600'
+                  }`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                  </svg>
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold text-white">
+                    {viewingImage.type === 'vertical' ? 'Vertical Image' : 'Horizontal Image'}
+                  </h3>
+                  <p className="text-sm text-gray-300">
+                    {viewingImage.type === 'vertical' ? '500x750 pixels' : '1280x640 pixels'}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setViewingImage(null)}
+                className="p-2 text-white hover:bg-white/10 rounded-lg transition-colors"
+                aria-label="Close image viewer"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            {/* Image Container */}
+            <div className="flex-1 flex items-center justify-center overflow-auto">
+              <div className="relative max-w-full max-h-full">
+                <img
+                  src={viewingImage.url}
+                  alt={viewingImage.type === 'vertical' ? 'Vertical event image' : 'Horizontal event image'}
+                  className="max-w-full max-h-full object-contain rounded-lg shadow-2xl"
+                  style={{
+                    maxWidth: viewingImage.type === 'vertical' ? '500px' : '1280px',
+                    maxHeight: viewingImage.type === 'vertical' ? '750px' : '640px',
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* Footer Info */}
+            <div className="mt-4 text-center">
+              <p className="text-sm text-gray-400">
+                Click outside or press ESC to close
+              </p>
             </div>
           </div>
         </div>

@@ -34,7 +34,6 @@ function BookingContent() {
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [subscriptionCount, setSubscriptionCount] = useState(0);
   const [posts, setPosts] = useState<any[]>([]);
-  const [showPosts, setShowPosts] = useState(false);
   const [loadingPosts, setLoadingPosts] = useState(false);
   
   // Interest state
@@ -42,9 +41,15 @@ function BookingContent() {
   const [interestCount, setInterestCount] = useState(0);
   const [loadingInterest, setLoadingInterest] = useState(false);
   
+  // Header state
+  const [user, setUser] = useState<any>(null);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [showProfileDropdown, setShowProfileDropdown] = useState(false);
+  
   const searchParams = useSearchParams();
   const router = useRouter();
   const seatMapRef = useRef<HTMLDivElement | null>(null);
+  const [isClient, setIsClient] = useState(false);
 
 
   // Load available categories for random selection
@@ -120,7 +125,6 @@ function BookingContent() {
       if (response.ok) {
         setIsSubscribed(true);
         setSubscriptionCount(prev => prev + 1);
-        // Load posts after subscribing
         loadPosts();
       }
     } catch (error) {
@@ -137,7 +141,6 @@ function BookingContent() {
       if (response.ok) {
         setIsSubscribed(false);
         setSubscriptionCount(prev => Math.max(0, prev - 1));
-        setShowPosts(false);
       }
     } catch (error) {
       console.error('Error unsubscribing:', error);
@@ -163,14 +166,27 @@ function BookingContent() {
   const handleInterestToggle = async () => {
     try {
       setLoadingInterest(true);
-      const response = await authenticatedFetch(`/api/events/${eventId}/interest`, {
-        method: isInterested ? 'PUT' : 'POST'
-      });
-      
-      if (response.ok) {
-        setIsInterested(!isInterested);
-        setInterestCount(prev => isInterested ? Math.max(0, prev - 1) : prev + 1);
+      const token = localStorage.getItem('userToken');
+      if (!token) {
+        setLoadingInterest(false);
+        return;
       }
+      await fetch(`/api/events/${eventId}/interest`, {
+        method: isInterested ? 'PUT' : 'POST',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+  
+      // Fetch updated user action state
+      let userId = null;
+      try {
+        userId = JSON.parse(localStorage.getItem('user'))?.id;
+      } catch (e) {}
+      const userRes = await fetch(`/api/user/${userId}/action?eventId=${eventId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await userRes.json();
+      setIsInterested(!!data.intrest);
+      setInterestCount(typeof data.total_intrest === 'number' ? data.total_intrest : 0);
     } catch (error) {
       console.error('Error toggling interest:', error);
     } finally {
@@ -178,16 +194,132 @@ function BookingContent() {
     }
   };
 
-  const loadInterestData = async () => {
-    try {
-      const response = await authenticatedFetch(`/api/events/${eventId}/interest`);
-      if (response.ok) {
-        const interestData = await response.json();
-        setInterestCount(interestData.count || 0);
-        setIsInterested(interestData.isInterested || false);
+
+  // Check for user authentication
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const ownerToken = localStorage.getItem("ownerToken");
+      const orgToken = localStorage.getItem("orgToken");
+      const gatekeeperToken = localStorage.getItem("gatekeeper_token");
+      const userToken = localStorage.getItem("userToken");
+      
+      const loggedIn = Boolean(ownerToken || orgToken || gatekeeperToken || userToken);
+      setIsLoggedIn(loggedIn);
+
+      if (loggedIn) {
+        // Try to get user data from localStorage
+        const ownerUser = localStorage.getItem("ownerUser");
+        const orgUser = localStorage.getItem("orgUser");
+        const gatekeeperData = localStorage.getItem("gatekeeper_data");
+        const userData = localStorage.getItem("user");
+
+        if (ownerUser) {
+          setUser(JSON.parse(ownerUser));
+        } else if (orgUser) {
+          setUser(JSON.parse(orgUser));
+        } else if (gatekeeperData) {
+          const data = JSON.parse(gatekeeperData);
+          setUser(data.gateKeeper);
+        } else if (userData) {
+          setUser(JSON.parse(userData));
+        }
       }
-    } catch (error) {
-      console.error('Error loading interest data:', error);
+    }
+  }, []);
+
+  // Sync interest/subscription state and counts on mount (after state declarations):
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isClient || !eventId) return;
+
+    // Load public counts (available to everyone)
+    const loadPublicCounts = async () => {
+      try {
+        // Fetch interest count
+        const interestResponse = await authenticatedFetch(`/api/events/${eventId}/interest`);
+        if (interestResponse.ok) {
+          const interestCount = await interestResponse.json();
+          setInterestCount(typeof interestCount === 'number' ? interestCount : 0);
+        }
+
+        // Fetch subscription count
+        const subscriptionResponse = await authenticatedFetch(`/api/events/${eventId}/subscription`);
+        if (subscriptionResponse.ok) {
+          const subscriptionCount = await subscriptionResponse.json();
+          setSubscriptionCount(typeof subscriptionCount === 'number' ? subscriptionCount : 0);
+        }
+      } catch (error) {
+        console.error('Error loading public counts:', error);
+      }
+    };
+
+    // Load user-specific status (only for logged-in users)
+    const loadUserStatus = async () => {
+    let userId = null;
+    try {
+      userId = JSON.parse(localStorage.getItem('user'))?.id;
+    } catch (e) {}
+    const token = localStorage.getItem('userToken');
+      
+    if (!userId || !token) return;
+
+      try {
+        const response = await fetch(`/api/user/${userId}/action?eventId=${eventId}`, {
+      headers: { Authorization: `Bearer ${token}` }
+        });
+        const data = await response.json();
+        console.log('USER ACTION RESPONSE:', data);
+        
+        if (!data || data.error) return;
+        
+        // Update user's personal subscription/interest status
+        setIsSubscribed(!!data.subscription);
+        setIsInterested(!!data.intrest);
+        
+        // Update counts from user action endpoint if available (more accurate)
+        if (typeof data.total_intrest === 'number') {
+          setInterestCount(data.total_intrest);
+        }
+        if (typeof data.total_subscription === 'number') {
+          setSubscriptionCount(data.total_subscription);
+        }
+      } catch (error) {
+        console.error('Error loading user action data:', error);
+      }
+    };
+
+    // Load public counts first (for all users), then user-specific status
+    loadPublicCounts();
+    loadUserStatus();
+  }, [isClient, eventId]);
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+      if (!target.closest('.profile-dropdown')) {
+        setShowProfileDropdown(false);
+      }
+    };
+
+    if (showProfileDropdown) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [showProfileDropdown]);
+
+  const handleLogout = () => {
+    if (typeof window !== "undefined") {
+      localStorage.clear();
+      setUser(null);
+      setIsLoggedIn(false);
+      router.push('/home');
     }
   };
 
@@ -266,19 +398,8 @@ function BookingContent() {
           setBooked(bookedSeats);
         }
 
-        // Load subscription count
-        try {
-          const subscriptionResponse = await authenticatedFetch(`/api/events/${eventId}/subscription`);
-          if (subscriptionResponse.ok) {
-            const subscriptionData = await subscriptionResponse.json();
-            setSubscriptionCount(subscriptionData);
-          }
-        } catch (error) {
-          console.error('Error loading subscription count:', error);
-        }
-
-        // Load interest data
-        await loadInterestData();
+        // Note: Interest and subscription counts are loaded via the useEffect with [isClient, eventId] dependencies
+        // This ensures a single source of truth and prevents race conditions
 
       } catch (err: any) {
         setError(err.message || 'Failed to load event data');
@@ -395,23 +516,180 @@ function BookingContent() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-100">
-      {/* Event Info Banner - Enhanced with Subscribe Button */}
-      <div className="bg-white/80 backdrop-blur-md shadow-lg border-b border-white/20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div className="flex items-center justify-between">
+      {/* Header */}
+      <header className="sticky top-0 z-20 bg-white border-b border-white/20 h-20">
+        <div className="max-w-7xl mx-auto px-4 py-2 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-16">
             <div className="flex items-center gap-4">
-              {/* Back Button */}
+              <img src="/logo.png" alt="BookMySeat" width={140} height={56} />
+              <div className="hidden md:block h-6 w-px bg-gray-200" />
+              
+              {/* Home Button */}
               <button 
                 onClick={() => router.push('/home')}
-                className="flex items-center justify-center w-10 h-10 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-all duration-200"
-                title="Back to Events"
+                className="flex items-center gap-2 px-4 py-2 hover:bg-gray-100 rounded-lg transition-colors group"
               >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                <svg
+                  className="w-5 h-5 text-[#f09536]"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"
+                  />
                 </svg>
+                <div className="text-left">
+                  <div className="text-sm font-semibold text-gray-900">
+                    Back to Home
+                  </div>
+                </div>
               </button>
+            </div>
+
+            {isLoggedIn ? (
+              <div className="relative profile-dropdown">
+                <button
+                  onClick={() => setShowProfileDropdown(!showProfileDropdown)}
+                  className="flex items-center gap-2 hover:bg-gray-100 rounded-lg p-2 transition-colors"
+                >
+                  <div className="w-8 h-8 bg-[#f09536] rounded-full flex items-center justify-center">
+                    <span className="text-white font-semibold text-sm">
+                      {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
+                    </span>
+                  </div>
+                  <div className="hidden md:block">
+                    <p className="text-sm font-medium text-gray-900">
+                      {user?.name || 'User'}
+                    </p>
+                  </div>
+                  <svg 
+                    className={`w-4 h-4 text-gray-500 transition-transform ${showProfileDropdown ? 'rotate-180' : ''}`}
+                    fill="none" 
+                    stroke="currentColor" 
+                    viewBox="0 0 24 24"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+
+                {/* Dropdown Menu */}
+                {showProfileDropdown && (
+                  <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-lg border border-gray-200 py-2 z-50">
+                    {/* Profile Header */}
+                    <div className="px-4 py-3 border-b border-gray-100">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 bg-[#f09536] rounded-full flex items-center justify-center">
+                          <span className="text-white font-semibold">
+                            {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
+                          </span>
+                        </div>
+                        <div>
+                          <p className="text-sm font-semibold text-gray-900">
+                            {user?.name || 'User'}
+                          </p>
+                          <p className="text-xs text-gray-500">
+                            {user?.email || 'No email'}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Manage Profile Button */}
+                    <div className="px-4 py-2">
+                      <button
+                        onClick={() => {
+                          setShowProfileDropdown(false);
+                          router.push('/profile');
+                        }}
+                        className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                        </svg>
+                        Manage Profile
+                      </button>
+                    </div>
+
+                    {/* Sign Out Button */}
+                    <div className="px-4 py-2 border-t border-gray-100">
+                      <button
+                        onClick={handleLogout}
+                        className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors flex items-center gap-2"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                        </svg>
+                        Sign Out
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => router.push('/login')}
+                className="px-6 py-2 bg-[#f09536] hover:bg-[#f09536]/80 text-white font-semibold rounded-xl transition-all duration-300 shadow-lg hover:shadow-xl"
+              >
+                Sign In
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+
+      {/* Event Image and Details Section */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div className="bg-white rounded-xl p-8 shadow-sm border border-gray-200">
+          {event.horizontal_image ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+              {/* Horizontal Image on Left */}
+              <div className="relative w-full rounded-lg overflow-hidden">
+                <img
+                  src={event.horizontal_image}
+                  alt={event.name}
+                  className="w-full h-full object-contain object-left"
+                />
+              </div>
               
-              {/* Event Info */}
+              {/* Event Details on Right */}
+              <div className="flex flex-col justify-center space-y-4">
+                <h1 className="text-3xl font-bold text-gray-900">{event.name}</h1>
+                
+                <div className="flex flex-col gap-3 text-gray-600">
+                  {event?.eventtype !== 'viewonly' && (
+                    <div className="flex items-center gap-2">
+                      <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                      </svg>
+                      <span className="font-medium">
+                        {new Date(event.date).toLocaleDateString('en-US', { 
+                          weekday: 'long', 
+                          year: 'numeric', 
+                          month: 'long', 
+                          day: 'numeric' 
+                        })}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                    <span className="font-medium">
+                      {event.locationData?.address || event.venue || 'Location TBD'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
               <div className="flex items-center gap-4">
                 <div className="p-3 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-xl shadow-lg">
                   <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -439,47 +717,59 @@ function BookingContent() {
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                       </svg>
-                      <span className="font-medium">{event.venue}</span>
+                      <span className="font-medium">
+                        {event.locationData?.address || event.venue || 'Location TBD'}
+                      </span>
                     </div>
                   </div>
                 </div>
               </div>
+          )}
+          
+          {/* Event Description */}
+          {event.description && (
+            <div className="mt-6 pt-6 border-t border-gray-200">
+              <h3 className="text-xl font-bold text-gray-900 mb-4">About This Event</h3>
+              <p className="text-gray-700 leading-relaxed whitespace-pre-wrap">{event.description}</p>
             </div>
+          )}
+        </div>
+      </div>
 
-            {/* Subscribe Button and Posts Toggle */}
-            <div className="flex items-center gap-3">
-              <div className="text-right">
-                <div className="text-sm text-gray-600">{subscriptionCount} subscribers</div>
-                <div className="text-xs text-gray-500">Get event updates</div>
+      {/* Interest and Subscribe Section */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* Interest Card */}
+          <InterestCard
+            interestCount={interestCount}
+            isInterested={isInterested}
+            onInterestToggle={handleInterestToggle}
+            loading={loadingInterest}
+          />
+
+          {/* Subscribe Section */}
+          <div className="bg-white rounded-xl p-6 shadow-md border border-gray-200">
+            <div className="flex items-center justify-between h-full">
+              <div>
+                <div className="text-lg font-semibold text-gray-900">{subscriptionCount}</div>
+                <div className="text-sm text-gray-600">subscribers</div>
               </div>
               
               {!isSubscribed ? (
                 <button
                   onClick={handleSubscribe}
-                  className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-blue-500 to-indigo-600 text-white rounded-lg hover:from-blue-600 hover:to-indigo-700 transition-all duration-200 shadow-lg hover:shadow-xl"
+                  className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
                 >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-5 5-5-5h5v-12h-5l5-5 5 5h-5v12z" />
-                  </svg>
                   Subscribe
                 </button>
               ) : (
                 <div className="flex items-center gap-2">
                   <button
-                    onClick={() => setShowPosts(!showPosts)}
-                    className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-green-500 to-emerald-600 text-white rounded-lg hover:from-green-600 hover:to-emerald-700 transition-all duration-200 shadow-lg hover:shadow-xl"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
-                    </svg>
-                    {showPosts ? 'Hide Posts' : 'View Posts'}
-                  </button>
-                  <button
                     onClick={handleUnsubscribe}
-                    className="px-3 py-2 text-gray-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all duration-200"
+                    className="px-3 py-2 text-gray-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
                     title="Unsubscribe"
                   >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                     </svg>
                   </button>
@@ -490,66 +780,16 @@ function BookingContent() {
         </div>
       </div>
 
-      {/* Event Image and Description Section */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <div className="bg-white/95 backdrop-blur-sm rounded-2xl p-6 shadow-2xl ring-1 ring-slate-200/50 border border-slate-100">
-          {/* Horizontal Image Display */}
-          {event.horizontal_image && (
-            <div className="mb-8">
-              <div className="relative w-full aspect-[2/1] rounded-2xl overflow-hidden shadow-2xl group">
-                <img
-                  src={event.horizontal_image}
-                  className="w-full h-full object-contain transition-transform duration-500"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent"></div>
-              </div>
-            </div>
-          )}
-          
-          {/* Event Description */}
-          {event.description && (
-            <div className="mb-6">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="p-2 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-lg">
-                  <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                  </svg>
-                </div>
-                <h3 className="text-xl font-bold text-gray-900">About This Event</h3>
-              </div>
-              <div className="bg-gradient-to-r from-gray-50 to-blue-50 rounded-xl p-6 border border-gray-200">
-                <p className="text-gray-700 leading-relaxed whitespace-pre-wrap text-base">{event.description}</p>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Interest Card - Display before subscribers */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-        <InterestCard
-          interestCount={interestCount}
-          isInterested={isInterested}
-          onInterestToggle={handleInterestToggle}
-          loading={loadingInterest}
-        />
-      </div>
-
-      {/* Posts Section - Show when subscribed and posts are toggled */}
-      {isSubscribed && showPosts && (
+      {/* Posts Section */}
+      {isSubscribed && (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div className="bg-white/95 backdrop-blur-sm rounded-2xl p-6 shadow-2xl ring-1 ring-slate-200/50 border border-slate-100">
+          <div className="bg-white rounded-xl p-6 shadow-md border border-gray-200">
             <div className="flex items-center justify-between mb-6">
-              <h3 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-                <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
-                </svg>
-                Event Updates & Posts
-              </h3>
+              <h3 className="text-xl font-bold text-gray-900">Event Updates</h3>
               <button
                 onClick={loadPosts}
                 disabled={loadingPosts}
-                className="px-3 py-1 text-sm text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-all duration-200 disabled:opacity-50"
+                className="px-3 py-1 text-sm text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors disabled:opacity-50"
               >
                 {loadingPosts ? 'Loading...' : 'Refresh'}
               </button>
@@ -561,17 +801,17 @@ function BookingContent() {
                 <p className="text-gray-600 mt-2">Loading posts...</p>
               </div>
             ) : posts.length > 0 ? (
-              <div className="space-y-6">
+              <div className="space-y-4">
                 {posts.map((post, index) => (
-                  <div key={post._id || index} className="bg-gradient-to-r from-gray-50 to-blue-50 rounded-xl p-6 border border-gray-200">
+                  <div key={post._id || index} className="bg-gray-50 rounded-lg p-4 border border-gray-200">
                     <div className="flex items-start gap-4">
                       <img 
                         src={post.image} 
                         alt="Post" 
-                        className="w-24 h-24 object-cover rounded-lg shadow-md flex-shrink-0" 
+                        className="w-20 h-20 object-cover rounded-lg flex-shrink-0" 
                       />
                       <div className="flex-1">
-                        <p className="text-gray-800 leading-relaxed mb-3">{post.description}</p>
+                        <p className="text-gray-800 leading-relaxed mb-2">{post.description}</p>
                         <div className="flex items-center justify-between text-sm text-gray-500">
                           <span>Posted by {post.createdBy?.user_role || 'Organizer'}</span>
                           <span>{new Date(post.createdAt).toLocaleDateString()}</span>
@@ -583,9 +823,6 @@ function BookingContent() {
               </div>
             ) : (
               <div className="text-center py-8 text-gray-500">
-                <svg className="w-12 h-12 mx-auto mb-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
-                </svg>
                 <p>No posts available yet. Check back later for updates!</p>
               </div>
             )}
@@ -593,79 +830,33 @@ function BookingContent() {
         </div>
       )}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="max-w-6xl mx-auto">
-          {/* Seat Map - Full Width */}
-          <div>
-            {/* Seat Map */}
-            {event?.eventtype !== 'viewonly' && (
-            <div className="bg-white/95 backdrop-blur-sm rounded-2xl p-6 shadow-2xl ring-1 ring-slate-200/50 border border-slate-100">
+
+
+  
+
+
+      {/* Seat Map Section */}
+      {event?.eventtype !== 'viewonly' && (
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
               {auditorium.length > 0 ? (
                 <div>
-                  {/* Enhanced Header */}
-                  {/* Select Your Seats Section - Hide for view-only events */}
+                  {/* Header */}
                   {event?.eventtype !== 'viewonly' && (
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 bg-gradient-to-r from-green-500 to-emerald-600 rounded-lg">
-                        <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
-                        </svg>
-                      </div>
-                      <div>
-                        <h2 className="text-xl font-bold text-gray-900">
-                          {randomMode ? 'Random Seat Selection' : randomSeatsSelected ? 'Seats Selected' : 'Select Your Seats'}
-                        </h2>
-                        <p className="text-sm text-gray-600">
-                          {randomMode 
-                            ? 'Choose a category and number of seats for automatic assignment' 
-                            : randomSeatsSelected
-                            ? 'Your seats have been automatically assigned'
-                            : 'Click on available seats to select them or use random selection'
-                          }
-                        </p>
-                      </div>
+                    <div>
+                      <h2 className="text-xl font-bold text-gray-900">
+                        {randomMode ? 'Random Seat Selection' : randomSeatsSelected ? 'Seats Selected' : 'Select Your Seats'}
+                      </h2>
+                      <p className="text-sm text-gray-600 mt-1">
+                        {randomMode 
+                          ? 'Choose a category and number of seats for automatic assignment' 
+                          : randomSeatsSelected
+                          ? 'Your seats have been automatically assigned'
+                          : 'Click on available seats to select them'
+                        }
+                      </p>
                     </div>
-
-                    {/* Enhanced Zoom Controls - Hidden in random mode or after random seats selected */}
-                    {!randomMode && !randomSeatsSelected && (
-                      <div className="flex items-center gap-3">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium text-gray-700">Zoom</span>
-                          <div className="inline-flex items-stretch rounded-lg border border-gray-300 overflow-hidden shadow-sm">
-                            <button
-                              type="button"
-                              aria-label="Zoom out"
-                              onClick={() => setZoom(z => Math.max(0.5, Math.round((z - 0.1) * 10) / 10))}
-                              className="px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
-                              title="Zoom Out"
-                            >
-                              −
-                            </button>
-                            <span className="px-4 py-2 text-sm min-w-[4rem] text-center select-none bg-white font-medium border-x border-gray-300">
-                              {Math.round(zoom * 100)}%
-                            </span>
-                            <button
-                              type="button"
-                              aria-label="Zoom in"
-                              onClick={() => setZoom(z => Math.min(2, Math.round((z + 0.1) * 10) / 10))}
-                              className="px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
-                              title="Zoom In"
-                            >
-                              +
-                            </button>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setZoom(1)}
-                            className="px-3 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 text-sm font-medium transition-colors"
-                            title="Reset Zoom"
-                          >
-                            Reset
-                          </button>
-                        </div>
-                      </div>
-                    )}
                     </div>
                   )}
 
@@ -849,12 +1040,10 @@ function BookingContent() {
                     </div>
                   )}
 
-                  {/* Seat Map Container - Show for manual booking type or when not in random mode, but not for view-only */}
+                  {/* Seat Map Container */}
                   {event?.eventtype !== 'viewonly' && ((event?.bookingtype === 'manual') || (!randomMode && !randomSeatsSelected)) && (
-                    <div className="bg-gradient-to-br from-gray-50 to-blue-50 rounded-2xl p-6 border-2 border-gray-200 shadow-lg">
-                      <div className="mb-4 text-center">
-                      </div>
-                      <div ref={seatMapRef} data-seatmap="true" className="bg-white rounded-xl p-4 shadow-inner">
+                    <div className="bg-gray-50 rounded-lg p-4">
+                      <div ref={seatMapRef} data-seatmap="true" className="bg-white rounded-lg p-4">
                         <SeatMap
                           rows={auditorium}
                           booked={booked}
@@ -868,52 +1057,16 @@ function BookingContent() {
                           headerAlignments={headerAlignments}
                           columnOffsets={columnOffsets}
                           interactionMode="book"
+                          alphabetPosition={auditoriumMeta?.alphabetPosition || 'center'}
+                          stagePosition={auditoriumMeta?.stagePosition || { x: 0, y: 0 }}
+                          seatLayoutPosition={auditoriumMeta?.seatLayoutPosition || { x: 0, y: 0 }}
+                          alphabetOffset={auditoriumMeta?.alphabetOffset || { x: 0, y: 0 }}
                         />
                       </div>
                     </div>
                   )}
 
-                  {/* Booking Summary Button */}
-                  {selected.length > 0 && (
-                    <div className="mt-8 flex justify-center">
-                      <div className="bg-gradient-to-r from-green-500 to-emerald-600 rounded-2xl p-1 shadow-2xl">
-                        <button
-                          type="button"
-                          className="bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white px-8 py-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-105 active:scale-95 font-bold text-lg flex items-center gap-6 min-w-[350px] justify-center"
-                          onClick={() => {
-                            // Navigate to food selection page
-                            const params = new URLSearchParams({
-                              event: eventId,
-                              seats: selected.join(','),
-                              total: total.toString()
-                            });
-                            router.push(`/booking/food?${params.toString()}`);
-                          }}
-                        >
-                          <div className="flex items-center gap-4">
-                            <div className="p-3 bg-white/20 rounded-xl">
-                              <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                              </svg>
-                            </div>
-                            <div className="text-left">
-                              <div className="text-sm opacity-90 font-medium">
-                                {randomSeatsSelected ? 'Selected Seats' : 'Selected Seats'}: {selected.join(', ')}
-                              </div>
-                              <div className="text-2xl font-bold">Total: ₹{total}</div>
-                            </div>
-                            <div className="p-3 bg-white/20 rounded-xl">
-                              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
-                              </svg>
-                            </div>
-                          </div>
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Legend - Hidden in random mode, after random seats selected, or for view-only events */}
+                  {/* Legend - move up above the pay button */}
                   {!randomMode && !randomSeatsSelected && event?.eventtype !== 'viewonly' && (
                     <div className="mt-6 flex flex-wrap justify-center items-center gap-6 text-sm">
                       <div className="flex items-center gap-2">
@@ -934,6 +1087,32 @@ function BookingContent() {
                       </div>
                     </div>
                   )}
+
+                  {/* Booking Summary Button fixed at bottom */}
+                  {selected.length > 0 && (
+                    <>
+                      <div className="fixed bottom-0 left-0 right-0 z-50 bg-white border-t shadow-[0_-2px_10px_rgba(0,0,0,0.06)]">
+                        <div className="max-w-6xl mx-auto px-4 py-3 flex justify-center">
+                          <button
+                            type="button"
+                            className="bg-[#f09536] hover:bg-[#f09536]/80 text-white px-8 py-4 rounded-lg shadow-md hover:shadow-lg transition-all font-semibold text-lg flex items-center gap-4"
+                            onClick={() => {
+                              const params = new URLSearchParams({
+                                event: eventId,
+                                seats: selected.join(','),
+                                total: total.toString()
+                              });
+                              router.push(`/booking/food?${params.toString()}`);
+                            }}
+                          >
+                            <div className="text-lg font-bold">Pay ₹{total}</div>
+                          </button>
+                        </div>
+                      </div>
+                      {/* Spacer so content isn't hidden behind fixed bar */}
+                      <div className="h-20"></div>
+                    </>
+                  )}
                 </div>
               ) : (
                 <div className="text-center py-16">
@@ -952,11 +1131,9 @@ function BookingContent() {
                   </button>
                 </div>
               )}
-            </div>
-            )}
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
