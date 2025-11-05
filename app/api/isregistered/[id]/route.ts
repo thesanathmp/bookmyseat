@@ -25,7 +25,7 @@ const current_userid = req.headers.get("user-id");
     userregistration_sts=true;
     
     const organiser = await org_collection.findOne({
-      userId:new ObjectId(id)
+      organiserId:new ObjectId(id)
       
     });
     if(organiser){
@@ -35,9 +35,11 @@ const current_userid = req.headers.get("user-id");
 
      let registerdata={
       user_registration:userregistration_sts,
-      organiser_registration:organiserregistration_sts
+      organiser_registration:organiserregistration_sts,
+      role:current_userrole
 
      }
+     
 
     return NextResponse.json({registerdata});
 
