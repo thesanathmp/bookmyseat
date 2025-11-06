@@ -190,6 +190,9 @@ const res = await collection.insertOne({name: district.name});
 }
 
 
+
+
+
 async function initializeDatabase() {
   try {
     // const users = await createDefaultOrganiser();
