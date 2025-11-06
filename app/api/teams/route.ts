@@ -33,6 +33,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Team name is required" }, { status: 400 });
     }
 
+    const isexists= await db.collection("Teams").findOne({name : {$eq: name}}); 
+    if(isexists){
+        return NextResponse.json({ error: "Team name already exists." }, { status: 400 });
+    }
+
     //  Handle organiser(s)
     const organiserIds =
       organiserRaw && organiserRaw.startsWith("[")

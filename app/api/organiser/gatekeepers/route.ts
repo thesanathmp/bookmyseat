@@ -1,95 +1,135 @@
-import clientPromise from "@/lib/mongo_db";
 import { NextRequest, NextResponse } from "next/server";
+import { MongoClient, ObjectId } from "mongodb";
 import bcrypt from "bcryptjs";
 
-export async function POST(req: NextRequest) {
+export async function POST(req: Request) {
   try {
-    // Parse JSON body from the incoming POST request
-    const { gatekeeper } = await req.json();
 
-    // Connect to MongoDB
-    const client = await clientPromise;
-    const db = client.db("bookmyseat");
+    const current_userid = req.headers.get("user-id");
+    const current_userrole = req.headers.get("user-role");
+    const uri = process.env.DATABASE_URL;
+    if (!uri) throw new Error("DATABASE_URL missing in .env.local");
 
-    // Destructure fields from organiser object
-    const { email, name, role, mobile, password } = gatekeeper;
+    const client = new MongoClient(uri);
+    await client.connect();
+    const db = client.db();
 
-    // Validate required fields
-    if (!email || !mobile || !name || !role || !password) {
+    const body = await req.json();
+    const {
+      username,
+      password,
+      isUniversal = false,
+      assignedEvents = [],
+     
+    } = body;
+
+    // 🧩 Validate fields
+    const usernameRegex =
+      /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
+    if (!usernameRegex.test(username)) {
       return NextResponse.json(
-        { error: "Please fill all required fields." },
-        { status: 400 } // Bad Request
+        {
+          error:
+            "Username must have at least 8 chars, one uppercase, one lowercase, one number, one special character.",
+        },
+        { status: 400 }
       );
     }
 
-    // Check if a user with same email or mobile already exists
-    const user = await db.collection("User").findOne({
-      $or: [{ email: gatekeeper.email }, { mobile: gatekeeper.mobile }],
+    if (!password || password.length < 8) {
+      return NextResponse.json(
+        { error: "Password must be at least 8 characters long." },
+        { status: 400 }
+      );
+    }
+
+   
+
+    // 🧮 Check if username already exists
+    const existing = await db.collection("Gatekeeper").findOne({ username });
+    if (existing) {
+      return NextResponse.json(
+        { error: "Gatekeeper username already exists." },
+        { status: 409 }
+      );
+    }
+
+    // 🔐 Hash password
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    let isActive = false;
+    let validatedEvents: ObjectId[] = [];
+
+    // ✅ If universal → no event validation
+    if (isUniversal) {
+      isActive = true;
+    } else if (Array.isArray(assignedEvents) && assignedEvents.length > 0) {
+      const eventObjectIds = assignedEvents.map((id: string) => new ObjectId(id));
+      const events = await db
+        .collection("Event")
+        .find({ _id: { $in: eventObjectIds } })
+        .toArray();
+
+      if (events.length !== assignedEvents.length) {
+        return NextResponse.json(
+          { error: "One or more assigned events do not exist." },
+          { status: 400 }
+        );
+      }
+
+      // Check bookingtype
+      const hasBooking = events.some((ev) => ev.bookingtype === "booking");
+      isActive = hasBooking;
+      validatedEvents = eventObjectIds;
+    }
+
+    // 🧾 Insert gatekeeper
+    const result = await db.collection("Gatekeeper").insertOne({
+      username,
+      password: hashedPassword,
+      isUniversal,
+      assignedEvents: validatedEvents,
+      createdBy:{
+    "user_id": current_userid,
+    "user_role": current_userrole
+  },
+      active: isActive,
+      createdAt: new Date(),
     });
 
-    // Hash the password before storing it in the database
-    const hashedPassword = await bcrypt.hash(password, 12);
+    await client.close();
 
-    // If user already exists, return a message
-    if (user) {
-      return NextResponse.json(
-        {
-          message: "User Already Exists",
-        },
-        { status: 200 }
-      );
-    } else if (!user) {
-      // Count existing users to generate a simple unique orgId
-      let count = await db.collection("User").countDocuments();
-
-      const current_userid = req.headers.get("user-id");
-      const current_userrole = req.headers.get("user-role");
-
-      // Insert new organiser into the User collection
-      const newuser = await db.collection("User").insertOne({
-        name: name, // organiser's name
-        email: email, // organiser's email
-        password: hashedPassword, // hashed password
-        mobile: mobile, // organiser's mobile
-        role: "GATEKEEPER", // role set to ORGANISER
-        status: "ACTIVE", // default status
-        orgId: "org_gatekeeper_" + count, // generate orgId based on count
-        createdBy: {
-          user_id: current_userid,
-          user_role: current_userrole,
-        },
-        createdAt: new Date(), // current timestamp
-      });
-
-      // Return success response
-      return NextResponse.json(
-        {
-          message: "Gatekeeper Created Successfully!!",
-        },
-        { status: 200 }
-      );
-    }
-  } catch (error) {
-    // Catch any server errors and return 500 response
     return NextResponse.json(
       {
-        error: String(error),
+        message: "✅ Gatekeeper registered successfully",
+        id: result.insertedId,
+        active: isActive,
       },
+      { status: 201 }
+    );
+  } catch (err: any) {
+    console.error("❌ Gatekeeper registration error:", err);
+    return NextResponse.json(
+      { error: "Failed to register gatekeeper", details: err.message },
       { status: 500 }
     );
   }
 }
 
+
+
 export async function GET(req: NextRequest) {
   try {
     // Connect to MongoDB
-    const client = await clientPromise;
+     const uri = process.env.DATABASE_URL;
+    if (!uri) throw new Error("DATABASE_URL missing in .env.local");
+    const client = new MongoClient(uri);
     const db = client.db("bookmyseat");
 
     // Check if a user with same email or mobile already exists
     const user = await db
-      .collection("User")
-      .find({ role: "GATEKEEPER" })
+      .collection("Gatekeeper")
+      .find()
       .toArray();
 
     // If user already exists, return a message

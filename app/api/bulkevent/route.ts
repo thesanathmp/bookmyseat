@@ -206,7 +206,7 @@ export async function POST(req: NextRequest) {
         subscriptioncount: 0,
         intrestcount: 0,
         foodItem: false,
-        bookingtype: "view",
+        bookingtype:teamresult.eventtype,
         eventtype: teamresult.eventtype,
         vertical_image: teamresult.defaultimage,
         horizontal_image: teamresult.defaultimage,
