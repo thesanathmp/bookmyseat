@@ -8,6 +8,7 @@ import { CITY_COORDS } from "../../lib/dummy-events";
 import { getUserCoordinates, haversineDistanceKm } from "../../lib/geo";
 import { useRouter } from "next/navigation";
 import NotificationsIcon from '@mui/icons-material/Notifications';
+import { authenticatedFetch } from "@/lib/api-utils";
 
 type SortMode = "distance" | "date";
 
@@ -28,6 +29,7 @@ export default function Home() {
   const [selectedMapLocation, setSelectedMapLocation] = useState<{ lat: number; lng: number; address: string } | null>(null);
   const [showLocationModal, setShowLocationModal] = useState(false);
   const [isOrganiser, setIsOrganiser] = useState(false);
+  const [isAlreadyOrganiser, setIsAlreadyOrganiser] = useState(false);
   const [isUserMode, setIsUserMode] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('organiserMode') === 'user';
@@ -84,6 +86,32 @@ export default function Home() {
       }
     }
   }, []);
+
+  // Check if user is already registered as organiser when in user mode
+  useEffect(() => {
+    const checkOrganiserRegistration = async () => {
+      // Only check if user is logged in, in user mode, and we have a userId
+      if (!isLoggedIn || !isUserMode || !user) return;
+
+      const userId = user._id || user.id;
+      if (!userId) return;
+
+      try {
+        const checkResponse = await authenticatedFetch(`/api/isregistered/${userId}`);
+        if (checkResponse.ok) {
+          const checkData = await checkResponse.json();
+          const registerdata = checkData.registerdata || checkData;
+          setIsAlreadyOrganiser(registerdata.organiser_registration || false);
+        }
+      } catch (error) {
+        console.error('Error checking organiser registration:', error);
+        // On error, assume not registered
+        setIsAlreadyOrganiser(false);
+      }
+    };
+
+    checkOrganiserRegistration();
+  }, [isLoggedIn, isUserMode, user]);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -319,8 +347,8 @@ export default function Home() {
             </div>
 
             <div className="flex items-center gap-2">
-              {/* List Your Show Button - Only visible to authenticated users/organisers */}
-              {isLoggedIn && (
+              {/* List Your Show Button - Only visible to authenticated users/organisers who haven't registered yet */}
+              {isLoggedIn && !(isUserMode && isAlreadyOrganiser) && (
                 <button
                   onClick={() => router.push('/register-show')}
                   className="flex items-center gap-2 px-4 py-2 bg-[#f09536] hover:bg-[#f09536]/90 text-white font-semibold rounded-lg transition-all duration-300 shadow-md hover:shadow-lg"
