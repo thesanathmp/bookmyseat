@@ -9,10 +9,16 @@ import { authenticatedFetch } from '@/lib/api-utils';
 export default function CreateEvent() {
   const [auditoriums, setAuditoriums] = useState<any[]>([]);
   const [auditoriumsLoading, setAuditoriumsLoading] = useState(false);
+  const [districts, setDistricts] = useState<any[]>([]);
+  const [districtsLoading, setDistrictsLoading] = useState(false);
+  const [categories, setCategories] = useState<any[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(false);
   const [name, setName] = useState('');
   const [date, setDate] = useState('');
   const [auditoriumId, setAuditoriumId] = useState('');
   const [description, setDescription] = useState('');
+  const [address, setAddress] = useState('');
+  const [district, setDistrict] = useState('');
   const [locationUrl, setLocationUrl] = useState('');
   const [selectedLocation, setSelectedLocation] = useState<{ lat: number; lng: number; address: string } | null>(null);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
@@ -73,6 +79,48 @@ export default function CreateEvent() {
     };
     loadAuditoriums();
   }, [router]);
+
+  // Load districts on component mount
+  useEffect(() => {
+    const loadDistricts = async () => {
+      try {
+        setDistrictsLoading(true);
+        const response = await fetch('/api/district');
+        if (response.ok) {
+          const data = await response.json();
+          setDistricts(Array.isArray(data) ? data : []);
+        } else {
+          console.error('Failed to load districts');
+        }
+      } catch (e: any) {
+        console.error('Error loading districts:', e);
+      } finally {
+        setDistrictsLoading(false);
+      }
+    };
+    loadDistricts();
+  }, []);
+
+  // Load categories on component mount
+  useEffect(() => {
+    const loadCategories = async () => {
+      try {
+        setCategoriesLoading(true);
+        const response = await fetch('/api/category');
+        if (response.ok) {
+          const data = await response.json();
+          setCategories(Array.isArray(data) ? data : []);
+        } else {
+          console.error('Failed to load categories');
+        }
+      } catch (e: any) {
+        console.error('Error loading categories:', e);
+      } finally {
+        setCategoriesLoading(false);
+      }
+    };
+    loadCategories();
+  }, []);
 
   const handleAuditoriumSelect = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const selectedId = e.target.value;
@@ -143,7 +191,11 @@ export default function CreateEvent() {
       formData.append('date', date);
       formData.append('auditoriumId', auditoriumId);
       formData.append('description', description);
-      formData.append('locationUrl', locationUrl);
+      // Use address from selectedLocation if available, otherwise use address state
+      const finalAddress = selectedLocation?.address || address || '';
+      formData.append('address', finalAddress);
+      formData.append('district', district);
+      formData.append('locationUrl', locationUrl || '');
       formData.append('subscription', subscription.toString());
       formData.append('foodItem', foodItem.toString());
       formData.append('bookingtype', bookingtype);
@@ -193,6 +245,8 @@ export default function CreateEvent() {
       setDate('');
       setAuditoriumId('');
       setDescription('');
+      setAddress('');
+      setDistrict('');
       setLocationUrl('');
       setSelectedLocation(null);
       setSubscription(false);
@@ -353,19 +407,60 @@ export default function CreateEvent() {
               
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Event Category</label>
-                <select
-                  value={eventcategory}
-                  onChange={(e) => setEventcategory(e.target.value)}
+                {categoriesLoading ? (
+                  <div className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-500">
+                    Loading categories...
+                  </div>
+                ) : (
+                  <select
+                    value={eventcategory}
+                    onChange={(e) => setEventcategory(e.target.value)}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+                    required
+                  >
+                    <option value="">Select event category</option>
+                    {categories.map((cat: any) => (
+                      <option key={cat._id || cat.id || cat.name} value={(cat.name || cat).toLowerCase()}>
+                        {cat.name || cat}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Address *</label>
+                <input
+                  type="text"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
                   className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+                  placeholder="Enter event address"
                   required
-                >
-                  <option value="">Select event category</option>
-                  <option value="yakshagana">Yakshagana</option>
-                  <option value="play">Play</option>
-                  <option value="sport">Sport</option>
-                  <option value="experience">Experience</option>
-                  <option value="livestream">Live Stream</option>
-                </select>
+                />
+              </div>
+              
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">District *</label>
+                {districtsLoading ? (
+                  <div className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-500">
+                    Loading districts...
+                  </div>
+                ) : (
+                  <select
+                    value={district}
+                    onChange={(e) => setDistrict(e.target.value)}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+                    required
+                  >
+                    <option value="">Select district</option>
+                    {districts.map((dist: any) => (
+                      <option key={dist._id || dist.id || dist.name} value={dist.name || dist.district || dist}>
+                        {dist.name || dist.district || dist}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
               
               <div>
@@ -592,6 +687,10 @@ export default function CreateEvent() {
         onClose={() => setShowLocationPicker(false)}
         onLocationSelect={(location) => {
           setSelectedLocation(location);
+          // Set address from selected location if address field is empty
+          if (location?.address && !address) {
+            setAddress(location.address);
+          }
           setShowLocationPicker(false);
         }}
         onSaveAddress={handleSaveAddress}

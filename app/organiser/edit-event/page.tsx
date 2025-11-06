@@ -48,14 +48,48 @@ export default function ManageEventsPage() {
           return;
         }
 
+        // Get organizer ID from localStorage
+        const orgUser = localStorage.getItem('orgUser');
+        let organizerId: string | null = null;
+        if (orgUser) {
+          try {
+            const userData = JSON.parse(orgUser);
+            organizerId = userData._id || userData.id || null;
+          } catch (e) {
+            console.error('Error parsing orgUser:', e);
+          }
+        }
+
         setLoading(true);
         setError(null);
 
-        const response = await authenticatedFetch('/api/events');
+        // Build query parameters for /api/events/approve
+        const queryParams = new URLSearchParams();
+        if (organizerId) {
+          queryParams.append('user_id', organizerId);
+        }
+        // Add other optional filters if needed
+        // queryParams.append('approved', 'true');
+        // queryParams.append('priority', 'true');
+        // queryParams.append('search', '');
+        // queryParams.append('startDate', '');
+        // queryParams.append('endDate', '');
+
+        const apiUrl = `/api/events/approve${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
+        const response = await authenticatedFetch(apiUrl);
         
         if (response.ok) {
           const data = await response.json();
-          setEvents(Array.isArray(data) ? data : []);
+          
+          // API returns both events created by organizer and events assigned to organizer
+          // Show all events (created by organizer OR assigned by owner)
+          if (Array.isArray(data)) {
+            console.log('Loaded events for organizer (created + assigned):', data.length, 'events');
+            setEvents(data);
+          } else {
+            console.log('Loaded events:', data.length || 0, 'events');
+            setEvents(Array.isArray(data) ? data : []);
+          }
         } else if (response.status === 401) {
           localStorage.clear();
           router.push('/login');
@@ -341,9 +375,6 @@ export default function ManageEventsPage() {
                   <svg className="w-12 h-12 text-[#f09536]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                   </svg>
-                </div>
-                <div className="absolute -top-2 -right-2 w-8 h-8 bg-[#f09536] rounded-full flex items-center justify-center">
-                  <span className="text-white text-lg">🎪</span>
                 </div>
               </div>
               <h3 className="text-xl font-semibold text-gray-900 mb-2">
