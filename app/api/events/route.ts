@@ -69,7 +69,7 @@ export async function POST(req: Request) {
     const name = formData.get("name")?.toString();
     const date = formData.get("date")?.toString();
     const address=formData.get("address")?.toString();
-    const district=formData.get("district").toString();
+    const district=formData.get("district")?.toString();
     const auditoriumId = formData.get("auditoriumId")?.toString();
     const auditoriumString = formData.get("auditorium")?.toString();
     const customAuditorium = auditoriumString
