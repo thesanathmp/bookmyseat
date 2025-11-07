@@ -7,7 +7,18 @@ import RecentEventsShortcut from '@/components/RecentEventsShortcut';
 import GoogleMapsLocationPicker from '@/components/GoogleMapsLocationPicker';
 import AuthExpiredModal from '@/components/AuthExpiredModal';
 import { authenticatedFetch } from '@/lib/api-utils';
-const EventsByMonthChart = dynamic(() => import('@/components/EventsByMonthChart'), { ssr: false });
+import { LocationData } from '@/types/location';
+const EventsByMonthChart = dynamic(
+  () => import('@/components/EventsByMonthChart').catch((err) => {
+    console.error('Failed to load EventsByMonthChart:', err);
+    // Return a fallback component
+    return { default: () => <div className="w-full h-80 flex items-center justify-center"><div className="text-red-500">Failed to load chart. Please refresh the page.</div></div> };
+  }),
+  { 
+    ssr: false,
+    loading: () => <div className="w-full h-80 flex items-center justify-center"><div className="text-gray-500">Loading chart...</div></div>,
+  }
+);
 const OwnerVisualEditor = dynamic(() => import('../../organiser/visual-editor/page'), { ssr: false });
 
 export default function OwnerDashboard() {
@@ -36,6 +47,9 @@ export default function OwnerDashboard() {
   const [auditoriumsDropdownOpen, setAuditoriumsDropdownOpen] = useState(false);
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
   const [showNotificationDropdown, setShowNotificationDropdown] = useState(false);
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const organisersDropdownRef = useRef<HTMLDivElement>(null);
   const foodsDropdownRef = useRef<HTMLDivElement>(null);
@@ -57,6 +71,13 @@ export default function OwnerDashboard() {
   const [eventDetail, setEventDetail] = useState<any | null>(null);
   const [eventSaving, setEventSaving] = useState(false);
   const [eventDeleting, setEventDeleting] = useState(false);
+  const [editSelectedLocation, setEditSelectedLocation] = useState<LocationData | null>(null);
+  const [editShowLocationPicker, setEditShowLocationPicker] = useState(false);
+  const [editOrganisers, setEditOrganisers] = useState<any[]>([]);
+  const [editOrganisersLoading, setEditOrganisersLoading] = useState(false);
+  const [editSelectedOrganisers, setEditSelectedOrganisers] = useState<string[]>([]);
+  const [editDistricts, setEditDistricts] = useState<any[]>([]);
+  const [editDistrictsLoading, setEditDistrictsLoading] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [eventToDelete, setEventToDelete] = useState<any | null>(null);
   const [showRejectModal, setShowRejectModal] = useState(false);
@@ -113,6 +134,10 @@ export default function OwnerDashboard() {
   // Add edit image states
   const [editVerticalImage, setEditVerticalImage] = useState<File | null>(null);
   const [editHorizontalImage, setEditHorizontalImage] = useState<File | null>(null);
+  const [editVerticalImagePreview, setEditVerticalImagePreview] = useState<string | null>(null);
+  const [editHorizontalImagePreview, setEditHorizontalImagePreview] = useState<string | null>(null);
+  const editVerticalImageInputRef = useRef<HTMLInputElement>(null);
+  const editHorizontalImageInputRef = useRef<HTMLInputElement>(null);
 
   // Close dropdown when clicking outside, but not when in dropdown submenu
   useEffect(() => {
@@ -130,6 +155,70 @@ export default function OwnerDashboard() {
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [activeSection]);
+
+  // Fetch notifications from API
+  const loadNotifications = async () => {
+    try {
+      setNotificationsLoading(true);
+      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      if (!ownerToken) return;
+
+      const res = await authenticatedFetch('/api/notification');
+      if (res.ok) {
+        const data = await res.json();
+        setNotifications(Array.isArray(data.notification) ? data.notification : []);
+        setUnreadCount(data.unreadcount || 0);
+      } else {
+        console.error('Failed to load notifications');
+      }
+    } catch (error) {
+      console.error('Error loading notifications:', error);
+    } finally {
+      setNotificationsLoading(false);
+    }
+  };
+
+  // Mark all notifications as read
+  const markNotificationsAsRead = async () => {
+    try {
+      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      if (!ownerToken) return;
+
+      const res = await authenticatedFetch('/api/notification', {
+        method: 'PUT'
+      });
+      
+      if (res.ok) {
+        // Update local state to reflect read status
+        setNotifications(prev => prev.map(notif => ({ ...notif, isread: true })));
+        setUnreadCount(0);
+      } else {
+        console.error('Failed to mark notifications as read');
+      }
+    } catch (error) {
+      console.error('Error marking notifications as read:', error);
+    }
+  };
+
+  // Load notifications when component mounts to show unread count
+  useEffect(() => {
+    const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+    if (ownerToken) {
+      loadNotifications();
+    }
+  }, []);
+
+  // Load notifications and mark as read when dropdown opens
+  useEffect(() => {
+    if (showNotificationDropdown) {
+      const markAsRead = async () => {
+        await loadNotifications();
+        // Mark notifications as read after loading them
+        await markNotificationsAsRead();
+      };
+      markAsRead();
+    }
+  }, [showNotificationDropdown]);
 
   // Fetch overview metrics
   useEffect(() => {
@@ -768,15 +857,99 @@ export default function OwnerDashboard() {
       if (!selectedEventId) return;
       try {
         setEventDetail(null);
+        setEditSelectedLocation(null);
+        setEditSelectedOrganisers([]);
+        setEditVerticalImage(null);
+        setEditHorizontalImage(null);
+        setEditVerticalImagePreview(null);
+        setEditHorizontalImagePreview(null);
         const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
         const res = await fetch(`/api/events/${selectedEventId}`, {
           headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
         });
         const data = await res.json();
         setEventDetail(data || null);
+        
+        // Initialize location data if available
+        if (data?.locationData) {
+          setEditSelectedLocation(data.locationData);
+        }
+        
+        // Initialize organisers if available
+        if (data?.organisers) {
+          let organisersList: string[] = [];
+          if (Array.isArray(data.organisers)) {
+            organisersList = data.organisers;
+          } else if (typeof data.organisers === 'string') {
+            try {
+              organisersList = JSON.parse(data.organisers);
+            } catch {
+              organisersList = [];
+            }
+          }
+          setEditSelectedOrganisers(organisersList);
+        }
+        
+        // Initialize image previews for existing images
+        if (data?.vertical_image) {
+          const imageUrl = data.vertical_image.startsWith('http') 
+            ? data.vertical_image 
+            : `${window.location.origin}${data.vertical_image}`;
+          setEditVerticalImagePreview(imageUrl);
+        }
+        
+        if (data?.horizontal_image) {
+          const imageUrl = data.horizontal_image.startsWith('http') 
+            ? data.horizontal_image 
+            : `${window.location.origin}${data.horizontal_image}`;
+          setEditHorizontalImagePreview(imageUrl);
+        }
       } catch {}
     };
     fetchEventDetail();
+  }, [selectedEventId]);
+
+  // Load organisers and districts when editing
+  useEffect(() => {
+    if (!selectedEventId) return;
+    
+    const loadEditOrganisers = async () => {
+      try {
+        setEditOrganisersLoading(true);
+        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        if (!ownerToken) return;
+        
+        const res = await authenticatedFetch('/api/owner/organiser/', {
+          headers: { Authorization: `Bearer ${ownerToken}` }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setEditOrganisers(Array.isArray(data.user) ? data.user : []);
+        }
+      } catch (e: any) {
+        console.error('Error loading organisers for edit:', e);
+      } finally {
+        setEditOrganisersLoading(false);
+      }
+    };
+    
+    const loadEditDistricts = async () => {
+      try {
+        setEditDistrictsLoading(true);
+        const response = await fetch('/api/district');
+        if (response.ok) {
+          const data = await response.json();
+          setEditDistricts(Array.isArray(data) ? data : []);
+        }
+      } catch (e: any) {
+        console.error('Error loading districts for edit:', e);
+      } finally {
+        setEditDistrictsLoading(false);
+      }
+    };
+    
+    loadEditOrganisers();
+    loadEditDistricts();
   }, [selectedEventId]);
 
   // Fetch event detail for view mode
@@ -1228,8 +1401,10 @@ export default function OwnerDashboard() {
     const [date, setDate] = useState('');
     const [auditoriumId, setAuditoriumId] = useState('');
     const [description, setDescription] = useState('');
+    const [address, setAddress] = useState('');
+    const [district, setDistrict] = useState('');
     const [locationUrl, setLocationUrl] = useState('');
-    const [selectedLocation, setSelectedLocation] = useState<{ lat: number; lng: number; address: string } | null>(null);
+    const [selectedLocation, setSelectedLocation] = useState<LocationData | null>(null);
     const [showLocationPicker, setShowLocationPicker] = useState(false);
     const [savedAddresses, setSavedAddresses] = useState<string[]>([]);
     const [subscription, setSubscription] = useState(false);
@@ -1248,6 +1423,10 @@ export default function OwnerDashboard() {
     const [organisers, setOrganisers] = useState<any[]>([]);
     const [organisersLoading, setOrganisersLoading] = useState(false);
     const [selectedOrganisers, setSelectedOrganisers] = useState<string[]>([]);
+    const [districts, setDistricts] = useState<any[]>([]);
+    const [districtsLoading, setDistrictsLoading] = useState(false);
+    const [categories, setCategories] = useState<any[]>([]);
+    const [categoriesLoading, setCategoriesLoading] = useState(false);
 
     // Load auditoriums on component mount
     useEffect(() => {
@@ -1314,6 +1493,44 @@ export default function OwnerDashboard() {
       loadOrganisers();
     }, []);
 
+    // Load districts on component mount
+    useEffect(() => {
+      const loadDistricts = async () => {
+        try {
+          setDistrictsLoading(true);
+          const response = await fetch('/api/district');
+          if (response.ok) {
+            const data = await response.json();
+            setDistricts(Array.isArray(data) ? data : []);
+          }
+        } catch (e: any) {
+          console.error('Error loading districts:', e);
+        } finally {
+          setDistrictsLoading(false);
+        }
+      };
+      loadDistricts();
+    }, []);
+
+    // Load categories on component mount
+    useEffect(() => {
+      const loadCategories = async () => {
+        try {
+          setCategoriesLoading(true);
+          const response = await fetch('/api/category');
+          if (response.ok) {
+            const data = await response.json();
+            setCategories(Array.isArray(data) ? data : []);
+          }
+        } catch (e: any) {
+          console.error('Error loading categories:', e);
+        } finally {
+          setCategoriesLoading(false);
+        }
+      };
+      loadCategories();
+    }, []);
+
     const handleSubmit = async (e: React.FormEvent) => {
       e.preventDefault();
       setError(null);
@@ -1332,10 +1549,17 @@ export default function OwnerDashboard() {
         formData.append('date', date);
         formData.append('auditoriumId', auditoriumId);
         formData.append('description', description);
-        formData.append('locationUrl', locationUrl);
+        // Use address from selectedLocation if available, otherwise use address state
+        const finalAddress = selectedLocation?.formatted_address || address || '';
+        formData.append('address', finalAddress);
+        formData.append('district', district || '');
+        formData.append('locationUrl', locationUrl || '');
         formData.append('subscription', subscription.toString());
         formData.append('foodItem', foodItem.toString());
-        formData.append('organisers', selectedOrganisers.join(','));
+        // Always include foods field (empty array if none selected)
+        formData.append('foods', '[]');
+        // Always include organisers field as JSON array string
+        formData.append('organisers', JSON.stringify(selectedOrganisers));
         formData.append('bookingtype', bookingtype);
         formData.append('eventtype', eventtype);
         formData.append('eventcategory', eventcategory);
@@ -1352,9 +1576,9 @@ export default function OwnerDashboard() {
         // Add location data if selected
         if (selectedLocation) {
           formData.append('locationData', JSON.stringify({
+            formatted_address: selectedLocation.formatted_address,
             lat: selectedLocation.lat,
-            lng: selectedLocation.lng,
-            address: selectedLocation.address
+            lng: selectedLocation.lng
           }));
         }
 
@@ -1366,17 +1590,47 @@ export default function OwnerDashboard() {
           body: formData
         });
 
-        const data = await res.json();
+        // Safely parse JSON response
+        let data;
+        try {
+          const text = await res.text();
+          if (!text) {
+            throw new Error('Empty response from server');
+          }
+          data = JSON.parse(text);
+        } catch (parseError) {
+          console.error('Failed to parse response:', parseError);
+          throw new Error('Invalid response from server. Please try again.');
+        }
+
+        // Check for HTTP error status
         if (!res.ok) {
-          throw new Error(data?.error || 'Failed to create event');
+          throw new Error(data?.error || data?.message || 'Failed to create event');
+        }
+
+        // Check for error messages in successful responses (API returns 200 with error messages)
+        // The API returns { message: "Organiser Not Registered." } with status 200 when organiser is not registered
+        if (data?.message === 'Organiser Not Registered.') {
+          throw new Error(data.message);
         }
         
-        setMessage(data?.message || 'Event created successfully');
+        // Check if event was actually created (successful response should have an id)
+        if (!data?.id) {
+          // If no id and we have an error message, throw it
+          if (data?.error || data?.message) {
+            throw new Error(data.error || data.message);
+          }
+          throw new Error('Failed to create event. No event ID returned.');
+        }
+        
+        setMessage('Event created successfully');
         // Reset form
         setName('');
         setDate('');
         setAuditoriumId('');
         setDescription('');
+        setAddress('');
+        setDistrict('');
         setLocationUrl('');
         setSelectedLocation(null);
         setSubscription(false);
@@ -1495,19 +1749,60 @@ export default function OwnerDashboard() {
           
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">Event Category</label>
-            <select
-              value={eventcategory}
-              onChange={(e) => setEventcategory(e.target.value)}
+            {categoriesLoading ? (
+              <div className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-500">
+                Loading categories...
+              </div>
+            ) : (
+              <select
+                value={eventcategory}
+                onChange={(e) => setEventcategory(e.target.value)}
+                className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+                required
+              >
+                <option value="">Select event category</option>
+                {categories.map((cat: any) => (
+                  <option key={cat._id || cat.id || cat.name} value={(cat.name || cat).toLowerCase()}>
+                    {cat.name || cat}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Address *</label>
+            <input
+              type="text"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
               className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+              placeholder="Enter event address"
               required
-            >
-              <option value="">Select event category</option>
-              <option value="yakshagana">Yakshagana</option>
-              <option value="play">Play</option>
-              <option value="sport">Sport</option>
-              <option value="experience">Experience</option>
-              <option value="livestream">Live Stream</option>
-            </select>
+            />
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">District *</label>
+            {districtsLoading ? (
+              <div className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-500">
+                Loading districts...
+              </div>
+            ) : (
+              <select
+                value={district}
+                onChange={(e) => setDistrict(e.target.value)}
+                className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
+                required
+              >
+                <option value="">Select district</option>
+                {districts.map((dist: any) => (
+                  <option key={dist._id || dist.id || dist.name} value={dist.name || dist.district || dist}>
+                    {dist.name || dist.district || dist}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
           
           <div>
@@ -1518,7 +1813,7 @@ export default function OwnerDashboard() {
                   <div className="flex items-start justify-between">
                     <div className="flex-1">
                       <p className="text-sm font-medium text-green-800">Selected Location:</p>
-                      <p className="text-sm text-green-700 mt-1">{selectedLocation.address}</p>
+                      <p className="text-sm text-green-700 mt-1">{selectedLocation.formatted_address}</p>
                       <p className="text-xs text-green-600 mt-1">
                         Coordinates: {selectedLocation.lat.toFixed(6)}, {selectedLocation.lng.toFixed(6)}
                       </p>
@@ -1649,7 +1944,7 @@ export default function OwnerDashboard() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Vertical Image (500x750)</label>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Vertical Image</label>
             <input
               type="file"
               accept="image/*"
@@ -1661,7 +1956,7 @@ export default function OwnerDashboard() {
           </div>
           
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Horizontal Image (1280x640)</label>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Horizontal Image</label>
             <input
               type="file"
               accept="image/*"
@@ -2054,7 +2349,7 @@ export default function OwnerDashboard() {
               
               <div className="flex items-center gap-4">
                 {/* Notifications */}
-                <div className="relative">
+                <div className="relative notification-dropdown">
                   <button
                     onClick={() => {
                       setShowNotificationDropdown((v) => !v); setShowProfileDropdown(false);
@@ -2064,8 +2359,11 @@ export default function OwnerDashboard() {
                     <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                     </svg>
-                    {/* Notification badge */}
-                    <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full"></span>
+                    {unreadCount > 0 && (
+                      <span className="absolute top-1 right-1 flex items-center justify-center min-w-[18px] h-[18px] px-1 text-xs font-semibold text-white bg-red-500 rounded-full">
+                        {unreadCount > 9 ? '9+' : unreadCount}
+                      </span>
+                    )}
                   </button>
                   {/* Notification Dropdown */}
                   {showNotificationDropdown && (
@@ -2076,23 +2374,69 @@ export default function OwnerDashboard() {
                           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/></svg>
                         </button>
                       </div>
-                      <ul className="max-h-64 overflow-y-auto divide-y divide-gray-100">
-                        <li className="px-4 py-3 hover:bg-gray-50 transition-colors">
-                          <div className="font-semibold text-sm text-gray-800">Event Approved</div>
-                          <div className="text-xs leading-tight text-gray-500 mt-1">Congrats, your event 'Music Fest' was approved!</div>
-                          <div className="text-xs text-right text-gray-400 mt-1">2 minutes ago</div>
-                        </li>
-                        <li className="px-4 py-3 hover:bg-gray-50 transition-colors">
-                          <div className="font-semibold text-sm text-gray-800">Payout Processed</div>
-                          <div className="text-xs leading-tight text-gray-500 mt-1">Your payout for event 'TechTalks' is processed.</div>
-                          <div className="text-xs text-right text-gray-400 mt-1">1 hour ago</div>
-                        </li>
-                        <li className="px-4 py-3 hover:bg-gray-50 transition-colors">
-                          <div className="font-semibold text-sm text-gray-800">Profile Updated</div>
-                          <div className="text-xs leading-tight text-gray-500 mt-1">Your profile information was updated.</div>
-                          <div className="text-xs text-right text-gray-400 mt-1">Yesterday</div>
-                        </li>
-                      </ul>
+                      {notificationsLoading ? (
+                        <div className="flex items-center justify-center py-8">
+                          <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-[#f09536]"></div>
+                        </div>
+                      ) : notifications.length === 0 ? (
+                        <div className="px-4 py-8 text-center text-gray-500">
+                          <p className="text-sm">No notifications yet</p>
+                        </div>
+                      ) : (
+                        <ul className="max-h-96 overflow-y-auto divide-y divide-gray-100">
+                          {notifications.map((notification, index) => {
+                            const createdAt = notification.createdAt 
+                              ? new Date(notification.createdAt)
+                              : null;
+                            const timeAgo = createdAt
+                              ? (() => {
+                                  const now = new Date();
+                                  const diffMs = now.getTime() - createdAt.getTime();
+                                  const diffMins = Math.floor(diffMs / 60000);
+                                  const diffHours = Math.floor(diffMs / 3600000);
+                                  const diffDays = Math.floor(diffMs / 86400000);
+                                  
+                                  if (diffMins < 1) return 'Just now';
+                                  if (diffMins < 60) return `${diffMins} minute${diffMins > 1 ? 's' : ''} ago`;
+                                  if (diffHours < 24) return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`;
+                                  if (diffDays < 7) return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
+                                  return createdAt.toLocaleDateString();
+                                })()
+                              : 'Unknown time';
+
+                            const fromUser = notification.from || {};
+                            const senderName = fromUser.name || fromUser.username || fromUser.Name || 'System';
+
+                            return (
+                              <li 
+                                key={notification._id || index} 
+                                className={`px-4 py-3 hover:bg-gray-50 transition-colors ${!notification.isread ? 'bg-blue-50 border-l-4 border-blue-500' : ''}`}
+                              >
+                                <div className="flex items-start gap-3">
+                                  {!notification.isread && (
+                                    <div className="mt-1.5 flex-shrink-0">
+                                      <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
+                                    </div>
+                                  )}
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex items-start justify-between gap-2 mb-1">
+                                      <div className="text-xs font-semibold text-gray-900">
+                                        {senderName}
+                                      </div>
+                                      <div className="text-xs text-gray-400 whitespace-nowrap">
+                                        {timeAgo}
+                                      </div>
+                                    </div>
+                                    <div className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">
+                                      {notification.message || 'No message'}
+                                    </div>
+                                  </div>
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
                     </div>
                   )}
                 </div>
@@ -3395,11 +3739,17 @@ export default function OwnerDashboard() {
 
                                 <button 
                                   onClick={() => {
+                                    if (event.isApproved) return; // Don't do anything if already approved
                                     setEventToReject(event);
                                     setRejectionFeedback('');
                                     setShowRejectModal(true);
                                   }}
-                                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all duration-200 shadow-sm text-white bg-red-600 hover:bg-red-700"
+                                  disabled={event.isApproved}
+                                  className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all duration-200 shadow-sm ${
+                                    event.isApproved
+                                      ? 'text-gray-500 bg-gray-100 border border-gray-200 cursor-not-allowed opacity-75'
+                                      : 'text-white bg-red-600 hover:bg-red-700'
+                                  }`}
                                 >
                                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -3555,7 +3905,7 @@ export default function OwnerDashboard() {
               {/* backdrop */}
               <div className="absolute inset-0 bg-black/30" onClick={() => setSelectedEventId(null)}></div>
               {/* drawer */}
-              <div className="absolute right-0 top-0 h-full w-full sm:w-[520px] bg-white shadow-xl border-l border-gray-200 flex flex-col">
+              <div className="absolute right-0 top-0 h-full w-full sm:w-[800px] bg-white shadow-xl border-l border-gray-200 flex flex-col">
                 <div className="p-4 border-b flex items-center justify-between">
                   <div>
                     <h3 className="text-lg font-semibold text-gray-900">Edit Event</h3>
@@ -3597,6 +3947,97 @@ export default function OwnerDashboard() {
                           rows={3}
                         />
                       </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Address</label>
+                        <input 
+                          className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#f09536] outline-none" 
+                          value={eventDetail.address || ''} 
+                          onChange={(e) => setEventDetail({ ...eventDetail, address: e.target.value })} 
+                          placeholder="Enter event address"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">District</label>
+                        <select
+                          className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#f09536] outline-none"
+                          value={eventDetail.district || ''}
+                          onChange={(e) => setEventDetail({ ...eventDetail, district: e.target.value })}
+                        >
+                          <option value="">Select district</option>
+                          {editDistricts.map((district: any) => (
+                            <option key={district._id || district.id} value={district.name}>
+                              {district.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Location</label>
+                        <div className="space-y-2">
+                          {editSelectedLocation ? (
+                            <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
+                              <p className="text-sm text-green-700 font-medium">{editSelectedLocation.formatted_address}</p>
+                              <p className="text-xs text-green-600 mt-1">
+                                Coordinates: {editSelectedLocation.lat.toFixed(6)}, {editSelectedLocation.lng.toFixed(6)}
+                              </p>
+                            </div>
+                          ) : (
+                            <p className="text-sm text-gray-500">No location selected</p>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setEditShowLocationPicker(true)}
+                            className="w-full px-4 py-2 text-sm font-medium text-[#f09536] border border-[#f09536] rounded-lg hover:bg-[#f09536] hover:text-white transition-colors"
+                          >
+                            {editSelectedLocation ? 'Change Location' : 'Select Location on Map'}
+                          </button>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Location URL</label>
+                        <input 
+                          className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#f09536] outline-none" 
+                          value={eventDetail.locationUrl || ''} 
+                          onChange={(e) => setEventDetail({ ...eventDetail, locationUrl: e.target.value })} 
+                          placeholder="Enter location URL (optional)"
+                        />
+                      </div>
+                      </div>
+
+                      <hr className="my-2 border-gray-200" />
+
+                      {/* Assigned Organisers */}
+                      <div className="space-y-3">
+                        <h4 className="text-sm font-semibold text-gray-900">Assigned Organisers</h4>
+                        {editOrganisersLoading ? (
+                          <p className="text-sm text-gray-500">Loading organisers...</p>
+                        ) : editOrganisers.length === 0 ? (
+                          <p className="text-sm text-gray-500">No organisers available</p>
+                        ) : (
+                          <div className="space-y-2 max-h-48 overflow-y-auto border border-gray-200 rounded-lg p-3">
+                            {editOrganisers.map((organiser: any) => {
+                              const organiserId = (organiser._id || organiser.id)?.toString?.() || organiser._id || organiser.id;
+                              const isSelected = editSelectedOrganisers.includes(organiserId);
+                              return (
+                                <label key={organiserId} className="flex items-center gap-2 p-2 hover:bg-gray-50 rounded cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    onChange={(e) => {
+                                      if (e.target.checked) {
+                                        setEditSelectedOrganisers([...editSelectedOrganisers, organiserId]);
+                                      } else {
+                                        setEditSelectedOrganisers(editSelectedOrganisers.filter(id => id !== organiserId));
+                                      }
+                                    }}
+                                    className="h-4 w-4 text-[#f09536] focus:ring-[#f09536] border-gray-300 rounded"
+                                  />
+                                  <span className="text-sm text-gray-700">{organiser.name || organiser.email}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
 
                       <hr className="my-2 border-gray-200" />
@@ -3657,22 +4098,130 @@ export default function OwnerDashboard() {
                           <div>
                             <label className="block text-sm font-medium text-gray-700 mb-1">Vertical Image (500x750)</label>
                             <input
+                              ref={editVerticalImageInputRef}
                               type="file"
                               accept="image/*"
-                              onChange={(e) => setEditVerticalImage(e.target.files?.[0] || null)}
-                              className="w-full px-3 py-2 border rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0] || null;
+                                setEditVerticalImage(file);
+                                
+                                if (file) {
+                                  const reader = new FileReader();
+                                  reader.onloadend = () => {
+                                    setEditVerticalImagePreview(reader.result as string);
+                                  };
+                                  reader.readAsDataURL(file);
+                                } else {
+                                  // If file is removed, show existing image if available
+                                  if (eventDetail?.vertical_image) {
+                                    const imageUrl = eventDetail.vertical_image.startsWith('http') 
+                                      ? eventDetail.vertical_image 
+                                      : `${window.location.origin}${eventDetail.vertical_image}`;
+                                    setEditVerticalImagePreview(imageUrl);
+                                  } else {
+                                    setEditVerticalImagePreview(null);
+                                  }
+                                }
+                              }}
+                              className="w-full px-3 py-2 border rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none mb-2"
                             />
-                            <p className="text-xs text-gray-500 mt-1">Required by API: 500x750 pixels</p>
+                            <p className="text-xs text-gray-500 mb-2">Required dimension: 500x750 pixels</p>
+                            {editVerticalImagePreview && (
+                              <div className="relative border border-gray-200 rounded-lg overflow-hidden bg-gray-50">
+                                <img
+                                  src={editVerticalImagePreview}
+                                  alt="Vertical preview"
+                                  className="w-full h-auto max-h-64 object-contain"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditVerticalImage(null);
+                                    if (editVerticalImageInputRef.current) {
+                                      editVerticalImageInputRef.current.value = '';
+                                    }
+                                    if (eventDetail?.vertical_image) {
+                                      const imageUrl = eventDetail.vertical_image.startsWith('http') 
+                                        ? eventDetail.vertical_image 
+                                        : `${window.location.origin}${eventDetail.vertical_image}`;
+                                      setEditVerticalImagePreview(imageUrl);
+                                    } else {
+                                      setEditVerticalImagePreview(null);
+                                    }
+                                  }}
+                                  className="absolute top-2 right-2 p-1.5 bg-red-500 text-white rounded-full hover:bg-red-600 transition-colors"
+                                  title="Remove image"
+                                >
+                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                  </svg>
+                                </button>
+                              </div>
+                            )}
                           </div>
                           <div>
                             <label className="block text-sm font-medium text-gray-700 mb-1">Horizontal Image (1280x640)</label>
                             <input
+                              ref={editHorizontalImageInputRef}
                               type="file"
                               accept="image/*"
-                              onChange={(e) => setEditHorizontalImage(e.target.files?.[0] || null)}
-                              className="w-full px-3 py-2 border rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0] || null;
+                                setEditHorizontalImage(file);
+                                
+                                if (file) {
+                                  const reader = new FileReader();
+                                  reader.onloadend = () => {
+                                    setEditHorizontalImagePreview(reader.result as string);
+                                  };
+                                  reader.readAsDataURL(file);
+                                } else {
+                                  // If file is removed, show existing image if available
+                                  if (eventDetail?.horizontal_image) {
+                                    const imageUrl = eventDetail.horizontal_image.startsWith('http') 
+                                      ? eventDetail.horizontal_image 
+                                      : `${window.location.origin}${eventDetail.horizontal_image}`;
+                                    setEditHorizontalImagePreview(imageUrl);
+                                  } else {
+                                    setEditHorizontalImagePreview(null);
+                                  }
+                                }
+                              }}
+                              className="w-full px-3 py-2 border rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none mb-2"
                             />
-                            <p className="text-xs text-gray-500 mt-1">Required by API: 1280x640 pixels</p>
+                            <p className="text-xs text-gray-500 mb-2">Required dimension: 1280x640 pixels</p>
+                            {editHorizontalImagePreview && (
+                              <div className="relative border border-gray-200 rounded-lg overflow-hidden bg-gray-50">
+                                <img
+                                  src={editHorizontalImagePreview}
+                                  alt="Horizontal preview"
+                                  className="w-full h-auto max-h-64 object-contain"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditHorizontalImage(null);
+                                    if (editHorizontalImageInputRef.current) {
+                                      editHorizontalImageInputRef.current.value = '';
+                                    }
+                                    if (eventDetail?.horizontal_image) {
+                                      const imageUrl = eventDetail.horizontal_image.startsWith('http') 
+                                        ? eventDetail.horizontal_image 
+                                        : `${window.location.origin}${eventDetail.horizontal_image}`;
+                                      setEditHorizontalImagePreview(imageUrl);
+                                    } else {
+                                      setEditHorizontalImagePreview(null);
+                                    }
+                                  }}
+                                  className="absolute top-2 right-2 p-1.5 bg-red-500 text-white rounded-full hover:bg-red-600 transition-colors"
+                                  title="Remove image"
+                                >
+                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                  </svg>
+                                </button>
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -3708,6 +4257,39 @@ export default function OwnerDashboard() {
                     </>
                   )}
                 </div>
+                
+                {/* Location Picker Modal for Edit */}
+                {editShowLocationPicker && (
+                  <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] overflow-auto">
+                      <div className="p-4 border-b flex items-center justify-between">
+                        <h3 className="text-lg font-semibold text-gray-900">Select Location</h3>
+                        <button
+                          onClick={() => setEditShowLocationPicker(false)}
+                          className="text-gray-500 hover:text-gray-700"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                      <div className="p-4">
+                        <GoogleMapsLocationPicker
+                          isOpen={editShowLocationPicker}
+                          onLocationSelect={(location) => {
+                            setEditSelectedLocation(location);
+                            setEventDetail({
+                              ...eventDetail,
+                              address: location.formatted_address
+                            });
+                            setEditShowLocationPicker(false);
+                          }}
+                          onClose={() => setEditShowLocationPicker(false)}
+                          initialLocation={editSelectedLocation || undefined}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+                
                 <div className="p-4 border-t mt-auto flex items-center justify-between">
                   <button 
                     disabled={eventDeleting} 
@@ -3750,14 +4332,30 @@ export default function OwnerDashboard() {
                           formData.append('date', eventDetail.date);
                           formData.append('auditoriumId', eventDetail.auditoriumId);
                           formData.append('description', eventDetail.description || '');
+                          // Use address from selectedLocation if available, otherwise use address state
+                          const finalAddress = editSelectedLocation?.formatted_address || eventDetail.address || '';
+                          formData.append('address', finalAddress);
+                          formData.append('district', eventDetail.district || '');
+                          formData.append('locationUrl', eventDetail.locationUrl || '');
                           formData.append('subscription', eventDetail.subscription?.toString() || 'false');
                           formData.append('foodItem', eventDetail.foodItem?.toString() || 'false');
                           // New required fields per PUT API
                           formData.append('bookingtype', String(eventDetail.bookingtype || ''));
                           formData.append('eventtype', String(eventDetail.eventtype || ''));
                           formData.append('eventcategory', String(eventDetail.eventcategory || ''));
+                          // Always include organisers field as JSON array string
+                          formData.append('organisers', JSON.stringify(editSelectedOrganisers));
                           if (editVerticalImage) { formData.append('vertical_image', editVerticalImage); }
                           if (editHorizontalImage) { formData.append('horizontal_image', editHorizontalImage); }
+                          
+                          // Add location data if selected
+                          if (editSelectedLocation) {
+                            formData.append('locationData', JSON.stringify({
+                              formatted_address: editSelectedLocation.formatted_address,
+                              lat: editSelectedLocation.lat,
+                              lng: editSelectedLocation.lng
+                            }));
+                          }
                           
                           const res = await fetch(`/api/events/${selectedEventId}`, { 
                             method: 'PUT', 
@@ -3821,7 +4419,6 @@ export default function OwnerDashboard() {
                             </div>
                             <div>
                               <p className="text-sm font-medium text-gray-900">Vertical Image</p>
-                              <p className="text-xs text-gray-500">500x750 pixels</p>
                             </div>
                           </div>
                           {viewEventDetail.vertical_image ? (
@@ -3850,7 +4447,6 @@ export default function OwnerDashboard() {
                             </div>
                             <div>
                               <p className="text-sm font-medium text-gray-900">Horizontal Image</p>
-                              <p className="text-xs text-gray-500">1280x640 pixels</p>
                             </div>
                           </div>
                           {viewEventDetail.horizontal_image ? (
@@ -3899,6 +4495,18 @@ export default function OwnerDashboard() {
                           <label className="block text-xs font-medium text-gray-500 mb-1">Description</label>
                           <p className="text-sm text-gray-700 whitespace-pre-wrap">{viewEventDetail.description || 'No description'}</p>
                         </div>
+                        {viewEventDetail.address && (
+                          <div>
+                            <label className="block text-xs font-medium text-gray-500 mb-1">Address</label>
+                            <p className="text-sm text-gray-900">{viewEventDetail.address}</p>
+                          </div>
+                        )}
+                        {viewEventDetail.district && (
+                          <div>
+                            <label className="block text-xs font-medium text-gray-500 mb-1">District</label>
+                            <p className="text-sm text-gray-900 capitalize">{viewEventDetail.district}</p>
+                          </div>
+                        )}
                       </div>
 
                       <hr className="my-2 border-gray-200" />
@@ -3976,19 +4584,88 @@ export default function OwnerDashboard() {
                       )}
 
                       {/* Location */}
-                      {viewEventDetail.locationUrl && (
+                      {(viewEventDetail.locationUrl || viewEventDetail.locationData) && (
                         <>
                           <hr className="my-2 border-gray-200" />
                           <div className="space-y-3">
                             <h4 className="text-sm font-semibold text-gray-900">Location</h4>
-                            <a 
-                              href={viewEventDetail.locationUrl} 
-                              target="_blank" 
-                              rel="noopener noreferrer"
-                              className="text-sm text-[#f09536] hover:underline break-all"
-                            >
-                              {viewEventDetail.locationUrl}
-                            </a>
+                            {viewEventDetail.locationData?.formatted_address && (
+                              <div>
+                                <label className="block text-xs font-medium text-gray-500 mb-1">Formatted Address</label>
+                                <p className="text-sm text-gray-900">{viewEventDetail.locationData.formatted_address}</p>
+                              </div>
+                            )}
+                            {viewEventDetail.locationData?.lat && viewEventDetail.locationData?.lng && (
+                              <div>
+                                <label className="block text-xs font-medium text-gray-500 mb-1">Coordinates</label>
+                                <p className="text-sm text-gray-900">
+                                  {viewEventDetail.locationData.lat}, {viewEventDetail.locationData.lng}
+                                </p>
+                                <a 
+                                  href={`https://www.google.com/maps?q=${viewEventDetail.locationData.lat},${viewEventDetail.locationData.lng}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-xs text-[#f09536] hover:underline mt-1 inline-block"
+                                >
+                                  View on Google Maps →
+                                </a>
+                              </div>
+                            )}
+                            {viewEventDetail.locationUrl && (
+                              <div>
+                                <label className="block text-xs font-medium text-gray-500 mb-1">Location URL</label>
+                                <a 
+                                  href={viewEventDetail.locationUrl} 
+                                  target="_blank" 
+                                  rel="noopener noreferrer"
+                                  className="text-sm text-[#f09536] hover:underline break-all"
+                                >
+                                  {viewEventDetail.locationUrl}
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        </>
+                      )}
+
+                      {/* Assigned Organisers */}
+                      {viewEventDetail.organisers && (
+                        <>
+                          <hr className="my-2 border-gray-200" />
+                          <div className="space-y-3">
+                            <h4 className="text-sm font-semibold text-gray-900">Assigned Organisers</h4>
+                            {(() => {
+                              let organisersList: string[] = [];
+                              if (Array.isArray(viewEventDetail.organisers)) {
+                                organisersList = viewEventDetail.organisers;
+                              } else if (typeof viewEventDetail.organisers === 'string') {
+                                try {
+                                  organisersList = JSON.parse(viewEventDetail.organisers);
+                                } catch {
+                                  organisersList = [];
+                                }
+                              }
+                              
+                              if (organisersList.length === 0) {
+                                return <p className="text-sm text-gray-500">No organisers assigned</p>;
+                              }
+                              
+                              return (
+                                <div className="space-y-2">
+                                  {organisersList.map((orgId: string, index: number) => (
+                                    <div key={index} className="flex items-center gap-2 p-2 bg-gray-50 rounded-lg">
+                                      <div className="w-8 h-8 rounded-full bg-orange-100 flex items-center justify-center text-xs font-medium text-orange-700">
+                                        {index + 1}
+                                      </div>
+                                      <div className="flex-1">
+                                        <p className="text-sm text-gray-900 font-medium">Organiser ID</p>
+                                        <p className="text-xs text-gray-500 font-mono">{orgId}</p>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              );
+                            })()}
                           </div>
                         </>
                       )}

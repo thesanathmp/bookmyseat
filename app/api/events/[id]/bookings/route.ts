@@ -395,7 +395,17 @@ export async function GET(
     // Get all bookings for this event using MongoDB
     const bookings = await listBookingsByEventId(eventId, "event",search);
 
-    return NextResponse.json(bookings);
+    // Transform bookings to include bookingId and id fields for consistency
+    const transformedBookings = bookings.map((booking: any) => {
+      const transformed = { ...booking };
+      if (booking._id) {
+        transformed.id = booking._id.toString();
+        transformed.bookingId = booking._id.toString();
+      }
+      return transformed;
+    });
+
+    return NextResponse.json(transformedBookings);
   } catch (error) {
     return NextResponse.json(
       { error: "Internal server error" },

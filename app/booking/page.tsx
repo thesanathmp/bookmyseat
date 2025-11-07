@@ -381,21 +381,29 @@ function BookingContent() {
           }
         }
 
-        // Load groups
-        const groupsResponse = await authenticatedFetch(`/api/events/${eventId}/groups`);
-        
-        if (groupsResponse.ok) {
-          const groupsData = await groupsResponse.json();
-          setGroups(groupsData);
-        }
-
         // Load existing bookings
-        const bookingsResponse = await authenticatedFetch(`/api/events/${eventId}/bookings`);
+        const timestamp = Date.now();
+        const bookingsResponse = await authenticatedFetch(`/api/events/${eventId}/bookings?t=${timestamp}`, {
+          headers: {
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+          }
+        });
         
         if (bookingsResponse.ok) {
           const bookingsData = await bookingsResponse.json();
-          const bookedSeats = bookingsData.flatMap((booking: any) => booking.seats || []);
-          setBooked(bookedSeats);
+          // Filter out deleted bookings and ensure we have valid seat arrays
+          const validBookings = Array.isArray(bookingsData) 
+            ? bookingsData.filter((booking: any) => !booking.isDeleted && booking.seats && Array.isArray(booking.seats))
+            : [];
+          const bookedSeats = validBookings.flatMap((booking: any) => booking.seats || []);
+          // Remove duplicates and ensure all seats are strings
+          const uniqueBookedSeats = Array.from(new Set(bookedSeats.map((seat: any) => String(seat))));
+          console.log('Initial load - booked seats:', uniqueBookedSeats.length, 'seats');
+          setBooked(uniqueBookedSeats);
+        } else {
+          console.error('Failed to fetch bookings on initial load:', bookingsResponse.status);
         }
 
         // Note: Interest and subscription counts are loaded via the useEffect with [isClient, eventId] dependencies
@@ -411,6 +419,63 @@ function BookingContent() {
     loadEventData();
   }, [eventId]);
 
+  // Refresh booked seats automatically when a booking is created
+  useEffect(() => {
+    if (!eventId) return;
+
+    const refreshBookedSeats = async () => {
+      try {
+        // Add timestamp to prevent caching and ensure we get fresh data
+        const timestamp = Date.now();
+        const bookingsResponse = await authenticatedFetch(`/api/events/${eventId}/bookings?t=${timestamp}`, {
+          headers: {
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+          }
+        });
+        
+        if (bookingsResponse.ok) {
+          const bookingsData = await bookingsResponse.json();
+          // Filter out deleted bookings and ensure we have valid seat arrays
+          const validBookings = Array.isArray(bookingsData) 
+            ? bookingsData.filter((booking: any) => !booking.isDeleted && booking.seats && Array.isArray(booking.seats))
+            : [];
+          const bookedSeats = validBookings.flatMap((booking: any) => booking.seats || []);
+          // Remove duplicates and ensure all seats are strings
+          const uniqueBookedSeats = Array.from(new Set(bookedSeats.map((seat: any) => String(seat))));
+          console.log('Refreshed booked seats:', uniqueBookedSeats.length, 'seats');
+          setBooked(uniqueBookedSeats);
+        } else {
+          console.error('Failed to fetch bookings on refresh:', bookingsResponse.status);
+        }
+      } catch (error) {
+        console.error('Error refreshing booked seats:', error);
+      }
+    };
+
+    // Listen for booking creation events
+    const handleBookingCreated = (event: CustomEvent) => {
+      // Only refresh if the booking is for the current event
+      if (event.detail && event.detail.eventId === eventId) {
+        console.log('Booking created for this event, refreshing seats...');
+        refreshBookedSeats();
+      }
+    };
+
+    // Also refresh when window regains focus (user switches back to tab)
+    const handleFocus = () => {
+      refreshBookedSeats();
+    };
+
+    window.addEventListener('booking:created', handleBookingCreated as EventListener);
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      window.removeEventListener('booking:created', handleBookingCreated as EventListener);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [eventId]);
 
   // Auto-select event if provided via query param
   useEffect(() => {
@@ -683,7 +748,7 @@ function BookingContent() {
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                     </svg>
                     <span className="font-medium">
-                      {event.locationData?.address || event.venue || 'Location TBD'}
+                      {event.locationData?.formatted_address || event.venue || 'Location TBD'}
                     </span>
                   </div>
                 </div>
@@ -718,7 +783,7 @@ function BookingContent() {
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                       </svg>
                       <span className="font-medium">
-                        {event.locationData?.address || event.venue || 'Location TBD'}
+                        {event.locationData?.formatted_address || event.venue || 'Location TBD'}
                       </span>
                     </div>
                   </div>

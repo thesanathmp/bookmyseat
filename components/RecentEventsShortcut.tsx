@@ -20,12 +20,14 @@ interface RecentEventsShortcutProps {
   maxItems?: number;
   showViewAll?: boolean;
   onNavigateToManageEvents?: () => void;
+  navigateToEditPage?: boolean; // If true, navigate to edit-event page instead
 }
 
 export default function RecentEventsShortcut({ 
   maxItems = 3, 
   showViewAll = true,
-  onNavigateToManageEvents
+  onNavigateToManageEvents,
+  navigateToEditPage = false
 }: RecentEventsShortcutProps) {
   const [recentEvents, setRecentEvents] = useState<RecentEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,7 +40,9 @@ export default function RecentEventsShortcut({
         setError(null);
         setLoading(true);
         const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-        const headers = ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} as any;
+        const orgToken = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : null;
+        const token = ownerToken || orgToken;
+        const headers = token ? { authorization: `Bearer ${token}` } : {} as any;
         const base = process.env.NEXT_PUBLIC_API_BASE_URL || '';
         const res = await fetch(`${base}/api/events`, { headers });
         if (!res.ok) {
@@ -64,7 +68,9 @@ export default function RecentEventsShortcut({
   const fetchRecentEvents = async () => {
     // retry
     const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-    const headers = ownerToken ? { authorization: `Bearer ${ownerToken}` } : {} as any;
+    const orgToken = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : null;
+    const token = ownerToken || orgToken;
+    const headers = token ? { authorization: `Bearer ${token}` } : {} as any;
     const base = process.env.NEXT_PUBLIC_API_BASE_URL || '';
     try {
       setError(null);
@@ -86,6 +92,16 @@ export default function RecentEventsShortcut({
   };
 
   const handleEventClick = (eventId: string) => {
+    // If navigateToEditPage is true, navigate to edit-event page
+    if (navigateToEditPage) {
+      router.push(`/organiser/edit-event`);
+      // Store the event ID in sessionStorage so the edit page can open it
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem('editEventId', eventId);
+      }
+      return;
+    }
+    
     // Navigate to manage events section instead of external route
     if (onNavigateToManageEvents) {
       onNavigateToManageEvents();

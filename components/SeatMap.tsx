@@ -345,15 +345,18 @@ export default function SeatMap({ rows, booked, blocked = [], groups, selected, 
           if (isBooked) console.log('Seat booked:', id, 'Booked array:', booked);
           const grp = groups?.find((g: any) => g.seats?.includes(id));
           const isBlockMode = interactionMode === 'block';
+          const isViewMode = interactionMode === 'view';
           
           return (
             <button
               key={id}
               title={isBlocked ? `Seat ${id} (Disabled)` : (grp ? `${grp.name} - ₹${grp.price}` : `${row.category || 'Regular'} - Seat ${id}`)}
-              disabled={isBooked || (!isBlockMode && isBlocked)}
+              disabled={isViewMode || isBooked || (!isBlockMode && isBlocked)}
               onClick={(e) => {
                 e.stopPropagation();
-                onToggle(id);
+                if (!isViewMode) {
+                  onToggle(id);
+                }
               }}
               onMouseDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
@@ -368,15 +371,16 @@ export default function SeatMap({ rows, booked, blocked = [], groups, selected, 
               className={`
                 rounded font-bold transition-all duration-300 border-2 shadow-md relative overflow-hidden flex items-center justify-center
                 ${isBlocked ? (isBlockMode ? 'bg-gray-300 text-gray-700 border-gray-400' : 'bg-gray-300 text-gray-700 border-gray-400 cursor-not-allowed') : getSeatColor(id, isBooked, isSelected, row.category)}
-                ${!isBooked && (!isBlocked || isBlockMode) ? 'hover:border-slate-400 hover:shadow-lg hover:-translate-y-1' : 'opacity-80'}
+                ${!isViewMode && !isBooked && (!isBlocked || isBlockMode) ? 'hover:border-slate-400 hover:shadow-lg hover:-translate-y-1' : 'opacity-80'}
                 ${isSelected ? 'scale-110 z-10' : ''}
-                ${maxSeatsInRow > 30 ? '' : 'hover:scale-110'}
+                ${!isViewMode && maxSeatsInRow > 30 ? '' : (isViewMode ? '' : 'hover:scale-110')}
+                ${isViewMode ? 'cursor-default' : ''}
               `}
             >
               <span className="relative z-10 leading-none">
                 {seatNumber}
               </span>
-              {!isBooked && (!isBlocked || isBlockMode) && (
+              {!isViewMode && !isBooked && (!isBlocked || isBlockMode) && (
                 <div className="absolute inset-0 bg-gradient-to-br from-white/20 to-transparent opacity-0 hover:opacity-100 transition-opacity duration-300"></div>
               )}
             </button>
@@ -424,15 +428,18 @@ export default function SeatMap({ rows, booked, blocked = [], groups, selected, 
                     const isBlocked = blocked?.includes(id);
                     const grp = groups?.find((g: any) => g.seats?.includes(id));
                     const isBlockMode = interactionMode === 'block';
+                    const isViewMode = interactionMode === 'view';
                     
                     return (
                       <button
                         key={id}
                         title={isBlocked ? `Seat ${id} (Disabled)` : (grp ? `${grp.name} - ₹${grp.price}` : `${row.category || 'Regular'} - Seat ${id}`)}
-                        disabled={isBooked || (!isBlockMode && isBlocked)}
+                        disabled={isViewMode || isBooked || (!isBlockMode && isBlocked)}
                         onClick={(e) => {
                           e.stopPropagation();
-                          onToggle(id);
+                          if (!isViewMode) {
+                            onToggle(id);
+                          }
                         }}
                         onMouseDown={(e) => e.stopPropagation()}
                         onTouchStart={(e) => e.stopPropagation()}
@@ -447,14 +454,15 @@ export default function SeatMap({ rows, booked, blocked = [], groups, selected, 
                         className={`
                           rounded font-bold transition-all duration-300 border-2 shadow-md relative overflow-hidden flex items-center justify-center
                           ${isBlocked ? (isBlockMode ? 'bg-gray-300 text-gray-700 border-gray-400' : 'bg-gray-300 text-gray-700 border-gray-400 cursor-not-allowed') : getSeatColor(id, isBooked, isSelected, row.category)}
-                          ${!isBooked && (!isBlocked || isBlockMode) ? 'hover:border-slate-400 hover:shadow-lg' : 'opacity-80'}
+                          ${!isViewMode && !isBooked && (!isBlocked || isBlockMode) ? 'hover:border-slate-400 hover:shadow-lg' : 'opacity-80'}
                           ${isSelected ? 'z-10' : ''}
+                          ${isViewMode ? 'cursor-default' : ''}
                         `}
                       >
                         <span className="relative z-10 leading-none">
                           {currentSeatNumber}
                         </span>
-                        {!isBooked && (!isBlocked || isBlockMode) && (
+                        {!isViewMode && !isBooked && (!isBlocked || isBlockMode) && (
                           <div className="absolute inset-0 bg-gradient-to-br from-white/20 to-transparent opacity-0 hover:opacity-100 transition-opacity duration-300"></div>
                         )}
                       </button>
@@ -511,15 +519,18 @@ export default function SeatMap({ rows, booked, blocked = [], groups, selected, 
         const isSelected = selected?.includes(id);
         const isBlocked = blocked?.includes(id);
         const isBlockMode = interactionMode === 'block';
+        const isViewMode = interactionMode === 'view';
         const disabled = (r.disabledSeats?.includes(no) || false) || (!isBlockMode && isBlocked);
         
         return (
           <button
             key={`s_${blockIdx}_${no}`}
-            disabled={isBooked || disabled}
+            disabled={isViewMode || isBooked || disabled}
             onClick={(e) => {
               e.stopPropagation();
-              onToggle(id);
+              if (!isViewMode) {
+                onToggle(id);
+              }
             }}
             onMouseDown={(e) => e.stopPropagation()}
             onTouchStart={(e) => e.stopPropagation()}
@@ -529,7 +540,7 @@ export default function SeatMap({ rows, booked, blocked = [], groups, selected, 
               ${disabled ? 'bg-gray-300 text-gray-700 border-gray-400 cursor-not-allowed' : 
                 isBooked ? 'bg-red-500 text-white border-red-600 cursor-not-allowed' :
                 isSelected ? 'bg-blue-600 text-white border-blue-700 shadow-lg ring-2 ring-blue-300' :
-                (isBlocked ? 'bg-gray-300 text-gray-700 border-gray-400' : 'bg-white text-gray-600 border-green-500 hover:bg-green-50 hover:border-green-600 cursor-pointer')}
+                (isBlocked ? 'bg-gray-300 text-gray-700 border-gray-400' : (isViewMode ? 'bg-white text-gray-600 border-green-500 cursor-default' : 'bg-white text-gray-600 border-green-500 hover:bg-green-50 hover:border-green-600 cursor-pointer'))}
             `}
             title={disabled ? `Seat ${no} (Disabled)` : isBooked ? `Seat ${no} (Booked)` : (isBlocked ? `Seat ${no} (Disabled)` : `Seat ${no}`)}
           >

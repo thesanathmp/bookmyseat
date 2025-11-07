@@ -2351,13 +2351,18 @@ export async function listBookingsByEventId(
     try {
       if (condition == "event") {
         // const objectIdEventId = new ObjectId();
-        docs = await collection
-          .find({ eventId: query, status: status.toUpperCase() })
-          .toArray();
+        // Only filter by status if status is provided and not empty
+        const queryFilter: any = { eventId: query };
+        if (status && status.trim() !== "") {
+          queryFilter.status = status.toUpperCase();
+        }
+        docs = await collection.find(queryFilter).toArray();
       } else if (condition == "mobile") {
-        docs = await collection
-          .find({ phone: query, status: status.toUpperCase() })
-          .toArray();
+        const queryFilter: any = { phone: query };
+        if (status && status.trim() !== "") {
+          queryFilter.status = status.toUpperCase();
+        }
+        docs = await collection.find(queryFilter).toArray();
       } else if (condition == "bookingid") {
         docs = await collection.find({ _id: new ObjectId(query) }).toArray();
       }

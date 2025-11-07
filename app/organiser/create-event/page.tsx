@@ -5,6 +5,7 @@ import AuditoriumEditorModal from '@/components/AuditoriumEditorModal';
 import GoogleMapsLocationPicker from '@/components/GoogleMapsLocationPicker';
 import OrganiserHeader from '@/components/OrganiserHeader';
 import { authenticatedFetch } from '@/lib/api-utils';
+import { LocationData } from '@/types/location';
 
 export default function CreateEvent() {
   const [auditoriums, setAuditoriums] = useState<any[]>([]);
@@ -20,7 +21,7 @@ export default function CreateEvent() {
   const [address, setAddress] = useState('');
   const [district, setDistrict] = useState('');
   const [locationUrl, setLocationUrl] = useState('');
-  const [selectedLocation, setSelectedLocation] = useState<{ lat: number; lng: number; address: string } | null>(null);
+  const [selectedLocation, setSelectedLocation] = useState<LocationData | null>(null);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   const [savedAddresses, setSavedAddresses] = useState<string[]>([]);
   const [subscription, setSubscription] = useState(false);
@@ -192,12 +193,14 @@ export default function CreateEvent() {
       formData.append('auditoriumId', auditoriumId);
       formData.append('description', description);
       // Use address from selectedLocation if available, otherwise use address state
-      const finalAddress = selectedLocation?.address || address || '';
+      const finalAddress = selectedLocation?.formatted_address || address || '';
       formData.append('address', finalAddress);
       formData.append('district', district);
       formData.append('locationUrl', locationUrl || '');
       formData.append('subscription', subscription.toString());
       formData.append('foodItem', foodItem.toString());
+      // Always include foods field (empty array if none selected)
+      formData.append('foods', '[]');
       formData.append('bookingtype', bookingtype);
       formData.append('eventtype', eventtype);
       formData.append('eventcategory', eventcategory);
@@ -219,11 +222,28 @@ export default function CreateEvent() {
       // Add location data if selected
       if (selectedLocation) {
         formData.append('locationData', JSON.stringify({
+          formatted_address: selectedLocation.formatted_address,
           lat: selectedLocation.lat,
-          lng: selectedLocation.lng,
-          address: selectedLocation.address
+          lng: selectedLocation.lng
         }));
       }
+      
+      // Get current organiser ID from localStorage and include it in organisers array
+      const orgUser = typeof window !== 'undefined' ? localStorage.getItem('orgUser') : null;
+      let organisersArray: string[] = [];
+      if (orgUser) {
+        try {
+          const user = JSON.parse(orgUser);
+          const organiserId = user._id || user.id;
+          if (organiserId) {
+            organisersArray = [organiserId];
+          }
+        } catch (error) {
+          console.error('Error parsing orgUser:', error);
+        }
+      }
+      // Always include organisers field as JSON array string
+      formData.append('organisers', JSON.stringify(organisersArray));
 
       const res = await authenticatedFetch('/api/events', {
         method: 'POST',
@@ -471,7 +491,7 @@ export default function CreateEvent() {
                       <div className="flex items-start justify-between">
                         <div className="flex-1">
                           <p className="text-sm font-medium text-green-800">Selected Location:</p>
-                          <p className="text-sm text-green-700 mt-1">{selectedLocation.address}</p>
+                          <p className="text-sm text-green-700 mt-1">{selectedLocation.formatted_address}</p>
                           <p className="text-xs text-green-600 mt-1">
                             Coordinates: {selectedLocation.lat.toFixed(6)}, {selectedLocation.lng.toFixed(6)}
                           </p>
@@ -565,7 +585,7 @@ export default function CreateEvent() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Vertical Image (500x750)</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Vertical Image</label>
                 <input
                   ref={verticalImageInputRef}
                   type="file"
@@ -603,7 +623,7 @@ export default function CreateEvent() {
               </div>
               
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Horizontal Image (1280x640)</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Horizontal Image</label>
                 <input
                   ref={horizontalImageInputRef}
                   type="file"
@@ -688,8 +708,8 @@ export default function CreateEvent() {
         onLocationSelect={(location) => {
           setSelectedLocation(location);
           // Set address from selected location if address field is empty
-          if (location?.address && !address) {
-            setAddress(location.address);
+          if (location?.formatted_address && !address) {
+            setAddress(location.formatted_address);
           }
           setShowLocationPicker(false);
         }}
