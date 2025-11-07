@@ -2,6 +2,19 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authenticatedFetch } from '@/lib/api-utils';
+import dynamic from 'next/dynamic';
+import RecentEventsShortcut from '@/components/RecentEventsShortcut';
+const EventsByMonthChart = dynamic(
+  () => import('@/components/EventsByMonthChart').catch((err) => {
+    console.error('Failed to load EventsByMonthChart:', err);
+    // Return a fallback component
+    return { default: () => <div className="w-full h-80 flex items-center justify-center"><div className="text-red-500">Failed to load chart. Please refresh the page.</div></div> };
+  }),
+  { 
+    ssr: false,
+    loading: () => <div className="w-full h-80 flex items-center justify-center"><div className="text-gray-500">Loading chart...</div></div>,
+  }
+);
 
 export default function EventsPage() {
   const [items, setItems] = useState<any[]>([]);
@@ -14,6 +27,7 @@ export default function EventsPage() {
   const [notifications, setNotifications] = useState<any[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [overviewMonthlyEventsData, setOverviewMonthlyEventsData] = useState<{ month: string; events: number; }[]>([]);
   const [isUserMode, setIsUserMode] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('organiserMode') === 'user';
@@ -244,6 +258,21 @@ export default function EventsPage() {
     }
   };
 
+  // Calculate monthly events data for chart (matching owner dashboard implementation)
+  const calculateMonthlyEventsData = (events: any[]) => {
+    const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const counts = new Array(12).fill(0);
+    
+    events.forEach((e: any) => {
+      const d = e?.date ? new Date(e.date) : null;
+      if (d && !isNaN(d.getTime())) {
+        counts[d.getMonth()] += 1;
+      }
+    });
+    
+    return monthNames.map((m, idx) => ({ month: m, events: counts[idx] }));
+  };
+
   // Load notifications when component mounts to show unread count
   useEffect(() => {
     const orgToken = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : null;
@@ -338,9 +367,17 @@ export default function EventsPage() {
             
             console.log('Loaded events for organizer:', filteredEvents.length, 'events (filtered from', data.length, 'total)');
             setItems(filteredEvents);
+            
+            // Calculate monthly events data for chart
+            const monthlyData = calculateMonthlyEventsData(filteredEvents);
+            setOverviewMonthlyEventsData(monthlyData);
           } else {
             console.log('Loaded events for organizer:', data.length, 'events');
             setItems(data);
+            
+            // Calculate monthly events data for chart
+            const monthlyData = calculateMonthlyEventsData(data);
+            setOverviewMonthlyEventsData(monthlyData);
           }
         } else if (r.status === 401) {
           // Token is invalid or expired, clear storage and redirect
@@ -610,362 +647,19 @@ export default function EventsPage() {
           </div>
         )}
 
-        {/* Action Buttons - Hidden */}
-        {/* <div className="bg-white rounded-xl shadow-sm p-6 mb-8">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">
-            Quick Actions
-          </h2>
-          <div className="flex flex-wrap gap-4">
-            <a
-              href="/organiser/visual-editor"
-              className="inline-flex items-center px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg transition-colors duration-200 shadow-sm"
-            >
-              <svg
-                className="w-5 h-5 mr-2"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M3 7h18M3 12h18M3 17h18"
-                />
-              </svg>
-              Edit Auditorium
-            </a>
+        {/* Unapproved Events Section and Graph Section */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          {/* Left side: Unapproved Events */}
+          <RecentEventsShortcut 
+            maxItems={3} 
+            showViewAll={false}
+            navigateToEditPage={true}
+          />
 
-            <a
-              href="/organiser/create-event"
-              className="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition-colors duration-200 shadow-sm"
-            >
-              <svg
-                className="w-5 h-5 mr-2"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M8 7V3a4 4 0 118 0v4m-4 9v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"
-                />
-              </svg>
-              Create Event
-            </a>
-
-            <a
-              href="/organiser/make-booking"
-              className="inline-flex items-center px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white font-medium rounded-lg transition-colors duration-200 shadow-sm"
-            >
-              <svg
-                className="w-5 h-5 mr-2"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z"
-                />
-              </svg>
-              Make Booking
-            </a>
-
-            <a
-              href="/organiser/gatekeepers"
-              className="inline-flex items-center px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg transition-colors duration-200 shadow-sm"
-            >
-              <svg
-                className="w-5 h-5 mr-2"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
-                />
-              </svg>
-              Manage Gatekeepers
-            </a>
-
-            <button
-              onClick={handleSignOut}
-              className="inline-flex items-center px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-medium rounded-lg transition-colors duration-200 shadow-sm"
-            >
-              <svg
-                className="w-5 h-5 mr-2"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a2 2 0 01-2 2H7a2 2 0 01-2-2V7a2 2 0 012-2h4a2 2 0 012 2v1"
-                />
-              </svg>
-              Sign Out
-            </button>
-          </div>
-        </div> */}
-
-        {/* Events Section */}
-        <div className="bg-white rounded-xl shadow-sm">
-          <div className="p-6 border-b border-gray-200">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-semibold text-gray-900">
-                Your Events
-              </h2>
-              <span className="bg-blue-100 text-blue-800 text-sm font-medium px-3 py-1 rounded-full">
-                {items.length} Events
-              </span>
-            </div>
-          </div>
-
-          <div className="p-6">
-            {loading ? (
-              <div className="flex items-center justify-center py-12">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-                <span className="ml-3 text-gray-600">Loading events...</span>
-              </div>
-            ) : items.length === 0 ? (
-              <div className="text-center py-12">
-                <svg
-                  className="mx-auto h-12 w-12 text-gray-400 mb-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M8 7V3a4 4 0 118 0v4m-4 9v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"
-                  />
-                </svg>
-                <h3 className="text-lg font-medium text-gray-900 mb-2">
-                  No events yet
-                </h3>
-                <p className="text-gray-600 mb-4">
-                  Get started by creating your first event
-                </p>
-                <a
-                  href="/organiser/create-event"
-                  className="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition-colors duration-200"
-                >
-                  <svg
-                    className="w-5 h-5 mr-2"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M12 6v6m0 0v6m0-6h6m-6 0H6"
-                    />
-                  </svg>
-                  Create Event
-                </a>
-              </div>
-            ) : (
-              <>
-                {/* Posts Management Section */}
-                {showPostsSection && (
-                  <div className="bg-white rounded-xl shadow-sm p-6 mb-8">
-                    <h2 className="text-lg font-semibold text-gray-900 mb-4">Posts Management</h2>
-                    <p className="text-gray-600 mb-6">Create and manage posts for your events to keep subscribers updated.</p>
-                    
-                    {/* Event Selection */}
-                    <div className="mb-6">
-                      <label className="block text-sm font-medium text-gray-700 mb-2">Select Event</label>
-                      {loading ? (
-                        <div className="flex items-center justify-center py-4">
-                          <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
-                          <span className="ml-2 text-gray-600">Loading events...</span>
-                        </div>
-                      ) : (
-                        <select
-                          value={selectedEventForPosts || ''}
-                          onChange={(e) => handleEventSelectForPosts(e.target.value)}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                        >
-                          <option value="">Choose an event...</option>
-                          {items.map((event) => (
-                            <option key={event._id || event.id} value={event._id || event.id}>
-                              {event.name} - {new Date(event.date).toLocaleDateString()}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                      {items.length === 0 && !loading && (
-                        <p className="text-sm text-gray-500 mt-2">No events available</p>
-                      )}
-                    </div>
-
-                    {/* Create Post Button */}
-                    {selectedEventForPosts && (
-                      <div className="mb-6">
-                        <button
-                          onClick={() => setShowCreatePostModal(true)}
-                          className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors duration-200 flex items-center gap-2"
-                        >
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                          </svg>
-                          Create New Post
-                        </button>
-                      </div>
-                    )}
-
-                    {/* Posts List */}
-                    {selectedEventForPosts && (
-                      <div>
-                        <h3 className="text-lg font-semibold text-gray-900 mb-4">Event Posts</h3>
-                        {postsLoading ? (
-                          <div className="flex items-center justify-center py-8">
-                            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
-                            <span className="ml-2 text-gray-600">Loading posts...</span>
-                          </div>
-                        ) : postsError ? (
-                          <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-3">{postsError}</div>
-                        ) : eventPosts.length > 0 ? (
-                          <div className="space-y-4">
-                            {eventPosts.map((post, index) => (
-                              <div key={post._id || index} className="bg-gray-50 rounded-lg p-4 border border-gray-200">
-                                <div className="flex items-start gap-4">
-                                  <img 
-                                    src={post.image} 
-                                    alt="Post" 
-                                    className="w-16 h-16 object-cover rounded-lg flex-shrink-0" 
-                                  />
-                                  <div className="flex-1">
-                                    <p className="text-gray-800 mb-2">{post.description}</p>
-                                    <div className="flex items-center justify-between text-sm text-gray-500">
-                                      <span>Posted by {post.createdBy?.user_role || 'Organizer'}</span>
-                                      <span>{new Date(post.createdAt).toLocaleDateString()}</span>
-                                    </div>
-                                  </div>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="text-center py-8 text-gray-500">
-                            <svg className="w-12 h-12 mx-auto mb-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
-                            </svg>
-                            <p>No posts available for this event yet.</p>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {items.map((event: any) => {
-                  const { date, time } = formatDate(event.date);
-                  return (
-                    <div
-                      key={event._id || event.id}
-                      className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-lg p-6 border border-blue-100 hover:shadow-md transition-shadow duration-200"
-                    >
-                      <div className="flex items-start justify-between mb-4">
-                        <div className="flex-1">
-                          <h3 className="text-lg font-semibold text-gray-900 mb-1">
-                            {event.name}
-                          </h3>
-                          <p className="text-sm text-gray-600">
-                            Event ID: {event._id ? event._id.slice(-8) : event.id ? event.id.slice(-8) : 'N/A'}
-                          </p>
-                        </div>
-                        <div className={`text-xs font-medium px-2 py-1 rounded-full ${
-                          event.isApproved 
-                            ? 'bg-green-100 text-green-800' 
-                            : 'bg-yellow-100 text-yellow-800'
-                        }`}>
-                          {event.isApproved ? 'Approved' : 'Pending Approval'}
-                        </div>
-                      </div>
-
-                      <div className="space-y-2 mb-4">
-                        <div className="flex items-center text-sm text-gray-600">
-                          <svg
-                            className="w-4 h-4 mr-2"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M8 7V3a4 4 0 118 0v4m-4 9v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"
-                            />
-                          </svg>
-                          {date}
-                        </div>
-                        <div className="flex items-center text-sm text-gray-600">
-                          <svg
-                            className="w-4 h-4 mr-2"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-                            />
-                          </svg>
-                          {time}
-                        </div>
-                      </div>
-
-                      <div className="flex space-x-2">
-                        <a
-                          href={`/organiser/make-booking?event=${event._id || event.id}`}
-                          className="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium py-2 px-3 rounded-lg transition-colors duration-200 text-center"
-                        >
-                          Book Seats
-                        </a>
-                        <a
-                          href={`/organiser/edit-event/${event._id || event.id}`}
-                          className="bg-green-50 hover:bg-green-100 text-green-700 text-sm font-medium py-2 px-3 rounded-lg transition-colors duration-200 flex items-center gap-1"
-                        >
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                          </svg>
-                          Edit
-                        </a>
-                        <button
-                          onClick={() => handleDeleteClick(event)}
-                          className="bg-red-50 hover:bg-red-100 text-red-700 text-sm font-medium py-2 px-3 rounded-lg transition-colors duration-200 flex items-center gap-1"
-                        >
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 7h12M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2m-8 0l1 12a2 2 0 002 2h4a2 2 0 002-2l1-12" />
-                          </svg>
-                          Delete
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              </>
-            )}
+          {/* Right side: Chart */}
+          <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">Events by Month</h3>
+            <EventsByMonthChart data={overviewMonthlyEventsData} />
           </div>
         </div>
       </div>

@@ -252,6 +252,16 @@ function BookingDetailsContent() {
         setLastBooking(booking);
         setShowSuccess(true);
         
+        // Dispatch event to notify booking page to refresh seats
+        if (typeof window !== 'undefined' && eventId) {
+          window.dispatchEvent(new CustomEvent('booking:created', {
+            detail: {
+              eventId: eventId,
+              bookedSeats: Array.isArray(booking.seats) ? booking.seats : []
+            }
+          }));
+        }
+        
         // Show modal for users, inline message for organisers/owners
         if (userRole === 'USER') {
           setShowSuccessModal(true);
@@ -799,7 +809,7 @@ function BookingDetailsContent() {
                   onClick={() => {
                     setShowSuccessModal(false);
                     const ticketId = lastBooking.bookingId || lastBooking.id || String(lastBooking._id);
-                    router.push(`/ticket/${ticketId}`);
+                    window.open(`/ticket/${ticketId}`, '_blank');
                   }}
                   className="flex-1 bg-gradient-to-r from-blue-600 to-blue-700 text-white py-3 px-6 rounded-xl hover:from-blue-700 hover:to-blue-800 font-semibold shadow-lg hover:shadow-xl transition-all duration-300 flex items-center justify-center gap-2"
                 >

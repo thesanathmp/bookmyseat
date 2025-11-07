@@ -2,13 +2,14 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { GOOGLE_MAPS_CONFIG } from '../lib/maps-config';
+import { LocationData } from '@/types/location';
 
 interface LocationPickerProps {
   isOpen: boolean;
   onClose: () => void;
-  onLocationSelect: (location: { lat: number; lng: number; address: string }) => void;
+  onLocationSelect: (location: LocationData) => void;
   onSaveAddress?: (address: string) => void;
-  initialLocation?: { lat: number; lng: number; address: string };
+  initialLocation?: LocationData;
 }
 
 export default function GoogleMapsLocationPicker({
@@ -20,7 +21,7 @@ export default function GoogleMapsLocationPicker({
 }: LocationPickerProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   const [isLoaded, setIsLoaded] = useState(false);
-  const [selectedLocation, setSelectedLocation] = useState<{ lat: number; lng: number; address: string } | null>(initialLocation || null);
+  const [selectedLocation, setSelectedLocation] = useState<LocationData | null>(initialLocation || null);
   const [isLoading, setIsLoading] = useState(false);
 
   // Load Google Maps script
@@ -97,12 +98,12 @@ export default function GoogleMapsLocationPicker({
         geocoder.geocode(
           { location: { lat, lng } },
           (results, status) => {
-            setIsLoading(false);
-            if (status === 'OK' && results && results[0]) {
-              const address = results[0].formatted_address;
-              const location = { lat, lng, address };
-              
-              setSelectedLocation(location);
+              setIsLoading(false);
+              if (status === 'OK' && results && results[0]) {
+                const formatted_address = results[0].formatted_address;
+                const location = { formatted_address, lat, lng };
+                
+                setSelectedLocation(location);
               
               // Update marker
               if (marker) {
@@ -136,8 +137,8 @@ export default function GoogleMapsLocationPicker({
             (results, status) => {
               setIsLoading(false);
               if (status === 'OK' && results && results[0]) {
-                const address = results[0].formatted_address;
-                const location = { lat, lng, address };
+                const formatted_address = results[0].formatted_address;
+                const location = { formatted_address, lat, lng };
                 setSelectedLocation(location);
               }
             }
@@ -174,11 +175,11 @@ export default function GoogleMapsLocationPicker({
     setSelectedLocation(null);
   };
 
-  const handleSaveAddress = () => {
-    if (selectedLocation && onSaveAddress) {
-      onSaveAddress(selectedLocation.address);
-    }
-  };
+    const handleSaveAddress = () => {
+      if (selectedLocation && onSaveAddress) {
+        onSaveAddress(selectedLocation.formatted_address);
+      }
+    };
 
   if (!isOpen) return null;
 
@@ -217,7 +218,7 @@ export default function GoogleMapsLocationPicker({
           <div className="p-6 border-t border-gray-200">
             <div className="mb-4">
               <h3 className="text-sm font-semibold text-gray-700 mb-2">Selected Location:</h3>
-              <p className="text-gray-600 text-sm">{selectedLocation.address}</p>
+              <p className="text-gray-600 text-sm">{selectedLocation.formatted_address}</p>
               <p className="text-gray-500 text-xs mt-1">
                 Coordinates: {selectedLocation.lat.toFixed(6)}, {selectedLocation.lng.toFixed(6)}
               </p>

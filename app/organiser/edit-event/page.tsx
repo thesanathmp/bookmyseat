@@ -5,6 +5,7 @@ import { authenticatedFetch } from '@/lib/api-utils';
 import AuditoriumEditorModal from '@/components/AuditoriumEditorModal';
 import GoogleMapsLocationPicker from '@/components/GoogleMapsLocationPicker';
 import OrganiserHeader from '@/components/OrganiserHeader';
+import { LocationData } from '@/types/location';
 
 export default function ManageEventsPage() {
   const router = useRouter();
@@ -28,8 +29,14 @@ export default function ManageEventsPage() {
   const [selectedAuditorium, setSelectedAuditorium] = useState<any | null>(null);
   const [customAuditorium, setCustomAuditorium] = useState<any | null>(null);
   const [showAuditoriumEditor, setShowAuditoriumEditor] = useState(false);
-  const [selectedLocation, setSelectedLocation] = useState<{ lat: number; lng: number; address: string } | null>(null);
+  const [selectedLocation, setSelectedLocation] = useState<LocationData | null>(null);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
+  
+  // Districts and categories state
+  const [districts, setDistricts] = useState<any[]>([]);
+  const [districtsLoading, setDistrictsLoading] = useState(false);
+  const [categories, setCategories] = useState<any[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(false);
   
   // Image preview URLs
   const [verticalImagePreview, setVerticalImagePreview] = useState<string | null>(null);
@@ -86,6 +93,26 @@ export default function ManageEventsPage() {
           if (Array.isArray(data)) {
             console.log('Loaded events for organizer (created + assigned):', data.length, 'events');
             setEvents(data);
+            
+            // Check if there's an event ID in sessionStorage to auto-open
+            if (typeof window !== 'undefined') {
+              const editEventId = sessionStorage.getItem('editEventId');
+              if (editEventId) {
+                // Find the event in the loaded events
+                const eventToEdit = data.find((e: any) => {
+                  const eventId = (e._id || e.id)?.toString?.() || e._id || e.id;
+                  return eventId === editEventId;
+                });
+                
+                if (eventToEdit) {
+                  // Set the selected event ID to open the edit sidebar
+                  setSelectedEventId(editEventId);
+                }
+                
+                // Clear the sessionStorage
+                sessionStorage.removeItem('editEventId');
+              }
+            }
           } else {
             console.log('Loaded events:', data.length || 0, 'events');
             setEvents(Array.isArray(data) ? data : []);
@@ -128,6 +155,44 @@ export default function ManageEventsPage() {
       }
     }
     loadAuditoriums();
+  }, []);
+
+  // Load districts
+  useEffect(() => {
+    async function loadDistricts() {
+      try {
+        setDistrictsLoading(true);
+        const response = await fetch('/api/district');
+        if (response.ok) {
+          const data = await response.json();
+          setDistricts(Array.isArray(data) ? data : []);
+        }
+      } catch (err) {
+        console.error('Error loading districts:', err);
+      } finally {
+        setDistrictsLoading(false);
+      }
+    }
+    loadDistricts();
+  }, []);
+
+  // Load categories
+  useEffect(() => {
+    async function loadCategories() {
+      try {
+        setCategoriesLoading(true);
+        const response = await fetch('/api/category');
+        if (response.ok) {
+          const data = await response.json();
+          setCategories(Array.isArray(data) ? data : []);
+        }
+      } catch (err) {
+        console.error('Error loading categories:', err);
+      } finally {
+        setCategoriesLoading(false);
+      }
+    }
+    loadCategories();
   }, []);
 
   // Fetch event detail when id is set
@@ -175,12 +240,24 @@ export default function ManageEventsPage() {
           
           // Set location if available
           if (data?.locationData) {
-            setSelectedLocation(data.locationData);
+            // Handle both old format (address) and new format (formatted_address)
+            if (data.locationData.formatted_address) {
+              setSelectedLocation(data.locationData);
+            } else if (data.locationData.address) {
+              // Convert old format to new format
+              setSelectedLocation({
+                formatted_address: data.locationData.address,
+                lat: data.locationData.lat,
+                lng: data.locationData.lng
+              });
+            } else {
+              setSelectedLocation(data.locationData);
+            }
           } else if (data?.location?.lat && data?.location?.lng) {
             setSelectedLocation({
+              formatted_address: data.locationUrl || 'Location set',
               lat: data.location.lat,
-              lng: data.location.lng,
-              address: data.locationUrl || 'Location set'
+              lng: data.location.lng
             });
           }
         }
@@ -679,7 +756,7 @@ export default function ManageEventsPage() {
                           <div className="flex items-start justify-between">
                             <div className="flex-1">
                               <p className="text-sm font-medium text-green-800">Selected Location:</p>
-                              <p className="text-sm text-green-700 mt-1">{selectedLocation.address}</p>
+                              <p className="text-sm text-green-700 mt-1">{selectedLocation.formatted_address}</p>
                               <p className="text-xs text-green-600 mt-1">
                                 Coordinates: {selectedLocation.lat.toFixed(6)}, {selectedLocation.lng.toFixed(6)}
                               </p>
@@ -711,6 +788,54 @@ export default function ManageEventsPage() {
                         </svg>
                         {selectedLocation ? 'Change Location' : 'Select Location on Map'}
                       </button>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Location URL (Optional)</label>
+                        <input
+                          type="text"
+                          className="w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 focus:ring-[#f09536] outline-none"
+                          value={eventDetail.locationUrl || ''}
+                          onChange={(e) => setEventDetail({ ...eventDetail, locationUrl: e.target.value })}
+                          placeholder="https://maps.google.com/..."
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <hr className="my-2 border-gray-200" />
+
+                  {/* Address and District */}
+                  <div className="space-y-3">
+                    <h4 className="text-sm font-semibold text-gray-900">Address & District</h4>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Address *</label>
+                      <input
+                        type="text"
+                        className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#f09536] outline-none"
+                        value={eventDetail.address || ''}
+                        onChange={(e) => setEventDetail({ ...eventDetail, address: e.target.value })}
+                        placeholder="Enter event address"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">District *</label>
+                      {districtsLoading ? (
+                        <div className="w-full px-3 py-2 border rounded-lg bg-gray-50 text-gray-500">
+                          Loading districts...
+                        </div>
+                      ) : (
+                        <select
+                          className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#f09536] outline-none"
+                          value={eventDetail.district || ''}
+                          onChange={(e) => setEventDetail({ ...eventDetail, district: e.target.value })}
+                        >
+                          <option value="">Select district</option>
+                          {districts.map((dist: any) => (
+                            <option key={dist._id || dist.id || dist.name} value={dist.name || dist.district || dist}>
+                              {dist.name || dist.district || dist}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </div>
                   </div>
 
@@ -747,18 +872,24 @@ export default function ManageEventsPage() {
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Event Category</label>
-                        <select
-                          className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#f09536] outline-none"
-                          value={eventDetail.eventcategory || ''}
-                          onChange={(e) => setEventDetail({ ...eventDetail, eventcategory: e.target.value })}
-                        >
-                          <option value="">Select event category</option>
-                          <option value="yakshagana">Yakshagana</option>
-                          <option value="play">Play</option>
-                          <option value="sport">Sport</option>
-                          <option value="experience">Experience</option>
-                          <option value="livestream">Live Stream</option>
-                        </select>
+                        {categoriesLoading ? (
+                          <div className="w-full px-3 py-2 border rounded-lg bg-gray-50 text-gray-500">
+                            Loading categories...
+                          </div>
+                        ) : (
+                          <select
+                            className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-[#f09536] outline-none"
+                            value={eventDetail.eventcategory || ''}
+                            onChange={(e) => setEventDetail({ ...eventDetail, eventcategory: e.target.value })}
+                          >
+                            <option value="">Select event category</option>
+                            {categories.map((cat: any) => (
+                              <option key={cat._id || cat.id || cat.name} value={(cat.name || cat).toLowerCase()}>
+                                {cat.name || cat}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -770,7 +901,7 @@ export default function ManageEventsPage() {
                     <h4 className="text-sm font-semibold text-gray-900">Images</h4>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Vertical Image (500x750)</label>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Vertical Image</label>
                         <input
                           ref={verticalImageInputRef}
                           type="file"
@@ -813,7 +944,7 @@ export default function ManageEventsPage() {
                         )}
                       </div>
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Horizontal Image (1280x640)</label>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Horizontal Image</label>
                         <input
                           ref={horizontalImageInputRef}
                           type="file"
@@ -986,8 +1117,15 @@ export default function ManageEventsPage() {
                       formData.append('date', eventDetail.date);
                       formData.append('auditoriumId', eventDetail.auditoriumId);
                       formData.append('description', eventDetail.description || '');
+                      // Use address from selectedLocation if available, otherwise use address from eventDetail
+                      const finalAddress = selectedLocation?.formatted_address || eventDetail.address || '';
+                      formData.append('address', finalAddress);
+                      formData.append('district', eventDetail.district || '');
+                      formData.append('locationUrl', eventDetail.locationUrl || '');
                       formData.append('subscription', eventDetail.subscription?.toString() || 'false');
                       formData.append('foodItem', eventDetail.foodItem?.toString() || 'false');
+                      // Always include foods field (empty array if none selected)
+                      formData.append('foods', '[]');
                       formData.append('bookingtype', String(eventDetail.bookingtype || ''));
                       formData.append('eventtype', String(eventDetail.eventtype || ''));
                       formData.append('eventcategory', String(eventDetail.eventcategory || ''));
@@ -1001,8 +1139,47 @@ export default function ManageEventsPage() {
                       
                       // Add location if selected
                       if (selectedLocation) {
-                        formData.append('locationData', JSON.stringify(selectedLocation));
+                        formData.append('locationData', JSON.stringify({
+                          formatted_address: selectedLocation.formatted_address,
+                          lat: selectedLocation.lat,
+                          lng: selectedLocation.lng
+                        }));
                       }
+                      
+                      // Get organisers: preserve existing organisers from event, or use current organiser ID
+                      let organisersArray: string[] = [];
+                      if (eventDetail?.organisers) {
+                        // If event has organisers, preserve them
+                        if (Array.isArray(eventDetail.organisers)) {
+                          organisersArray = eventDetail.organisers;
+                        } else if (typeof eventDetail.organisers === 'string') {
+                          // Parse if it's a JSON string
+                          try {
+                            organisersArray = JSON.parse(eventDetail.organisers);
+                          } catch {
+                            organisersArray = [];
+                          }
+                        }
+                      }
+                      
+                      // If no organisers found, include current organiser ID
+                      if (organisersArray.length === 0) {
+                        const orgUser = typeof window !== 'undefined' ? localStorage.getItem('orgUser') : null;
+                        if (orgUser) {
+                          try {
+                            const user = JSON.parse(orgUser);
+                            const organiserId = user._id || user.id;
+                            if (organiserId) {
+                              organisersArray = [organiserId];
+                            }
+                          } catch (error) {
+                            console.error('Error parsing orgUser:', error);
+                          }
+                        }
+                      }
+                      
+                      // Always include organisers field as JSON array string
+                      formData.append('organisers', JSON.stringify(organisersArray));
                       
                       // Always append images (either new or existing)
                       if (verticalImageFile) {
@@ -1020,8 +1197,18 @@ export default function ManageEventsPage() {
                       
                       if (response.ok) {
                         const updatedEvent = await response.json();
-                        setEvents((prev) => prev.map((x) => (((x._id || x.id)?.toString?.() || x._id || x.id) === selectedEventId ? updatedEvent : x)));
+                        const currentEventId = selectedEventId?.toString?.() || selectedEventId;
+                        
+                        // Update the events list with the updated event
+                        setEvents((prev) => prev.map((x) => {
+                          const eventId = (x._id || x.id)?.toString?.() || x._id || x.id;
+                          return eventId === currentEventId ? { ...x, ...updatedEvent } : x;
+                        }));
+                        
+                        // Clear all form state and close sidebar
                         setSelectedEventId(null);
+                        setEventDetail(null);
+
                         setEditVerticalImage(null);
                         setEditHorizontalImage(null);
                         setSelectedLocation(null);
