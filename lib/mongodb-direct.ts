@@ -1416,6 +1416,7 @@ export async function newBooking(
     // 4️⃣ Insert into Booking collection
     const result = await bookingCollection.insertOne({
       ...bookingData,
+     
       seats: newSeats,
       isDeleted: false,
       createdAt: new Date(),
