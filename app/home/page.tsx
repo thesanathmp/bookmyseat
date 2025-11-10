@@ -7,7 +7,6 @@ import LocationSelectorModal from "../../components/LocationSelectorModal";
 import { CITY_COORDS } from "../../lib/dummy-events";
 import { getUserCoordinates, haversineDistanceKm } from "../../lib/geo";
 import { useRouter } from "next/navigation";
-import NotificationsIcon from '@mui/icons-material/Notifications';
 import { authenticatedFetch } from "@/lib/api-utils";
 
 type SortMode = "distance" | "date";
@@ -22,9 +21,16 @@ export default function Home() {
   const [user, setUser] = useState<any>(null);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
+  const [showNotificationDropdown, setShowNotificationDropdown] = useState(false);
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [eventsLoading, setEventsLoading] = useState(true);
   const [eventsError, setEventsError] = useState<string | null>(null);
+  const [districts, setDistricts] = useState<any[]>([]);
+  const [districtsLoading, setDistrictsLoading] = useState(false);
+  const [cityToDistrictsMap, setCityToDistrictsMap] = useState<Record<string, string[]>>({});
   const [showMaps, setShowMaps] = useState(false);
   const [selectedMapLocation, setSelectedMapLocation] = useState<{ lat: number; lng: number; address: string } | null>(null);
   const [showLocationModal, setShowLocationModal] = useState(false);
@@ -55,10 +61,10 @@ export default function Home() {
   // Check for user authentication
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const ownerToken = localStorage.getItem("ownerToken");
-      const orgToken = localStorage.getItem("orgToken");
-      const gatekeeperToken = localStorage.getItem("gatekeeper_token");
-      const userToken = localStorage.getItem("userToken");
+      const ownerToken = sessionStorage.getItem("ownerToken");
+      const orgToken = sessionStorage.getItem("orgToken");
+      const gatekeeperToken = sessionStorage.getItem("gatekeeper_token");
+      const userToken = sessionStorage.getItem("userToken");
       
       const loggedIn = Boolean(ownerToken || orgToken || gatekeeperToken || userToken);
       setIsLoggedIn(loggedIn);
@@ -67,11 +73,11 @@ export default function Home() {
       setIsOrganiser(Boolean(orgToken));
 
       if (loggedIn) {
-        // Try to get user data from localStorage
-        const ownerUser = localStorage.getItem("ownerUser");
-        const orgUser = localStorage.getItem("orgUser");
-        const gatekeeperData = localStorage.getItem("gatekeeper_data");
-        const userData = localStorage.getItem("user");
+        // Try to get user data from sessionStorage
+        const ownerUser = sessionStorage.getItem("ownerUser");
+        const orgUser = sessionStorage.getItem("orgUser");
+        const gatekeeperData = sessionStorage.getItem("gatekeeper_data");
+        const userData = sessionStorage.getItem("user");
 
         if (ownerUser) {
           setUser(JSON.parse(ownerUser));
@@ -120,16 +126,146 @@ export default function Home() {
       if (!target.closest('.profile-dropdown')) {
         setShowProfileDropdown(false);
       }
+      if (!target.closest('.notification-dropdown')) {
+        setShowNotificationDropdown(false);
+      }
     };
 
-    if (showProfileDropdown) {
+    if (showProfileDropdown || showNotificationDropdown) {
       document.addEventListener('mousedown', handleClickOutside);
     }
 
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [showProfileDropdown]);
+  }, [showProfileDropdown, showNotificationDropdown]);
+
+  // Fetch notifications from API
+  const loadNotifications = async () => {
+    try {
+      setNotificationsLoading(true);
+      const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
+      const orgToken = typeof window !== 'undefined' ? sessionStorage.getItem('orgToken') : null;
+      const userToken = typeof window !== 'undefined' ? sessionStorage.getItem('userToken') : null;
+      const gatekeeperToken = typeof window !== 'undefined' ? sessionStorage.getItem('gatekeeper_token') : null;
+      
+      // Check if user is logged in (any role)
+      if (!ownerToken && !orgToken && !userToken && !gatekeeperToken) return;
+
+      const res = await authenticatedFetch('/api/notification');
+      if (res.ok) {
+        const data = await res.json();
+        setNotifications(Array.isArray(data.notification) ? data.notification : []);
+        setUnreadCount(data.unreadcount || 0);
+      } else {
+        console.error('Failed to load notifications');
+      }
+    } catch (error) {
+      console.error('Error loading notifications:', error);
+    } finally {
+      setNotificationsLoading(false);
+    }
+  };
+
+  // Mark all notifications as read
+  const markNotificationsAsRead = async () => {
+    try {
+      const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
+      const orgToken = typeof window !== 'undefined' ? sessionStorage.getItem('orgToken') : null;
+      const userToken = typeof window !== 'undefined' ? sessionStorage.getItem('userToken') : null;
+      const gatekeeperToken = typeof window !== 'undefined' ? sessionStorage.getItem('gatekeeper_token') : null;
+      
+      if (!ownerToken && !orgToken && !userToken && !gatekeeperToken) return;
+
+      const res = await authenticatedFetch('/api/notification', {
+        method: 'PUT'
+      });
+      
+      if (res.ok) {
+        // Update local state to reflect read status
+        setNotifications(prev => prev.map(notif => ({ ...notif, isread: true })));
+        setUnreadCount(0);
+      } else {
+        console.error('Failed to mark notifications as read');
+      }
+    } catch (error) {
+      console.error('Error marking notifications as read:', error);
+    }
+  };
+
+  // Load notifications when component mounts to show unread count
+  useEffect(() => {
+    if (isLoggedIn) {
+      loadNotifications();
+    }
+  }, [isLoggedIn]);
+
+  // Load notifications and mark as read when dropdown opens
+  useEffect(() => {
+    if (showNotificationDropdown && isLoggedIn) {
+      const markAsRead = async () => {
+        await loadNotifications();
+        // Mark notifications as read after loading them
+        await markNotificationsAsRead();
+      };
+      markAsRead();
+    }
+  }, [showNotificationDropdown, isLoggedIn]);
+
+  // Fetch districts from API and create city mapping
+  useEffect(() => {
+    const fetchDistricts = async () => {
+      try {
+        setDistrictsLoading(true);
+        const response = await fetch('/api/district');
+        if (!response.ok) {
+          throw new Error('Failed to fetch districts');
+        }
+        
+        const districtsData = await response.json();
+        setDistricts(Array.isArray(districtsData) ? districtsData : []);
+        
+        // Create mapping from city to districts
+        // Districts should have a city/region field that maps to our popular cities
+        const cityMap: Record<string, string[]> = {
+          'Udupi': [],
+          'Uttara Kannada': [],
+          'Dakshina Kannada': [],
+          'Bangalore': [],
+          'Shimoga': [],
+          'Others': []
+        };
+        
+        // Map districts to cities based on district name
+        districtsData.forEach((district: any) => {
+          const districtName = (district.name || district.district || '').toString().toLowerCase().trim();
+          const districtValue = district.name || district.district || district._id || '';
+          
+          if (districtName.includes('udupi')) {
+            cityMap['Udupi'].push(districtValue);
+          } else if (districtName.includes('uttara kannada') || districtName.includes('uttar kannada') || districtName.includes('karwar')) {
+            cityMap['Uttara Kannada'].push(districtValue);
+          } else if (districtName.includes('dakshina kannada') || districtName.includes('dakshin kannada') || districtName.includes('mangalore') || districtName.includes('mangaluru')) {
+            cityMap['Dakshina Kannada'].push(districtValue);
+          } else if (districtName.includes('bangalore') || districtName.includes('bengaluru') || districtName.includes('bangalore urban') || districtName.includes('bangalore rural')) {
+            cityMap['Bangalore'].push(districtValue);
+          } else if (districtName.includes('shimoga') || districtName.includes('shivamogga')) {
+            cityMap['Shimoga'].push(districtValue);
+          } else {
+            cityMap['Others'].push(districtValue);
+          }
+        });
+        
+        setCityToDistrictsMap(cityMap);
+      } catch (error) {
+        console.error('Error fetching districts:', error);
+      } finally {
+        setDistrictsLoading(false);
+      }
+    };
+
+    fetchDistricts();
+  }, []);
 
   // Fetch events from API
   useEffect(() => {
@@ -151,23 +287,60 @@ export default function Home() {
         
         const eventsData = await response.json();
         
+        // Helper function to map district to city using districts data
+        const mapDistrictToCity = (districtName: string | undefined | null): string => {
+          if (!districtName) return 'Others';
+          
+          const districtStr = districtName.toString().trim();
+          
+          // Check which city this district belongs to using the cityToDistrictsMap
+          if (Object.keys(cityToDistrictsMap).length > 0) {
+            for (const [cityName, districtList] of Object.entries(cityToDistrictsMap)) {
+              if (cityName === 'Others') continue; // Skip Others for now
+              const matches = districtList.some((d: string) => {
+                const dStr = d.toString().trim();
+                return districtStr.toLowerCase() === dStr.toLowerCase() ||
+                       districtStr.toLowerCase().includes(dStr.toLowerCase()) ||
+                       dStr.toLowerCase().includes(districtStr.toLowerCase());
+              });
+              if (matches) return cityName;
+            }
+          }
+          
+          // Fallback: check district name directly (in case districts API hasn't loaded yet)
+          const districtLower = districtStr.toLowerCase();
+          if (districtLower.includes('udupi')) return 'Udupi';
+          if (districtLower.includes('uttara kannada') || districtLower.includes('uttar kannada') || districtLower.includes('karwar')) return 'Uttara Kannada';
+          if (districtLower.includes('dakshina kannada') || districtLower.includes('dakshin kannada') || districtLower.includes('mangalore') || districtLower.includes('mangaluru')) return 'Dakshina Kannada';
+          if (districtLower.includes('bangalore') || districtLower.includes('bengaluru') || districtLower.includes('bangalore urban') || districtLower.includes('bangalore rural')) return 'Bangalore';
+          if (districtLower.includes('shimoga') || districtLower.includes('shivamogga')) return 'Shimoga';
+          
+          return 'Others';
+        };
+        
         // Transform API data to match EventItem interface
-        const transformedEvents: EventItem[] = eventsData.map((event: any) => ({
-          id: event._id || event.id,
-          name: event.name,
-          dateISO: new Date(event.date).toISOString(),
-          venue: event.auditoriumId || 'TBD', // We'll need to fetch auditorium details
-          city: 'TBD', // We'll need to add city to events or fetch from auditorium
-          bannerUrl: event.image || '/app-icon.png',
-          verticalImage: event.vertical_image || null,
-          priceFrom: 0, // We'll need to add pricing to events
-          isPriority: event.isPriority || false,
-          priorityId: event.priorityId || null,
-          // Add metadata fields for filtering
-          bookingtype: event.bookingtype || 'manual', // Default to manual if not set
-          eventtype: event.eventtype || 'other',
-          eventcategory: event.eventcategory || 'other',
-        }));
+        const transformedEvents: EventItem[] = eventsData.map((event: any) => {
+          // Extract city from district field using district mapping
+          const eventCity = mapDistrictToCity(event.district);
+          
+          return {
+            id: event._id || event.id,
+            name: event.name,
+            dateISO: new Date(event.date).toISOString(),
+            venue: event.auditorium?.name || event.auditoriumId || 'TBD',
+            city: eventCity,
+            district: event.district || '', // Store original district for reference
+            bannerUrl: event.image || event.horizontal_image || '/app-icon.png',
+            verticalImage: event.vertical_image || null,
+            priceFrom: 0, // We'll need to add pricing to events
+            isPriority: event.isPriority || false,
+            priorityId: event.priorityId || null,
+            // Add metadata fields for filtering
+            bookingtype: event.bookingtype || 'manual',
+            eventtype: event.eventtype || 'other',
+            eventcategory: event.eventcategory || 'other',
+          };
+        });
         
         setEvents(transformedEvents);
       } catch (error) {
@@ -180,8 +353,9 @@ export default function Home() {
       }
     };
 
+    // Fetch events - will refetch when districts are loaded to update city mapping
     fetchEvents();
-  }, [query]);
+  }, [query, cityToDistrictsMap]);
 
   const filteredAndSorted = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -196,8 +370,40 @@ export default function Home() {
     }));
 
     const filtered = withDistance.filter(e => {
-      const matchesQuery = !q || e.name.toLowerCase().includes(q) || e.city.toLowerCase().includes(q) || e.venue.toLowerCase().includes(q);
-      const matchesCity = !city || e.city === city;
+      const matchesQuery = !q || e.name.toLowerCase().includes(q) || e.city.toLowerCase().includes(q) || e.venue.toLowerCase().includes(q) || (e as any).district?.toLowerCase().includes(q);
+      
+      // Filter by selected city using district mapping
+      let matchesCity = true;
+      if (city) {
+        if (city === 'Others') {
+          // Show events that don't match any of the popular cities
+          const popularCities = ['Udupi', 'Uttara Kannada', 'Dakshina Kannada', 'Bangalore', 'Shimoga'];
+          matchesCity = !popularCities.includes(e.city);
+        } else {
+          // Get districts for the selected city
+          const cityDistricts = cityToDistrictsMap[city] || [];
+          const eventDistrict = ((e as any).district || '').toString().trim();
+          
+          // Primary filtering: Check if event's district matches any district in the selected city
+          if (cityDistricts.length > 0 && eventDistrict) {
+            // Check if event's district matches any district in the selected city (exact match or substring)
+            matchesCity = cityDistricts.some((districtName: string) => {
+              const districtStr = districtName.toString().trim();
+              const eventDistrictLower = eventDistrict.toLowerCase();
+              const districtStrLower = districtStr.toLowerCase();
+              
+              // Try exact match first, then substring matches
+              return eventDistrictLower === districtStrLower ||
+                     eventDistrictLower.includes(districtStrLower) ||
+                     districtStrLower.includes(eventDistrictLower);
+            });
+          } else {
+            // Fallback: if no districts mapped or event has no district, use city name matching
+            // This handles cases where districts haven't loaded yet or event city was already mapped
+            matchesCity = e.city === city;
+          }
+        }
+      }
       
       return matchesQuery && matchesCity;
     });
@@ -226,15 +432,15 @@ export default function Home() {
 
     // Priority events always come first!
     return [...sortedPriority, ...sortedNonPriority];
-  }, [events, query, city, userCoords, sortMode]);
+  }, [events, query, city, userCoords, sortMode, cityToDistrictsMap]);
 
   function handleSelect(eventId: string) {
     // Check if user is logged in
     if (typeof window !== "undefined") {
-      const owner = localStorage.getItem("ownerToken");
-      const org = localStorage.getItem("orgToken");
-      const gate = localStorage.getItem("gatekeeper_token");
-      const userToken = localStorage.getItem("userToken");
+      const owner = sessionStorage.getItem("ownerToken");
+      const org = sessionStorage.getItem("orgToken");
+      const gate = sessionStorage.getItem("gatekeeper_token");
+      const userToken = sessionStorage.getItem("userToken");
       const isLoggedIn = Boolean(owner || org || gate || userToken);
 
       if (isLoggedIn) {
@@ -247,7 +453,15 @@ export default function Home() {
 
   const handleLogout = () => {
     if (typeof window !== "undefined") {
-      localStorage.clear();
+      // Clear sessionStorage for auth tokens
+      sessionStorage.removeItem('orgToken');
+      sessionStorage.removeItem('orgUser');
+      sessionStorage.removeItem('ownerToken');
+      sessionStorage.removeItem('ownerUser');
+      sessionStorage.removeItem('userToken');
+      sessionStorage.removeItem('user');
+      sessionStorage.removeItem('gatekeeper_token');
+      sessionStorage.removeItem('gatekeeper_data');
       setUser(null);
       setIsLoggedIn(false);
       router.push('/home');
@@ -360,9 +574,101 @@ export default function Home() {
                 </button>
               )}
               
-              <button className="flex items-center gap-2 px-4 py-2 hover:bg-gray-100 rounded-lg transition-colors group">
-                <NotificationsIcon className="w-5 h-5 text-[#f09536]" />
+              {/* Notifications */}
+              {isLoggedIn && (
+                <div className="relative notification-dropdown">
+                  <button
+                    onClick={() => {
+                      setShowNotificationDropdown((v) => !v);
+                      setShowProfileDropdown(false);
+                    }}
+                    className={`relative p-2 text-gray-600 hover:text-[#f09536] hover:bg-gray-100 rounded-lg transition-colors${showNotificationDropdown ? ' ring-2 ring-[#f09536]' : ''}`}
+                  >
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                    </svg>
+                    {unreadCount > 0 && (
+                      <span className="absolute top-1 right-1 flex items-center justify-center min-w-[18px] h-[18px] px-1 text-xs font-semibold text-white bg-red-500 rounded-full">
+                        {unreadCount > 9 ? '9+' : unreadCount}
+                      </span>
+                    )}
+                  </button>
+                  {/* Notification Dropdown */}
+                  {showNotificationDropdown && (
+                    <div className="absolute right-0 mt-2 w-96 max-w-xs bg-white rounded-xl shadow-lg border border-gray-200 z-50 overflow-hidden">
+                      <div className="px-4 py-3 border-b border-gray-100 font-bold text-gray-900 flex items-center justify-between">
+                        <span>Notifications</span>
+                        <button className="ml-2 text-gray-400 hover:text-red-400" onClick={() => setShowNotificationDropdown(false)}>
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12"/></svg>
               </button>
+                      </div>
+                      {notificationsLoading ? (
+                        <div className="flex items-center justify-center py-8">
+                          <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-[#f09536]"></div>
+                        </div>
+                      ) : notifications.length === 0 ? (
+                        <div className="px-4 py-8 text-center text-gray-500">
+                          <p className="text-sm">No notifications yet</p>
+                        </div>
+                      ) : (
+                        <ul className="max-h-96 overflow-y-auto divide-y divide-gray-100">
+                          {notifications.map((notification, index) => {
+                            const createdAt = notification.createdAt 
+                              ? new Date(notification.createdAt)
+                              : null;
+                            const timeAgo = createdAt
+                              ? (() => {
+                                  const now = new Date();
+                                  const diffMs = now.getTime() - createdAt.getTime();
+                                  const diffMins = Math.floor(diffMs / 60000);
+                                  const diffHours = Math.floor(diffMs / 3600000);
+                                  const diffDays = Math.floor(diffMs / 86400000);
+                                  
+                                  if (diffMins < 1) return 'Just now';
+                                  if (diffMins < 60) return `${diffMins} minute${diffMins > 1 ? 's' : ''} ago`;
+                                  if (diffHours < 24) return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`;
+                                  if (diffDays < 7) return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
+                                  return createdAt.toLocaleDateString();
+                                })()
+                              : 'Unknown time';
+
+                            const fromUser = notification.from || {};
+                            const senderName = fromUser.name || fromUser.username || fromUser.Name || 'System';
+
+                            return (
+                              <li 
+                                key={notification._id || index} 
+                                className={`px-4 py-3 hover:bg-gray-50 transition-colors ${!notification.isread ? 'bg-blue-50 border-l-4 border-blue-500' : ''}`}
+                              >
+                                <div className="flex items-start gap-3">
+                                  {!notification.isread && (
+                                    <div className="mt-1.5 flex-shrink-0">
+                                      <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
+                                    </div>
+                                  )}
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex items-start justify-between gap-2 mb-1">
+                                      <div className="text-xs font-semibold text-gray-900">
+                                        {senderName}
+                                      </div>
+                                      <div className="text-xs text-gray-400 whitespace-nowrap">
+                                        {timeAgo}
+                                      </div>
+                                    </div>
+                                    <div className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">
+                                      {notification.message || 'No message'}
+                                    </div>
+                                  </div>
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
             {isLoggedIn ? (
               <div className="relative profile-dropdown">
@@ -598,15 +904,53 @@ export default function Home() {
             </div>
           ) : (
             <>
+              {/* City Filter Indicator */}
+              {city && (
+                <div className="mb-6 flex items-center justify-between bg-blue-50 border border-blue-200 rounded-lg px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                    <span className="text-sm font-medium text-blue-900">
+                      Showing events in <span className="font-semibold">{city}</span>
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => setCity('')}
+                    className="text-sm text-blue-600 hover:text-blue-800 font-medium underline"
+                  >
+                    Clear filter
+                  </button>
+                </div>
+              )}
+
+              {filteredAndSorted.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                 {filteredAndSorted.map((e) => (
                   <EventCard key={e.id} event={e} onSelect={handleSelect} />
                 ))}
               </div>
-
-              {filteredAndSorted.length === 0 && (
-                <div className="mt-12 text-center text-gray-600">
-                  No events found. Try clearing filters or selecting another city.
+              ) : (
+                <div className="mt-12 text-center py-12">
+                  <svg className="w-16 h-16 mx-auto text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                  <p className="text-lg font-medium text-gray-900 mb-2">No events found</p>
+                  <p className="text-gray-600 mb-4">
+                    {city ? `No events available in ${city}.` : 'Try clearing filters or selecting another city.'}
+                  </p>
+                  {city && (
+                    <button
+                      onClick={() => setCity('')}
+                      className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#f09536] bg-orange-50 border border-orange-200 rounded-lg hover:bg-orange-100 transition-colors"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                      Clear city filter
+                    </button>
+                  )}
                 </div>
               )}
             </>

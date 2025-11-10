@@ -23,8 +23,15 @@ export default function OrganiserLayout({
 
   function handleSignOut() {
     try {
-      // Clear all localStorage items
-      localStorage.clear();
+      // Clear sessionStorage for auth tokens
+      sessionStorage.removeItem('orgToken');
+      sessionStorage.removeItem('orgUser');
+      sessionStorage.removeItem('userToken');
+      sessionStorage.removeItem('user');
+      sessionStorage.removeItem('ownerToken');
+      sessionStorage.removeItem('ownerUser');
+      sessionStorage.removeItem('gatekeeper_token');
+      sessionStorage.removeItem('gatekeeper_data');
     } catch {}
     location.href = '/';
   }

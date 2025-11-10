@@ -54,7 +54,7 @@ export default function CreateEvent() {
     const loadAuditoriums = async () => {
       try {
         setAuditoriumsLoading(true);
-        const orgToken = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : null;
+        const orgToken = typeof window !== 'undefined' ? sessionStorage.getItem('orgToken') : null;
         
         if (!orgToken) {
           router.push('/login');
@@ -181,7 +181,7 @@ export default function CreateEvent() {
     setLoading(true);
     
     try {
-      const orgToken = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : null;
+      const orgToken = typeof window !== 'undefined' ? sessionStorage.getItem('orgToken') : null;
       if (!orgToken) {
         setError('Please sign in to create an event.');
         return setLoading(false);
@@ -229,7 +229,7 @@ export default function CreateEvent() {
       }
       
       // Get current organiser ID from localStorage and include it in organisers array
-      const orgUser = typeof window !== 'undefined' ? localStorage.getItem('orgUser') : null;
+      const orgUser = typeof window !== 'undefined' ? sessionStorage.getItem('orgUser') : null;
       let organisersArray: string[] = [];
       if (orgUser) {
         try {
@@ -293,8 +293,14 @@ export default function CreateEvent() {
       }, 2000);
     } catch (err: any) {
       console.error('Event creation error:', err);
-      if (err.message === 'Authentication expired') {
+      if (err.message === 'Authentication expired' || err.message === 'No authentication token available') {
         setError('Session expired. Please sign in again.');
+        // Redirect to login after a short delay
+        setTimeout(() => {
+          sessionStorage.removeItem('orgToken');
+          sessionStorage.removeItem('orgUser');
+          router.push('/login');
+        }, 2000);
       } else {
         setError(err.message || 'Something went wrong');
       }

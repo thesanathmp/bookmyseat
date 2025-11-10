@@ -46,7 +46,7 @@ export default function GateKeeperManagement() {
   const fetchEvents = async () => {
     try {
       // This would need to be implemented - get organiser's events
-      const token = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : '';
+      const token = typeof window !== 'undefined' ? sessionStorage.getItem('orgToken') : '';
       const response = await fetch('/api/organiser/events', {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
@@ -66,7 +66,7 @@ export default function GateKeeperManagement() {
     
     setLoading(true);
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : '';
+      const token = typeof window !== 'undefined' ? sessionStorage.getItem('orgToken') : '';
       const response = await fetch(`/api/organiser/gatekeepers?eventId=${selectedEventId}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
@@ -106,7 +106,7 @@ export default function GateKeeperManagement() {
     }
 
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : '';
+      const token = typeof window !== 'undefined' ? sessionStorage.getItem('orgToken') : '';
       const response = await fetch('/api/organiser/gatekeepers', {
         method: 'POST',
         headers: {
@@ -147,7 +147,7 @@ export default function GateKeeperManagement() {
     }
 
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : '';
+      const token = typeof window !== 'undefined' ? sessionStorage.getItem('orgToken') : '';
       const response = await fetch(`/api/organiser/gatekeepers/${gateKeeperId}`, {
         method: 'PATCH',
         headers: {
@@ -187,7 +187,7 @@ export default function GateKeeperManagement() {
     }
 
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : '';
+      const token = typeof window !== 'undefined' ? sessionStorage.getItem('orgToken') : '';
       const response = await fetch(`/api/organiser/gatekeepers/${gateKeeperId}`, {
         method: 'PATCH',
         headers: {

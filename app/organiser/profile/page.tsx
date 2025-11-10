@@ -73,8 +73,8 @@ export default function OrganiserProfile() {
   });
 
   useEffect(() => {
-    const orgToken = localStorage.getItem('orgToken');
-    const orgUser = localStorage.getItem('orgUser');
+    const orgToken = sessionStorage.getItem('orgToken');
+    const orgUser = sessionStorage.getItem('orgUser');
     
     if (!orgToken) {
       setError("Authentication required. Please login first.");

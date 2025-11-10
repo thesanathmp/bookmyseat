@@ -12,24 +12,26 @@ interface LocationSelectorModalProps {
   onAutoDetect?: (coords: { lat: number; lng: number }) => void;
 }
 
-// Popular Indian cities
+// Popular cities
 const POPULAR_CITIES = [
-  "Mumbai",
-  "Delhi-NCR",
-  "Bengaluru",
-  "Hyderabad",
-  "Ahmedabad",
-  "Chandigarh",
-  "Pune",
-  "Chennai",
-  "Kolkata",
-  "Kochi",
-  "Jaipur",
-  "Lucknow",
+  "Udupi",
+  "Uttara Kannada",
+  "Dakshina Kannada",
+  "Bangalore",
+  "Shimoga",
+  "Others",
 ];
 
-// All Indian cities for search
+// All cities for search (including popular cities and other options)
 const ALL_CITIES = [
+  // Popular cities
+  "Udupi",
+  "Uttara Kannada",
+  "Dakshina Kannada",
+  "Bangalore",
+  "Shimoga",
+  "Others",
+  // Additional cities for search
   "Mumbai", "Delhi-NCR", "Bengaluru", "Hyderabad", "Ahmedabad", "Chandigarh",
   "Pune", "Chennai", "Kolkata", "Kochi", "Jaipur", "Lucknow", "Surat",
   "Nagpur", "Indore", "Thane", "Bhopal", "Visakhapatnam", "Pimpri-Chinchwad",
@@ -282,15 +284,6 @@ export default function LocationSelectorModal({
                 </div>
               </div>
 
-              {/* View All Cities Link */}
-              <div className="mt-6 text-center">
-                <button
-                  onClick={() => setSearchQuery(" ")}
-                  className="text-[#f09536] hover:text-[#d07820] font-semibold text-sm transition-colors"
-                >
-                  View All Cities
-                </button>
-              </div>
             </>
           ) : (
             <>

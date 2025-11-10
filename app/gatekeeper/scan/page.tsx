@@ -26,7 +26,7 @@ function GateKeeperScanContent() {
 
   useEffect(() => {
     // Check if user is logged in
-    const token = localStorage.getItem('gatekeeper_token');
+    const token = sessionStorage.getItem('gatekeeper_token');
     if (!token) {
       router.push('/gatekeeper/login');
       return;
@@ -81,7 +81,7 @@ function GateKeeperScanContent() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('gatekeeper_token')}`
+          'Authorization': `Bearer ${sessionStorage.getItem('gatekeeper_token')}`
         },
         body: JSON.stringify(body),
       });
@@ -248,7 +248,7 @@ function GateKeeperScanContent() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('gatekeeper_token')}`
+          'Authorization': `Bearer ${sessionStorage.getItem('gatekeeper_token')}`
         },
         body: JSON.stringify({
           bookingId: scanResult.booking.bookingId,

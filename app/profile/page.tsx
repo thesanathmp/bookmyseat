@@ -24,9 +24,9 @@ export default function ProfilePage() {
   useEffect(() => {
     const loadUserData = () => {
       try {
-        // Check for authentication token first
-        const userToken = localStorage.getItem('userToken');
-        const userData = localStorage.getItem('user');
+        // Check for authentication token first (using sessionStorage for session-based auth)
+        const userToken = sessionStorage.getItem('userToken');
+        const userData = sessionStorage.getItem('user');
         
         if (!userToken || !userData) {
           setMessage({ type: 'error', text: 'You must be logged in to access this page.' });
@@ -111,14 +111,14 @@ export default function ProfilePage() {
         const result = await response.json();
         setMessage({ type: 'success', text: 'Profile updated successfully!' });
         
-        // Update local storage with new data
+        // Update sessionStorage with new data
         const updatedUser = {
           ...user,
           name: formData.name,
           email: formData.email,
           mobile: formData.mobile
         };
-        localStorage.setItem('user', JSON.stringify(updatedUser));
+        sessionStorage.setItem('user', JSON.stringify(updatedUser));
         setUser(updatedUser);
         
         // Clear password fields

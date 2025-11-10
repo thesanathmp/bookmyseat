@@ -63,8 +63,8 @@ export default function OrganiserRegister() {
 
   useEffect(() => {
     // Check authentication and get organiser ID from localStorage
-    const orgToken = localStorage.getItem('orgToken');
-    const orgUser = localStorage.getItem('orgUser');
+    const orgToken = sessionStorage.getItem('orgToken');
+    const orgUser = sessionStorage.getItem('orgUser');
     
     if (!orgToken) {
       setError("Authentication required. Please login first.");
@@ -163,7 +163,7 @@ export default function OrganiserRegister() {
     if (!validateStep2()) return;
     
     // Check authentication before submitting
-    const orgToken = localStorage.getItem('orgToken');
+    const orgToken = sessionStorage.getItem('orgToken');
     if (!orgToken) {
       setError("Authentication expired. Please login again.");
       router.push('/login');

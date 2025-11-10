@@ -40,8 +40,8 @@ export default function GateKeeperDashboard() {
 
   useEffect(() => {
     // Check if user is logged in
-    const token = localStorage.getItem('gatekeeper_token');
-    const data = localStorage.getItem('gatekeeper_data');
+    const token = sessionStorage.getItem('gatekeeper_token');
+    const data = sessionStorage.getItem('gatekeeper_data');
 
     if (!token || !data) {
       router.push('/gatekeeper/login');
@@ -83,8 +83,8 @@ export default function GateKeeperDashboard() {
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('gatekeeper_token');
-    localStorage.removeItem('gatekeeper_data');
+    sessionStorage.removeItem('gatekeeper_token');
+    sessionStorage.removeItem('gatekeeper_data');
     router.push('/gatekeeper/login');
   };
 

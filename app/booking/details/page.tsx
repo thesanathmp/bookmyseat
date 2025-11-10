@@ -61,15 +61,15 @@ function BookingDetailsContent() {
   // Detect user role and load user details
   useEffect(() => {
     try {
-      const orgToken = localStorage.getItem('orgToken');
-      const ownerToken = localStorage.getItem('ownerToken');
-      const gatekeeperToken = localStorage.getItem('gatekeeper_token');
-      const userToken = localStorage.getItem('userToken');
+      const orgToken = sessionStorage.getItem('orgToken');
+      const ownerToken = sessionStorage.getItem('ownerToken');
+      const gatekeeperToken = sessionStorage.getItem('gatekeeper_token');
+      const userToken = sessionStorage.getItem('userToken');
       
       if (orgToken) {
         setUserRole('ORGANISER');
         // Load organiser details
-        const orgUser = localStorage.getItem('orgUser');
+        const orgUser = sessionStorage.getItem('orgUser');
         if (orgUser) {
           const userData = JSON.parse(orgUser);
           setName(userData.name || '');
@@ -78,7 +78,7 @@ function BookingDetailsContent() {
       } else if (ownerToken) {
         setUserRole('OWNER');
         // Load owner details
-        const ownerUser = localStorage.getItem('ownerUser');
+        const ownerUser = sessionStorage.getItem('ownerUser');
         if (ownerUser) {
           const userData = JSON.parse(ownerUser);
           setName(userData.name || '');
@@ -87,7 +87,7 @@ function BookingDetailsContent() {
       } else if (gatekeeperToken) {
         setUserRole('GATEKEEPER');
         // Load gatekeeper details
-        const gatekeeperData = localStorage.getItem('gatekeeper_data');
+        const gatekeeperData = sessionStorage.getItem('gatekeeper_data');
         if (gatekeeperData) {
           const data = JSON.parse(gatekeeperData);
           setName(data.gateKeeper?.username || '');
@@ -96,7 +96,7 @@ function BookingDetailsContent() {
       } else if (userToken) {
         setUserRole('USER');
         // Load user details
-        const user = localStorage.getItem('user');
+        const user = sessionStorage.getItem('user');
         if (user) {
           const userData = JSON.parse(user);
           setName(userData.name || '');
@@ -123,7 +123,21 @@ function BookingDetailsContent() {
       setEventId(eventParam);
       setSelectedSeats(seatsParam ? seatsParam.split(',') : []);
       setSeatTotal(parseFloat(seatTotalParam));
-      setSelectedFood(JSON.parse(foodItemsParam));
+      
+      // Parse food items - ensure it's a valid object
+      try {
+        const parsedFood = JSON.parse(foodItemsParam);
+        // Validate that it's an object with valid structure
+        if (parsedFood && typeof parsedFood === 'object' && !Array.isArray(parsedFood)) {
+          setSelectedFood(parsedFood);
+        } else {
+          setSelectedFood({});
+        }
+      } catch (parseError) {
+        console.error('Error parsing food items:', parseError);
+        setSelectedFood({});
+      }
+      
       setFoodTotal(parseFloat(foodTotalParam));
       setTotal(parseFloat(totalParam));
       
@@ -206,10 +220,10 @@ function BookingDetailsContent() {
       }
       
       // Check for any valid authentication token
-      const orgToken = localStorage.getItem('orgToken');
-      const userToken = localStorage.getItem('userToken');
-      const ownerToken = localStorage.getItem('ownerToken');
-      const gatekeeperToken = localStorage.getItem('gatekeeper_token');
+      const orgToken = sessionStorage.getItem('orgToken');
+      const userToken = sessionStorage.getItem('userToken');
+      const ownerToken = sessionStorage.getItem('ownerToken');
+      const gatekeeperToken = sessionStorage.getItem('gatekeeper_token');
       
       const token = orgToken || userToken || ownerToken || gatekeeperToken;
       if (!token) {
@@ -218,14 +232,35 @@ function BookingDetailsContent() {
         return;
       }
 
+      // Prepare food items - convert to array format
+      // selectedFood is an object like {foodId: quantity}
+      // API expects 'food' field (not 'foodItems')
+      let foodData = null;
+      if (selectedFood && Object.keys(selectedFood).length > 0) {
+        // Convert selectedFood object {foodId: quantity} to array format
+        foodData = Object.entries(selectedFood)
+          .filter(([foodId, quantity]) => quantity > 0) // Only include items with quantity > 0
+          .map(([foodId, quantity]) => ({
+            foodId: String(foodId),
+            quantity: Number(quantity)
+          }));
+      }
+
+      // Debug log to verify food data
+      console.log('Selected food:', selectedFood);
+      console.log('Food data being sent:', foodData);
+
       const response = await authenticatedFetch(`/api/events/${eventId}/bookings`, {
         method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
         body: JSON.stringify({ 
           eventId, 
           name, 
           phone: phoneValidation.cleanPhone, 
           seats: selectedSeats, 
-          foodItems: selectedFood,
+          food: foodData, // API expects 'food' field (not 'foodItems')
           seatTotal,
           foodTotal,
           total, 

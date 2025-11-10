@@ -93,6 +93,8 @@ export default function OwnerDashboard() {
   const [foodItems, setFoodItems] = useState<any[]>([]);
   const [foodItemsLoading, setFoodItemsLoading] = useState(false);
   const [foodItemsError, setFoodItemsError] = useState<string | null>(null);
+  const [foodSearchQuery, setFoodSearchQuery] = useState('');
+  const [foodCategoryFilter, setFoodCategoryFilter] = useState<'all' | 'veg' | 'non-veg'>('all');
   const [overviewLoading, setOverviewLoading] = useState(false);
   const [overviewError, setOverviewError] = useState<string | null>(null);
   const [auditoriums, setAuditoriums] = useState<any[]>([]);
@@ -160,7 +162,7 @@ export default function OwnerDashboard() {
   const loadNotifications = async () => {
     try {
       setNotificationsLoading(true);
-      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
       if (!ownerToken) return;
 
       const res = await authenticatedFetch('/api/notification');
@@ -181,7 +183,7 @@ export default function OwnerDashboard() {
   // Mark all notifications as read
   const markNotificationsAsRead = async () => {
     try {
-      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
       if (!ownerToken) return;
 
       const res = await authenticatedFetch('/api/notification', {
@@ -202,7 +204,7 @@ export default function OwnerDashboard() {
 
   // Load notifications when component mounts to show unread count
   useEffect(() => {
-    const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+    const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
     if (ownerToken) {
       loadNotifications();
     }
@@ -226,7 +228,7 @@ export default function OwnerDashboard() {
       try {
         setOverviewError(null);
         setOverviewLoading(true);
-        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
         
         if (!ownerToken) {
           setOverviewError('No authentication token found');
@@ -328,7 +330,7 @@ export default function OwnerDashboard() {
       try {
         setAuditoriumsError(null);
         setAuditoriumsLoading(true);
-        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
         
         if (!ownerToken) {
           throw new Error('No authentication token found');
@@ -362,7 +364,7 @@ export default function OwnerDashboard() {
   const refreshAuditoriums = async () => {
     try {
       setAuditoriumsError(null);
-      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
       
       if (!ownerToken) {
         throw new Error('No authentication token found');
@@ -389,7 +391,7 @@ export default function OwnerDashboard() {
 
   const openAuditoriumEdit = async (id: string) => {
     try {
-      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
       const res = await authenticatedFetch(`/api/auditoriums/${id}`);
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -429,7 +431,7 @@ export default function OwnerDashboard() {
     try {
       setAuditoriumEditing(true);
       const id = String(auditoriumEditDraft._id);
-      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
       const res = await fetch(`/api/auditoriums/${id}`, {
         method: 'PUT',
         headers: {
@@ -463,7 +465,7 @@ export default function OwnerDashboard() {
     if (!yes) return;
     try {
       setDeletingAuditoriumId(id);
-      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
       const res = await fetch(`/api/auditoriums/${id}`, {
         method: 'DELETE',
         headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
@@ -485,7 +487,7 @@ export default function OwnerDashboard() {
     try {
       setFoodItemsError(null);
       setFoodItemsLoading(true);
-      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
       const res = await authenticatedFetch('/api/food');
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -506,7 +508,7 @@ export default function OwnerDashboard() {
       try {
         setFoodItemsError(null);
         setFoodItemsLoading(true);
-        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
         const res = await authenticatedFetch('/api/food');
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
@@ -550,7 +552,7 @@ export default function OwnerDashboard() {
       if (foodEditDraft.imageFile) {
         form.append('image', foodEditDraft.imageFile);
       }
-      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
       const res = await fetch(`/api/food/${id}`, {
         method: 'PUT',
         headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
@@ -574,7 +576,7 @@ export default function OwnerDashboard() {
     if (!yes) return;
     try {
       setFoodDeletingId(id);
-      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
       const res = await fetch(`/api/food/${id}`, {
         method: 'DELETE',
         headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
@@ -603,9 +605,13 @@ export default function OwnerDashboard() {
 
   const loadEventAssignedFood = async (eventId: string) => {
     try {
-      const event = allEvents.find(e => String(e._id || e.id) === eventId);
+      const event = allEvents.find(e => String(e._id || e.id) === String(eventId));
       if (event && event.assignedfoodId) {
-        setEventAssignedFood(event.assignedfoodId);
+        // Ensure all IDs are strings for consistent comparison
+        const assignedIds = Array.isArray(event.assignedfoodId) 
+          ? event.assignedfoodId.map((id: any) => String(id))
+          : [];
+        setEventAssignedFood(assignedIds);
       } else {
         setEventAssignedFood([]);
       }
@@ -628,11 +634,12 @@ export default function OwnerDashboard() {
       return;
     }
 
+    const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
+
     try {
       setFoodAssignmentLoading(true);
       setFoodAssignmentError(null);
       
-      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
       const res = await fetch('/api/food/assign', {
         method: 'POST',
         headers: {
@@ -650,33 +657,48 @@ export default function OwnerDashboard() {
         throw new Error(data?.error || 'Failed to assign food items');
       }
 
-      // Reset selections and refresh events data
+      // Reset selections
       setSelectedFoodItems([]);
       setRefreshingAfterOperation(true);
       
-      // Refresh events data to get updated assigned food items
-      const refreshEvents = async () => {
+      // Fetch the specific event directly to get the latest assignedfoodId
         try {
-          const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-          const res = await fetch('/api/events', {
+        const eventRes = await fetch(`/api/events/${selectedEventForFood}`, {
             method: 'GET',
             headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
           });
-          if (res.ok) {
-            const data = await res.json();
-            const events = Array.isArray(data) ? data : [];
-            setAllEvents(events);
-            
-            // The useEffect will automatically update assigned food when allEvents changes
+        
+        if (eventRes.ok) {
+          const updatedEvent = await eventRes.json();
+          // Update the assigned food items in the UI
+          if (updatedEvent && updatedEvent.assignedfoodId) {
+            const assignedIds = Array.isArray(updatedEvent.assignedfoodId) 
+              ? updatedEvent.assignedfoodId.map((id: any) => String(id))
+              : [];
+            setEventAssignedFood(assignedIds);
+          } else {
+            setEventAssignedFood([]);
+          }
+          
+          // Also update the event in allEvents array
+          setAllEvents((prevEvents: any[]) => {
+            return prevEvents.map((e: any) => {
+              if (String(e._id || e.id) === String(selectedEventForFood)) {
+                return updatedEvent;
+              }
+              return e;
+            });
+          });
+        } else {
+          // Fallback: clear assigned food if event fetch fails
+          setEventAssignedFood([]);
           }
         } catch (error) {
-          console.error('Error refreshing events:', error);
+        console.error('Error fetching updated event:', error);
+        setEventAssignedFood([]);
         } finally {
           setRefreshingAfterOperation(false);
         }
-      };
-      
-      await refreshEvents();
     } catch (e: any) {
       setFoodAssignmentError(e.message || 'Failed to assign food items');
     } finally {
@@ -694,7 +716,7 @@ export default function OwnerDashboard() {
       setFoodAssignmentLoading(true);
       setFoodAssignmentError(null);
       
-      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
       const res = await fetch('/api/food/assign', {
         method: 'DELETE',
         headers: {
@@ -712,33 +734,48 @@ export default function OwnerDashboard() {
         throw new Error(data?.error || 'Failed to remove food items');
       }
 
-      // Reset selections and refresh events data
+      // Reset selections
       setSelectedFoodItems([]);
       setRefreshingAfterOperation(true);
       
-      // Refresh events data to get updated assigned food items
-      const refreshEvents = async () => {
+      // Fetch the specific event directly to get the latest assignedfoodId
         try {
-          const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-          const res = await fetch('/api/events', {
+        const eventRes = await fetch(`/api/events/${selectedEventForFood}`, {
             method: 'GET',
             headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
           });
-          if (res.ok) {
-            const data = await res.json();
-            const events = Array.isArray(data) ? data : [];
-            setAllEvents(events);
-            
-            // The useEffect will automatically update assigned food when allEvents changes
+        
+        if (eventRes.ok) {
+          const updatedEvent = await eventRes.json();
+          // Update the assigned food items in the UI
+          if (updatedEvent && updatedEvent.assignedfoodId) {
+            const assignedIds = Array.isArray(updatedEvent.assignedfoodId) 
+              ? updatedEvent.assignedfoodId.map((id: any) => String(id))
+              : [];
+            setEventAssignedFood(assignedIds);
+          } else {
+            setEventAssignedFood([]);
+          }
+          
+          // Also update the event in allEvents array
+          setAllEvents((prevEvents: any[]) => {
+            return prevEvents.map((e: any) => {
+              if (String(e._id || e.id) === String(selectedEventForFood)) {
+                return updatedEvent;
+              }
+              return e;
+            });
+          });
+        } else {
+          // Fallback: clear assigned food if event fetch fails
+          setEventAssignedFood([]);
           }
         } catch (error) {
-          console.error('Error refreshing events:', error);
+        console.error('Error fetching updated event:', error);
+        setEventAssignedFood([]);
         } finally {
           setRefreshingAfterOperation(false);
         }
-      };
-      
-      await refreshEvents();
     } catch (e: any) {
       setFoodAssignmentError(e.message || 'Failed to remove food items');
     } finally {
@@ -752,7 +789,7 @@ export default function OwnerDashboard() {
       try {
         setOrganisersError(null);
         setOrganisersLoading(true);
-        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
         const res = await fetch('/api/owner/organiser', {
           method: 'GET',
           headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
@@ -780,7 +817,7 @@ export default function OwnerDashboard() {
       try {
         setAllEventsError(null);
         setAllEventsLoading(true);
-        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
         const res = await fetch('/api/events', {
           method: 'GET',
           headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
@@ -810,7 +847,7 @@ export default function OwnerDashboard() {
       try {
         setPriorityEventsError(null);
         setPriorityEventsLoading(true);
-        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
         const res = await fetch('/api/events', {
           method: 'GET',
           headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
@@ -840,7 +877,7 @@ export default function OwnerDashboard() {
       if (!selectedOrganiserId) return;
       try {
         setOrganiserDetail(null);
-        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
         const res = await fetch(`/api/owner/organiser/${selectedOrganiserId}`, {
           headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
         });
@@ -863,7 +900,7 @@ export default function OwnerDashboard() {
         setEditHorizontalImage(null);
         setEditVerticalImagePreview(null);
         setEditHorizontalImagePreview(null);
-        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
         const res = await fetch(`/api/events/${selectedEventId}`, {
           headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
         });
@@ -916,7 +953,7 @@ export default function OwnerDashboard() {
     const loadEditOrganisers = async () => {
       try {
         setEditOrganisersLoading(true);
-        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
         if (!ownerToken) return;
         
         const res = await authenticatedFetch('/api/owner/organiser/', {
@@ -958,7 +995,7 @@ export default function OwnerDashboard() {
       if (!viewEventId) return;
       try {
         setViewEventDetail(null);
-        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
         const res = await fetch(`/api/events/${viewEventId}`, {
           headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {},
         });
@@ -1116,14 +1153,22 @@ export default function OwnerDashboard() {
   ];
 
   const handleSignOut = () => {
-    localStorage.clear();
+    // Clear sessionStorage for auth tokens
+    sessionStorage.removeItem('orgToken');
+    sessionStorage.removeItem('orgUser');
+    sessionStorage.removeItem('ownerToken');
+    sessionStorage.removeItem('ownerUser');
+    sessionStorage.removeItem('userToken');
+    sessionStorage.removeItem('user');
+    sessionStorage.removeItem('gatekeeper_token');
+    sessionStorage.removeItem('gatekeeper_data');
     router.push('/login');
   };
 
   const setEventPriority = async (eventId: string, priorityNumber: number) => {
     try {
       setSettingPriority(eventId);
-      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
       
       // Use the correct endpoint with priority number
       const res = await fetch(`/api/events/${eventId}/priority/${priorityNumber}`, {
@@ -1177,7 +1222,7 @@ export default function OwnerDashboard() {
   const removePriority = async (eventId: string) => {
     try {
       setSettingPriority(eventId);
-      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
       
       const res = await fetch(`/api/events/${eventId}/priority`, {
         method: 'DELETE',
@@ -1210,7 +1255,7 @@ export default function OwnerDashboard() {
     try {
       setPostsLoading(true);
       setPostsError(null);
-      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
       const response = await authenticatedFetch(`/api/events/${eventId}/posts`, {
         headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {}
       });
@@ -1237,7 +1282,7 @@ export default function OwnerDashboard() {
 
     try {
       setCreatePostLoading(true);
-      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
       
       const formData = new FormData();
       formData.append('description', postFormData.description);
@@ -1287,7 +1332,7 @@ export default function OwnerDashboard() {
       setMessage(null);
       setLoading(true);
       try {
-        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
         if (!ownerToken) {
           setError('Please sign in as Owner to create an organiser.');
           return setLoading(false);
@@ -1433,7 +1478,7 @@ export default function OwnerDashboard() {
       const loadAuditoriums = async () => {
         try {
           setAuditoriumsLoading(true);
-          const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+          const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
           
           if (!ownerToken) {
             console.error('No authentication token found');
@@ -1465,7 +1510,7 @@ export default function OwnerDashboard() {
       const loadOrganisers = async () => {
         try {
           setOrganisersLoading(true);
-          const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+          const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
           
           if (!ownerToken) {
             console.error('No authentication token found');
@@ -1538,7 +1583,7 @@ export default function OwnerDashboard() {
       setLoading(true);
       
       try {
-        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
         if (!ownerToken) {
           setError('Please sign in as Owner to create an event.');
           return setLoading(false);
@@ -2024,7 +2069,7 @@ export default function OwnerDashboard() {
 
   function AddFoodItemForm() {
     const [name, setName] = useState('');
-    const [category, setCategory] = useState('Snacks');
+    const [category, setCategory] = useState('veg');
     const [description, setDescription] = useState('');
     const [price, setPrice] = useState('');
     const [image, setImage] = useState<File | null>(null);
@@ -2038,7 +2083,7 @@ export default function OwnerDashboard() {
       setMessage(null);
       setLoading(true);
       try {
-        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+        const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
         if (!ownerToken) {
           setError('Please sign in as Owner to add a food item.');
           return setLoading(false);
@@ -2061,7 +2106,7 @@ export default function OwnerDashboard() {
         const data = await res.json();
         if (!res.ok) throw new Error(data?.error || 'Failed to add food item');
         setMessage(data?.message || 'Food item added successfully');
-        setName(''); setCategory('Snacks'); setDescription(''); setPrice(''); setImage(null);
+        setName(''); setCategory('veg'); setDescription(''); setPrice(''); setImage(null);
       } catch (err: any) {
         setError(err.message || 'Something went wrong');
       } finally {
@@ -2080,12 +2125,10 @@ export default function OwnerDashboard() {
             <input value={name} onChange={(e) => setName(e.target.value)} className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm" required />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Category</label>
-            <select value={category} onChange={(e) => setCategory(e.target.value)} className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm">
-              <option>Snacks</option>
-              <option>Beverages</option>
-              <option>Main Course</option>
-              <option>Desserts</option>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Category (Veg/Non-Veg)</label>
+            <select value={category} onChange={(e) => setCategory(e.target.value)} className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm" required>
+              <option value="veg">Veg</option>
+              <option value="non-veg">Non-Veg</option>
             </select>
           </div>
           <div>
@@ -2866,69 +2909,239 @@ export default function OwnerDashboard() {
           {activeSection === 'manage-food-items' && (
             <div className="space-y-6">
               <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
-                <div className="mb-6 flex items-center justify-between">
+                {/* Header */}
+                <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div>
-                    <h2 className="text-2xl font-semibold text-gray-900">Manage Food Items</h2>
-                    <p className="text-gray-600 text-sm">View and manage food items</p>
+                    <h2 className="text-2xl font-bold text-gray-900">Manage Food Items</h2>
+                    <p className="text-gray-600 text-sm mt-1">View, edit, and manage your food items</p>
                   </div>
-                  <button onClick={() => setActiveSection('add-food-item')} className="px-4 py-2 rounded-lg bg-[#f09536] text-white hover:bg-orange-600">Add Food Item</button>
+                  <button 
+                    onClick={() => setActiveSection('add-food-item')} 
+                    className="px-4 py-2.5 rounded-lg bg-[#f09536] text-white hover:bg-orange-600 transition-colors font-medium flex items-center gap-2 shadow-sm hover:shadow"
+                  >
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                    </svg>
+                    Add Food Item
+                  </button>
                 </div>
 
+                {/* Stats */}
+                {!foodItemsLoading && foodItems.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+                    <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg p-4 border border-blue-200">
+                      <div className="text-sm text-blue-600 font-medium mb-1">Total Items</div>
+                      <div className="text-2xl font-bold text-blue-900">{foodItems.length}</div>
+                    </div>
+                    <div className="bg-gradient-to-br from-green-50 to-green-100 rounded-lg p-4 border border-green-200">
+                      <div className="text-sm text-green-600 font-medium mb-1">Veg Items</div>
+                      <div className="text-2xl font-bold text-green-900">
+                        {foodItems.filter((f: any) => f.category === 'veg' || f.category === 'Veg').length}
+                      </div>
+                    </div>
+                    <div className="bg-gradient-to-br from-red-50 to-red-100 rounded-lg p-4 border border-red-200">
+                      <div className="text-sm text-red-600 font-medium mb-1">Non-Veg Items</div>
+                      <div className="text-2xl font-bold text-red-900">
+                        {foodItems.filter((f: any) => f.category === 'non-veg' || f.category === 'Non-Veg').length}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Search and Filters */}
+                {!foodItemsLoading && foodItems.length > 0 && (
+                  <div className="mb-6 space-y-4">
+                    {/* Search Bar */}
+                    <div className="relative">
+                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <svg className="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="Search food items by name or description..."
+                        value={foodSearchQuery}
+                        onChange={(e) => setFoodSearchQuery(e.target.value)}
+                        className="block w-full pl-10 pr-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#f09536] focus:border-[#f09536] outline-none"
+                      />
+                    </div>
+
+                    {/* Category Filters */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium text-gray-700">Filter:</span>
+                      <button
+                        onClick={() => setFoodCategoryFilter('all')}
+                        className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                          foodCategoryFilter === 'all'
+                            ? 'bg-[#f09536] text-white shadow-sm'
+                            : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                        }`}
+                      >
+                        All
+                      </button>
+                      <button
+                        onClick={() => setFoodCategoryFilter('veg')}
+                        className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 ${
+                          foodCategoryFilter === 'veg'
+                            ? 'bg-green-600 text-white shadow-sm'
+                            : 'bg-green-50 text-green-700 hover:bg-green-100 border border-green-200'
+                        }`}
+                      >
+                        <div className="w-2 h-2 bg-current rounded-full"></div>
+                        Veg
+                      </button>
+                      <button
+                        onClick={() => setFoodCategoryFilter('non-veg')}
+                        className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 ${
+                          foodCategoryFilter === 'non-veg'
+                            ? 'bg-red-600 text-white shadow-sm'
+                            : 'bg-red-50 text-red-700 hover:bg-red-100 border border-red-200'
+                        }`}
+                      >
+                        <div className="w-2 h-2 bg-current rounded-full"></div>
+                        Non-Veg
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {foodItemsLoading ? (
-                  <div className="flex items-center justify-center py-12">
+                  <div className="flex items-center justify-center py-16">
                     <div className="flex flex-col items-center gap-3">
-                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#f09536]"></div>
+                      <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[#f09536]"></div>
                       <p className="text-gray-600 text-sm">Loading food items…</p>
                     </div>
                   </div>
                 ) : foodItemsError ? (
-                  <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-3">{foodItemsError}</div>
-                ) : foodItems.length === 0 ? (
-                  <div className="text-center py-12">
+                  <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-4">
+                    <div className="flex items-center gap-2">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                      {foodItemsError}
+                    </div>
+                  </div>
+                ) : (() => {
+                  // Filter food items
+                  const filteredItems = foodItems.filter((f: any) => {
+                    const matchesSearch = !foodSearchQuery || 
+                      f.name.toLowerCase().includes(foodSearchQuery.toLowerCase()) ||
+                      (f.description && f.description.toLowerCase().includes(foodSearchQuery.toLowerCase()));
+                    const matchesCategory = foodCategoryFilter === 'all' ||
+                      (foodCategoryFilter === 'veg' && (f.category === 'veg' || f.category === 'Veg')) ||
+                      (foodCategoryFilter === 'non-veg' && (f.category === 'non-veg' || f.category === 'Non-Veg'));
+                    return matchesSearch && matchesCategory;
+                  });
+
+                  return filteredItems.length === 0 ? (
+                    <div className="text-center py-16">
                     <div className="text-gray-400 mb-4">
-                      <svg className="w-16 h-16 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        <svg className="w-20 h-20 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                       </svg>
                     </div>
-                    <h3 className="text-lg font-medium text-gray-900 mb-2">No food items</h3>
-                    <p className="text-gray-600">Get started by adding your first item.</p>
+                      <h3 className="text-lg font-semibold text-gray-900 mb-2">
+                        {foodSearchQuery || foodCategoryFilter !== 'all' ? 'No items found' : 'No food items'}
+                      </h3>
+                      <p className="text-gray-600 mb-4">
+                        {foodSearchQuery || foodCategoryFilter !== 'all' 
+                          ? 'Try adjusting your search or filter criteria'
+                          : 'Get started by adding your first item.'}
+                      </p>
+                      {(foodSearchQuery || foodCategoryFilter !== 'all') && (
+                        <button
+                          onClick={() => {
+                            setFoodSearchQuery('');
+                            setFoodCategoryFilter('all');
+                          }}
+                          className="text-[#f09536] hover:underline text-sm font-medium"
+                        >
+                          Clear filters
+                        </button>
+                      )}
                   </div>
                 ) : (
-                  <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-                    {foodItems.map((f: any) => (
-                      <div key={f._id || f.id} className="border border-gray-200 rounded-xl p-4 bg-white flex gap-4 items-center hover:shadow-sm">
+                    <div className="grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                      {filteredItems.map((f: any) => (
+                        <div 
+                          key={f._id || f.id} 
+                          className="bg-white border border-gray-200 rounded-xl overflow-hidden hover:shadow-lg transition-all duration-200 group"
+                        >
+                          {/* Image */}
+                          <div className="relative h-48 bg-gray-100 overflow-hidden">
                         {f.image ? (
-                          <img src={f.image} alt={f.name} className="w-16 h-16 rounded object-cover" />
-                        ) : (
-                          <div className="w-16 h-16 rounded bg-orange-50 flex items-center justify-center text-orange-600">🍔</div>
-                        )}
-                        <div className="flex-1">
-                          <div className="font-semibold text-gray-900">{f.name}</div>
-                          <div className="text-xs text-gray-500">{f.category}</div>
-                          <div className="text-sm text-gray-700 mt-1 line-clamp-2">{f.description}</div>
+                              <img 
+                                src={f.image} 
+                                alt={f.name} 
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-orange-50 to-orange-100">
+                                <svg className="w-16 h-16 text-orange-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                                </svg>
+                              </div>
+                            )}
+                            {/* Category Badge */}
+                            <div className="absolute top-3 left-3">
+                              {f.category === 'veg' || f.category === 'Veg' ? (
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-green-500 text-white shadow-md">
+                                  <div className="w-2 h-2 bg-white rounded-full"></div>
+                                  Veg
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-red-500 text-white shadow-md">
+                                  <div className="w-2 h-2 bg-white rounded-full"></div>
+                                  Non-Veg
+                                </span>
+                              )}
                         </div>
-                        <div className="text-right flex flex-col items-end gap-2">
-                          <div className="text-sm font-semibold text-gray-900">₹{Number(f.price || 0)}</div>
+                          </div>
+
+                          {/* Content */}
+                          <div className="p-4">
+                            <h3 className="font-bold text-lg text-gray-900 mb-2 line-clamp-1">{f.name}</h3>
+                            <p className="text-sm text-gray-600 mb-4 line-clamp-2 min-h-[2.5rem]">{f.description || 'No description'}</p>
+                            
+                            {/* Price and Actions */}
+                            <div className="flex items-center justify-between pt-4 border-t border-gray-100">
+                              <div>
+                                <div className="text-xs text-gray-500 mb-1">Price</div>
+                                <div className="text-xl font-bold text-gray-900">₹{Number(f.price || 0).toLocaleString()}</div>
+                              </div>
                           <div className="flex gap-2">
                             <button
                               onClick={() => openFoodEdit(f)}
-                              className="px-2 py-1 text-xs rounded bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200"
+                                  className="p-2 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 transition-colors"
+                                  title="Edit"
                             >
-                              Edit
+                                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                  </svg>
                             </button>
                             <button
                               onClick={() => deleteFoodItemById(String(f._id || f.id))}
-                              className="px-2 py-1 text-xs rounded bg-red-50 text-red-700 hover:bg-red-100 border border-red-200"
+                                  className="p-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                               disabled={foodDeletingId === String(f._id || f.id)}
-                            >
-                              {foodDeletingId === String(f._id || f.id) ? 'Deleting…' : 'Delete'}
+                                  title="Delete"
+                                >
+                                  {foodDeletingId === String(f._id || f.id) ? (
+                                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-red-600"></div>
+                                  ) : (
+                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                    </svg>
+                                  )}
                             </button>
+                              </div>
                           </div>
                         </div>
                       </div>
                     ))}
                   </div>
-                )}
+                  );
+                })()}
               </div>
             </div>
           )}
@@ -2937,24 +3150,45 @@ export default function OwnerDashboard() {
           {activeSection === 'assign-food-events' && (
             <div className="space-y-6">
               <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
-                <div className="mb-6">
-                  <h2 className="text-2xl font-semibold text-gray-900">Assign Food Items to Events</h2>
-                  <p className="text-gray-600 text-sm">Select an event and assign food items to it</p>
+                {/* Header */}
+                <div className="mb-8">
+                  <div className="flex items-center gap-3 mb-2">
+                    <div className="p-2 bg-[#f09536]/10 rounded-lg">
+                      <svg className="w-6 h-6 text-[#f09536]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+                      </svg>
+                    </div>
+                    <div>
+                      <h2 className="text-2xl font-bold text-gray-900">Assign Food Items to Events</h2>
+                      <p className="text-gray-600 text-sm mt-1">Select an event and manage its food items</p>
+                    </div>
+                  </div>
                 </div>
 
                 {/* Event Selection */}
-                <div className="mb-6">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Select Event</label>
+                <div className="mb-8">
+                  <label className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
+                    <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                    </svg>
+                    Select Event
+                  </label>
                   {allEventsLoading ? (
-                    <div className="flex items-center justify-center py-4 border border-gray-300 rounded-lg">
-                      <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-[#f09536]"></div>
-                      <span className="ml-2 text-gray-600">Loading events...</span>
+                    <div className="flex items-center justify-center py-6 border-2 border-dashed border-gray-300 rounded-xl bg-gray-50">
+                      <div className="flex flex-col items-center gap-3">
+                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#f09536]"></div>
+                        <span className="text-gray-600 font-medium">Loading events...</span>
+                      </div>
                     </div>
                   ) : allEventsError ? (
-                    <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-3">
+                    <div className="bg-red-50 border-2 border-red-200 text-red-800 rounded-xl p-4 flex items-center gap-3">
+                      <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
                       {allEventsError}
                     </div>
                   ) : (
+                    <div className="relative">
                     <select
                       value={selectedEventForFood || ''}
                       onChange={(e) => {
@@ -2967,44 +3201,80 @@ export default function OwnerDashboard() {
                           setEventAssignedFood([]);
                         }
                       }}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#f09536] focus:border-transparent"
+                        className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-[#f09536] focus:border-[#f09536] outline-none bg-white text-gray-900 font-medium shadow-sm hover:border-gray-400 transition-colors appearance-none cursor-pointer"
                     >
                       <option value="">Choose an event...</option>
                       {allEvents.filter(event => event.isApproved).map((event: any) => (
                         <option key={event._id || event.id} value={event._id || event.id}>
-                          {event.name} - {new Date(event.date).toLocaleDateString()}
+                            {event.name} - {new Date(event.date).toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}
                         </option>
                       ))}
                     </select>
+                      <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
+                        <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </div>
+                    </div>
                   )}
                   {!allEventsLoading && !allEventsError && allEvents.filter(event => event.isApproved).length === 0 && (
-                    <div className="text-center py-4 text-gray-500">
-                      No approved events available for food assignment.
+                    <div className="text-center py-8 border-2 border-dashed border-gray-300 rounded-xl bg-gray-50">
+                      <svg className="w-12 h-12 text-gray-400 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                      </svg>
+                      <p className="text-gray-500 font-medium">No approved events available for food assignment.</p>
                     </div>
                   )}
                 </div>
 
                 {/* Currently Assigned Food Items */}
                 {selectedEventForFood && (
-                  <div className="mb-6">
-                    <label className="block text-sm font-medium text-gray-700 mb-3">
+                  <div className="mb-8">
+                    <div className="flex items-center justify-between mb-4">
+                      <label className="text-sm font-semibold text-gray-700 flex items-center gap-2">
+                        <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
                       Currently Assigned Food Items
+                        {eventAssignedFood.length > 0 && (
+                          <span className="ml-2 px-2.5 py-0.5 bg-green-100 text-green-800 rounded-full text-xs font-semibold">
+                            {eventAssignedFood.length}
+                          </span>
+                        )}
                     </label>
+                    </div>
                     {eventAssignedFood.length > 0 ? (
-                      <div className="grid gap-2 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+                      <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                         {eventAssignedFood.map((foodId: string) => {
                           const food = foodItems.find(f => String(f._id || f.id) === foodId);
                           return food ? (
-                            <div key={foodId} className="border border-green-200 rounded-lg p-3 bg-green-50">
-                              <div className="flex items-center gap-2">
+                            <div key={foodId} className="border-2 border-green-300 rounded-xl p-4 bg-gradient-to-br from-green-50 to-green-100 hover:shadow-md transition-all duration-200">
+                              <div className="flex items-start gap-3">
                                 {food.image ? (
-                                  <img src={food.image} alt={food.name} className="w-6 h-6 rounded object-cover" />
+                                  <img src={food.image} alt={food.name} className="w-12 h-12 rounded-lg object-cover border-2 border-green-200" />
                                 ) : (
-                                  <div className="w-6 h-6 rounded bg-green-100 flex items-center justify-center text-green-600 text-xs">✓</div>
+                                  <div className="w-12 h-12 rounded-lg bg-green-200 flex items-center justify-center text-green-700 border-2 border-green-300">
+                                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                                    </svg>
+                                  </div>
                                 )}
-                                <div className="flex-1">
-                                  <div className="font-medium text-green-900">{food.name}</div>
-                                  <div className="text-xs text-green-600">₹{Number(food.price || 0)}</div>
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-2 mb-1">
+                                    <div className="font-semibold text-green-900 truncate">{food.name}</div>
+                                    {food.category === 'veg' || food.category === 'Veg' ? (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-green-200 text-green-900 flex-shrink-0">
+                                        <div className="w-2 h-2 bg-green-600 rounded-full"></div>
+                                        Veg
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-red-200 text-red-900 flex-shrink-0">
+                                        <div className="w-2 h-2 bg-red-600 rounded-full"></div>
+                                        Non-Veg
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-sm font-bold text-green-700">₹{Number(food.price || 0).toLocaleString()}</div>
                                 </div>
                               </div>
                             </div>
@@ -3012,8 +3282,12 @@ export default function OwnerDashboard() {
                         })}
                       </div>
                     ) : (
-                      <div className="text-center py-4 text-gray-500 border border-gray-200 rounded-lg bg-gray-50">
-                        No food items assigned to this event yet.
+                      <div className="text-center py-12 border-2 border-dashed border-gray-300 rounded-xl bg-gray-50">
+                        <svg className="w-16 h-16 text-gray-400 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        <p className="text-gray-500 font-medium">No food items assigned to this event yet.</p>
+                        <p className="text-gray-400 text-sm mt-1">Select food items below to assign them</p>
                       </div>
                     )}
                   </div>
@@ -3021,62 +3295,134 @@ export default function OwnerDashboard() {
 
                 {/* Food Items Selection */}
                 {selectedEventForFood && (
-                  <div className="mb-6">
-                    <label className="block text-sm font-medium text-gray-700 mb-3">Select Food Items to Assign/Remove</label>
+                  <div className="mb-8">
+                    <label className="text-sm font-semibold text-gray-700 mb-4 flex items-center gap-2">
+                      <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                      </svg>
+                      Select Food Items to Assign/Remove
+                    </label>
                     {foodItemsLoading ? (
-                      <div className="flex items-center justify-center py-8">
-                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-[#f09536]"></div>
-                        <span className="ml-2 text-gray-600">Loading food items...</span>
+                      <div className="flex items-center justify-center py-16 border-2 border-dashed border-gray-300 rounded-xl bg-gray-50">
+                        <div className="flex flex-col items-center gap-3">
+                          <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[#f09536]"></div>
+                          <span className="text-gray-600 font-medium">Loading food items...</span>
+                        </div>
                       </div>
                     ) : foodItemsError ? (
-                      <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-3">
+                      <div className="bg-red-50 border-2 border-red-200 text-red-800 rounded-xl p-4 flex items-center gap-3">
+                        <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
                         {foodItemsError}
                       </div>
                     ) : foodItems.length === 0 ? (
-                      <div className="text-center py-8 text-gray-500">
-                        No food items available. <button onClick={() => setActiveSection('add-food-item')} className="text-[#f09536] hover:underline">Add some first</button>
+                      <div className="text-center py-16 border-2 border-dashed border-gray-300 rounded-xl bg-gray-50">
+                        <svg className="w-16 h-16 text-gray-400 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                        </svg>
+                        <p className="text-gray-500 font-medium mb-2">No food items available</p>
+                        <button 
+                          onClick={() => setActiveSection('add-food-item')} 
+                          className="text-[#f09536] hover:text-orange-600 font-semibold underline"
+                        >
+                          Add some first
+                        </button>
                       </div>
                     ) : (
-                      <div className="grid gap-3 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-                        {foodItems.map((food: any) => (
-                          <div key={food._id || food.id} className="border border-gray-200 rounded-lg p-3 hover:shadow-sm">
-                            <label className="flex items-start gap-3 cursor-pointer">
+                      <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                        {foodItems.map((food: any) => {
+                          const isSelected = selectedFoodItems.includes(String(food._id || food.id));
+                          const isAssigned = eventAssignedFood.includes(String(food._id || food.id));
+                          return (
+                            <div 
+                              key={food._id || food.id} 
+                              className={`border-2 rounded-xl p-4 transition-all duration-200 cursor-pointer ${
+                                isSelected 
+                                  ? 'border-[#f09536] bg-orange-50 shadow-md' 
+                                  : isAssigned
+                                  ? 'border-green-300 bg-green-50'
+                                  : 'border-gray-200 bg-white hover:border-gray-300 hover:shadow-md'
+                              }`}
+                              onClick={() => handleFoodItemToggle(String(food._id || food.id))}
+                            >
+                              <div className="flex items-start gap-3">
+                                <div className={`mt-0.5 flex-shrink-0 ${isSelected ? 'text-[#f09536]' : 'text-gray-400'}`}>
                               <input
                                 type="checkbox"
-                                checked={selectedFoodItems.includes(String(food._id || food.id))}
+                                    checked={isSelected}
                                 onChange={() => handleFoodItemToggle(String(food._id || food.id))}
-                                className="mt-1 h-4 w-4 text-[#f09536] focus:ring-[#f09536] border-gray-300 rounded"
+                                    className="h-5 w-5 text-[#f09536] focus:ring-[#f09536] border-gray-300 rounded cursor-pointer"
+                                    onClick={(e) => e.stopPropagation()}
                               />
-                              <div className="flex-1">
-                                <div className="flex items-center gap-2">
-                                  {food.image ? (
-                                    <img src={food.image} alt={food.name} className="w-8 h-8 rounded object-cover" />
-                                  ) : (
-                                    <div className="w-8 h-8 rounded bg-orange-50 flex items-center justify-center text-orange-600 text-sm">🍔</div>
-                                  )}
-                                  <div>
-                                    <div className="font-medium text-gray-900">{food.name}</div>
-                                    <div className="text-xs text-gray-500">{food.category}</div>
-                                  </div>
                                 </div>
-                                <div className="text-sm text-gray-600 mt-1">{food.description}</div>
-                                <div className="text-sm font-semibold text-gray-900 mt-1">₹{Number(food.price || 0)}</div>
+                                <div className="flex-1 min-w-0">
+                                  {food.image ? (
+                                    <img src={food.image} alt={food.name} className="w-full h-32 rounded-lg object-cover mb-3 border border-gray-200" />
+                                  ) : (
+                                    <div className="w-full h-32 rounded-lg bg-gradient-to-br from-orange-50 to-orange-100 flex items-center justify-center mb-3 border border-orange-200">
+                                      <svg className="w-12 h-12 text-orange-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                                      </svg>
+                                    </div>
+                                  )}
+                                  <div className="flex items-center gap-2 mb-2">
+                                    <h3 className="font-semibold text-gray-900 truncate">{food.name}</h3>
+                                    {food.category === 'veg' || food.category === 'Veg' ? (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-800 flex-shrink-0">
+                                        <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                                        Veg
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-800 flex-shrink-0">
+                                        <div className="w-2 h-2 bg-red-500 rounded-full"></div>
+                                        Non-Veg
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-xs text-gray-600 line-clamp-2 mb-2 min-h-[2rem]">{food.description || 'No description'}</p>
+                                  <div className="flex items-center justify-between pt-2 border-t border-gray-200">
+                                    <span className="text-sm font-bold text-gray-900">₹{Number(food.price || 0).toLocaleString()}</span>
+                                    {isAssigned && (
+                                      <span className="text-xs font-medium text-green-700 bg-green-100 px-2 py-0.5 rounded-full">
+                                        Assigned
+                                      </span>
+                                    )}
+                                </div>
                               </div>
-                            </label>
                           </div>
-                        ))}
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
                 )}
 
-                {/* Action Buttons */}
+                {/* Selected Items Summary & Actions */}
                 {selectedEventForFood && selectedFoodItems.length > 0 && (
+                  <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border-2 border-blue-200 rounded-xl p-6 mb-6">
+                    <div className="flex items-center justify-between mb-4">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2 bg-blue-100 rounded-lg">
+                          <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                          </svg>
+                        </div>
+                        <div>
+                          <div className="text-sm font-semibold text-blue-900">
+                            Selected Food Items
+                          </div>
+                          <div className="text-xs text-blue-700">
+                            {selectedFoodItems.length} item{selectedFoodItems.length !== 1 ? 's' : ''} selected
+                          </div>
+                        </div>
+                      </div>
                   <div className="flex gap-3">
                     <button
                       onClick={assignFoodToEvent}
                       disabled={foodAssignmentLoading || refreshingAfterOperation}
-                      className="px-4 py-2 bg-[#f09536] text-white rounded-lg hover:bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                          className="px-5 py-2.5 bg-[#f09536] text-white rounded-lg hover:bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 font-semibold shadow-sm hover:shadow transition-all"
                     >
                       {foodAssignmentLoading ? (
                         <>
@@ -3084,13 +3430,18 @@ export default function OwnerDashboard() {
                           Assigning...
                         </>
                       ) : (
-                        'Assign Selected Food Items'
+                            <>
+                              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                              </svg>
+                              Assign Selected
+                            </>
                       )}
                     </button>
                     <button
                       onClick={removeFoodFromEvent}
                       disabled={foodAssignmentLoading || refreshingAfterOperation}
-                      className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                          className="px-5 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 font-semibold shadow-sm hover:shadow transition-all"
                     >
                       {foodAssignmentLoading ? (
                         <>
@@ -3098,31 +3449,42 @@ export default function OwnerDashboard() {
                           Removing...
                         </>
                       ) : (
-                        'Remove Selected Food Items'
+                            <>
+                              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                              </svg>
+                              Remove Selected
+                            </>
                       )}
                     </button>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {selectedFoodItems.map(foodId => {
+                        const food = foodItems.find(f => String(f._id || f.id) === foodId);
+                        return food ? (
+                          <span 
+                            key={foodId}
+                            className="inline-flex items-center gap-2 px-3 py-1.5 bg-white border border-blue-200 rounded-lg text-sm font-medium text-blue-900"
+                          >
+                            {food.image && (
+                              <img src={food.image} alt={food.name} className="w-5 h-5 rounded object-cover" />
+                            )}
+                            {food.name}
+                          </span>
+                        ) : null;
+                      })}
+                    </div>
                   </div>
                 )}
 
                 {/* Error Message */}
                 {foodAssignmentError && (
-                  <div className="mt-4 bg-red-50 border border-red-200 text-red-800 rounded-lg p-3">
-                    {foodAssignmentError}
-                  </div>
-                )}
-
-                {/* Selected Items Summary */}
-                {selectedFoodItems.length > 0 && (
-                  <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                    <div className="text-sm font-medium text-blue-900 mb-2">
-                      Selected Food Items ({selectedFoodItems.length}):
-                    </div>
-                    <div className="text-sm text-blue-700">
-                      {selectedFoodItems.map(foodId => {
-                        const food = foodItems.find(f => String(f._id || f.id) === foodId);
-                        return food ? food.name : 'Unknown';
-                      }).join(', ')}
-                    </div>
+                  <div className="bg-red-50 border-2 border-red-200 text-red-800 rounded-xl p-4 flex items-center gap-3">
+                    <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span className="font-medium">{foodAssignmentError}</span>
                   </div>
                 )}
               </div>
@@ -3292,7 +3654,7 @@ export default function OwnerDashboard() {
                     onSubmit={async (payload: any) => {
                       try {
                         setAuditoriumEditing(true);
-                        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+                        const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
                         const base = process.env.NEXT_PUBLIC_API_BASE_URL || '';
                         const res = await fetch(`${base}/api/auditoriums/${encodeURIComponent(String(payload.id))}`, {
                           method: 'PUT',
@@ -3352,12 +3714,15 @@ export default function OwnerDashboard() {
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-gray-600 mb-1">Category</label>
-                        <input
-                          value={foodEditDraft?.category || ''}
+                        <label className="block text-xs font-medium text-gray-600 mb-1">Category (Veg/Non-Veg)</label>
+                        <select
+                          value={foodEditDraft?.category || 'veg'}
                           onChange={(e) => setFoodEditDraft((d: any) => ({ ...d, category: e.target.value }))}
                           className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-[#f09536] outline-none shadow-sm"
-                        />
+                        >
+                          <option value="veg">Veg</option>
+                          <option value="non-veg">Non-Veg</option>
+                        </select>
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-gray-600 mb-1">Description</label>
@@ -3698,7 +4063,7 @@ export default function OwnerDashboard() {
                                     if (event.isApproved) return; // Don't do anything if already approved
                                     
                                     try {
-                                      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+                                      const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
                                       const res = await fetch(`/api/events/approve/${event._id || event.id}`, {
                                         method: 'PUT',
                                         headers: {
@@ -3866,7 +4231,7 @@ export default function OwnerDashboard() {
                   <button disabled={organiserDeleting} onClick={async () => {
                     try {
                       setOrganiserDeleting(true);
-                      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+                      const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
                       const res = await authenticatedFetch(`/api/owner/organiser/${selectedOrganiserId}`, { method: 'DELETE' });
                       if (res.ok) {
                         setOrganisers((prev) => prev.filter((x) => ((x._id || x.id)?.toString?.() || x._id || x.id) !== selectedOrganiserId));
@@ -3882,7 +4247,7 @@ export default function OwnerDashboard() {
                       if (!organiserDetail) return;
                       try {
                         setOrganiserSaving(true);
-                        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+                        const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
                         const payload = { organiser: { email: organiserDetail.email, name: organiserDetail.name, role: 'ORGANISER', mobile: organiserDetail.mobile, password: organiserDetail.password || 'Temp1234', status: organiserDetail.status || 'ACTIVE' } };
                         const res = await authenticatedFetch(`/api/owner/organiser/${selectedOrganiserId}`, { method: 'PUT', body: JSON.stringify(payload) });
                         if (res.ok) {
@@ -4296,7 +4661,7 @@ export default function OwnerDashboard() {
                     onClick={async () => {
                       try {
                         setEventDeleting(true);
-                        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+                        const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
                         const res = await fetch(`/api/events/${selectedEventId}`, { 
                           method: 'DELETE', 
                           headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {} 
@@ -4326,7 +4691,7 @@ export default function OwnerDashboard() {
                         if (!eventDetail) return;
                         try {
                           setEventSaving(true);
-                          const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+                          const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
                           const formData = new FormData();
                           formData.append('name', eventDetail.name);
                           formData.append('date', eventDetail.date);
@@ -4747,7 +5112,7 @@ export default function OwnerDashboard() {
                       onClick={async () => {
                         try {
                           setEventDeleting(true);
-                          const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+                          const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
                           const res = await fetch(`/api/events/${eventToDelete._id || eventToDelete.id}`, { 
                             method: 'DELETE', 
                             headers: ownerToken ? { Authorization: `Bearer ${ownerToken}` } : {} 
@@ -4838,7 +5203,7 @@ export default function OwnerDashboard() {
                     
                     try {
                       setRejectingEvent(true);
-                      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+                      const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
                       const res = await fetch(`/api/events/approve/${eventToReject._id || eventToReject.id}`, {
                         method: 'PUT',
                         headers: {

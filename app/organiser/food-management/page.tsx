@@ -28,7 +28,7 @@ export default function OrganiserFoodManagement() {
 
   useEffect(() => {
     // Check authentication
-    const orgToken = localStorage.getItem("orgToken");
+    const orgToken = sessionStorage.getItem("orgToken");
     if (!orgToken) {
       router.push("/login");
       return;
@@ -38,7 +38,7 @@ export default function OrganiserFoodManagement() {
     loadFoodItems();
     
     // Get organiser ID first, then load events
-    const orgUser = localStorage.getItem("orgUser");
+    const orgUser = sessionStorage.getItem("orgUser");
     if (orgUser) {
       try {
         const userData = JSON.parse(orgUser);

@@ -49,14 +49,14 @@ export default function ManageEventsPage() {
   useEffect(() => {
     async function loadEvents() {
       try {
-        const token = localStorage.getItem('orgToken');
+        const token = sessionStorage.getItem('orgToken');
         if (!token) {
           router.push('/login');
           return;
         }
 
         // Get organizer ID from localStorage
-        const orgUser = localStorage.getItem('orgUser');
+        const orgUser = sessionStorage.getItem('orgUser');
         let organizerId: string | null = null;
         if (orgUser) {
           try {
@@ -118,7 +118,8 @@ export default function ManageEventsPage() {
             setEvents(Array.isArray(data) ? data : []);
           }
         } else if (response.status === 401) {
-          localStorage.clear();
+          sessionStorage.removeItem('orgToken');
+          sessionStorage.removeItem('orgUser');
           router.push('/login');
           return;
         } else {
@@ -126,6 +127,14 @@ export default function ManageEventsPage() {
           setError(errorData.error || 'Failed to load events');
         }
       } catch (err: any) {
+        // Only log out if it's an authentication error
+        if (err?.message === 'Authentication expired' || err?.message === 'No authentication token available') {
+          sessionStorage.removeItem('orgToken');
+          sessionStorage.removeItem('orgUser');
+          router.push('/login');
+          return;
+        }
+        // For other errors, just show error message
         setError(err.message || 'Error loading events');
       } finally {
         setLoading(false);
@@ -139,7 +148,7 @@ export default function ManageEventsPage() {
   useEffect(() => {
     async function loadAuditoriums() {
       try {
-        const token = localStorage.getItem('orgToken');
+        const token = sessionStorage.getItem('orgToken');
         if (!token) return;
         
         const response = await fetch('/api/auditoriums', {
@@ -209,7 +218,7 @@ export default function ManageEventsPage() {
         setVerticalImagePreview(null);
         setHorizontalImagePreview(null);
         
-        const token = localStorage.getItem('orgToken');
+        const token = sessionStorage.getItem('orgToken');
         const response = await authenticatedFetch(`/api/events/${selectedEventId}`);
         if (response.ok) {
           const data = await response.json();
@@ -346,7 +355,7 @@ export default function ManageEventsPage() {
     if (!eventToDelete) return;
     
     try {
-      const token = localStorage.getItem('orgToken');
+      const token = sessionStorage.getItem('orgToken');
       if (!token) {
         alert('Not authenticated');
         return;
@@ -1026,7 +1035,7 @@ export default function ManageEventsPage() {
                 onClick={async () => {
                   try {
                     setEventDeleting(true);
-                    const token = localStorage.getItem('orgToken');
+                    const token = sessionStorage.getItem('orgToken');
                     const response = await authenticatedFetch(`/api/events/${selectedEventId}`, { 
                       method: 'DELETE'
                     });
@@ -1076,7 +1085,7 @@ export default function ManageEventsPage() {
                     if (!eventDetail) return;
                     try {
                       setEventSaving(true);
-                      const token = localStorage.getItem('orgToken');
+                      const token = sessionStorage.getItem('orgToken');
                       
                       // Helper function to convert image URL to File object
                       const urlToFile = async (url: string, filename: string): Promise<File | null> => {
@@ -1164,7 +1173,7 @@ export default function ManageEventsPage() {
                       
                       // If no organisers found, include current organiser ID
                       if (organisersArray.length === 0) {
-                        const orgUser = typeof window !== 'undefined' ? localStorage.getItem('orgUser') : null;
+                        const orgUser = typeof window !== 'undefined' ? sessionStorage.getItem('orgUser') : null;
                         if (orgUser) {
                           try {
                             const user = JSON.parse(orgUser);
