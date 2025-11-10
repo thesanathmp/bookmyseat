@@ -205,6 +205,7 @@ export async function getEvents(
     priority?: string; // "true" | "false" | "all"
     startDate?: string;
     endDate?: string;
+    district?:string;
   }
 ) {
   try {
@@ -219,6 +220,12 @@ export async function getEvents(
     if (filters?.search && filters.search.trim() !== "") {
       andConditions.push({
         name: { $regex: filters.search.trim(), $options: "i" },
+      });
+    }
+
+    if (filters?.district && filters.district.trim() !== "") {
+      andConditions.push({
+        district: { $regex: filters.district.trim(), $options: "i" },
       });
     }
 
@@ -294,9 +301,7 @@ export async function getEvents(
   } catch (error) {
     console.error("❌ getEvents Error:", error);
     throw error;
-  } finally {
-    await client.close();
-  }
+  } 
 }
 
 export async function createNotification(from, to, message: string) {
@@ -348,10 +353,11 @@ export async function createEvent(
     let isallorganiserRegistered = true;
     let insertresult;
     console.log("FIRST CHECK");
-    console.log(eventData.organisers);
+    // console.log(eventData.organisers);
 
     if (typeof eventData.organisers === "string") {
       organisers = JSON.parse(eventData.organisers.replace(/'/g, '"'));
+     
     } else if (Array.isArray(eventData.organisers)) {
       organisers = eventData.organisers;
     }

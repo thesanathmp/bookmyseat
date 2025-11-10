@@ -20,7 +20,7 @@ export async function GET(req: Request) {
     const priority = url.searchParams.get("priority");
     const startDate = url.searchParams.get("startDate");
     const endDate = url.searchParams.get("endDate");
-    const userid =url.searchParams.get("user_id");
+    const district =url.searchParams.get("district");
     
 
     let list;
@@ -31,7 +31,7 @@ export async function GET(req: Request) {
       priority,
       startDate,
       endDate,
-      
+      district
 
     });
 
