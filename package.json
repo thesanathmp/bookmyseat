@@ -25,6 +25,7 @@
     "jose": "^6.1.0",
     "jsonwebtoken": "^9.0.2",
     "mongodb": "^6.0.0",
+    "nanoid": "^5.1.6",
     "next": "^14.2.33",
     "node-fetch": "^3.3.2",
     "qrcode": "^1.5.4",

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { customAlphabet } from "nanoid";
 
 import jwt from "jsonwebtoken";
 import {
@@ -15,6 +16,7 @@ import {
 } from "@/lib/mongodb-direct";
 import { listBookingsByEventId } from "@/lib/mongodb-direct";
 import { MongoClient } from "mongodb";
+import { GeneratingTokensSharp } from "@mui/icons-material";
 
 async function sendViaTwilio(params: {
   to: string;
@@ -92,6 +94,15 @@ function toE164Guess(raw: string): string {
   return digits || "";
 }
 
+function generateId() {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  let id = "";
+  for (let i = 0; i < 8; i++) {
+    id += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return id;
+}
+
 export async function POST(req: Request) {
   const current_userid = req.headers.get("user-id");
   const current_userrole = req.headers.get("user-role");
@@ -165,7 +176,10 @@ export async function POST(req: Request) {
       );
     }
   } catch {}
-
+  const bookingnumber = customAlphabet(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+    8
+  );
   const total = Number(body.total);
   const paid = Number(body.paid || 0);
   // Use provided remaining amount if specified, otherwise calculate it
@@ -173,13 +187,16 @@ export async function POST(req: Request) {
     body.remaining !== undefined ? Number(body.remaining) : total - paid;
   const status =
     current_userrole != "ORGANISER" && paid == 0
-      ? "RESERVED":current_userrole != "ORGANISER" && remaining <= 0?"PAID"
+      ? "RESERVED"
+      : current_userrole != "ORGANISER" && remaining <= 0
+      ? "PAID"
       : current_userrole == "ORGANISER" && remaining <= 0
       ? "PAID"
       : "PENDING"; // Consider overpayment as paid
   const bookingdetails = await listRecentBookings(body.eventId);
   const newBookingdata = {
     eventId: body.eventId,
+    bookingId: bookingnumber(),
     ticketnumber: bookingdetails.length + 1,
     name: body.name,
     phone: body.phone,
@@ -197,9 +214,12 @@ export async function POST(req: Request) {
     createdAt: new Date(),
   };
 
+  const res = await newBooking(
+    newBookingdata,
+    current_userid,
+    current_userrole
+  );
 
-  const res = await newBooking(newBookingdata,current_userid,current_userrole);
- 
   const newbookingresult = await getBookingByBookingId(
     res.insertedId.toString()
   );
@@ -393,7 +413,7 @@ export async function GET(
     const search = url.searchParams.get("status") || "";
 
     // Get all bookings for this event using MongoDB
-    const bookings = await listBookingsByEventId(eventId, "event",search);
+    const bookings = await listBookingsByEventId(eventId, "event", search);
 
     // Transform bookings to include bookingId and id fields for consistency
     const transformedBookings = bookings.map((booking: any) => {
@@ -413,7 +433,3 @@ export async function GET(
     );
   }
 }
-
-
-
-
