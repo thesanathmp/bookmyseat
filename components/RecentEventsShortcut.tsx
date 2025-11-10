@@ -39,8 +39,8 @@ export default function RecentEventsShortcut({
       try {
         setError(null);
         setLoading(true);
-        const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-        const orgToken = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : null;
+        const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
+        const orgToken = typeof window !== 'undefined' ? sessionStorage.getItem('orgToken') : null;
         const token = ownerToken || orgToken;
         const headers = token ? { authorization: `Bearer ${token}` } : {} as any;
         const base = process.env.NEXT_PUBLIC_API_BASE_URL || '';
@@ -67,8 +67,8 @@ export default function RecentEventsShortcut({
 
   const fetchRecentEvents = async () => {
     // retry
-    const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
-    const orgToken = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : null;
+    const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
+    const orgToken = typeof window !== 'undefined' ? sessionStorage.getItem('orgToken') : null;
     const token = ownerToken || orgToken;
     const headers = token ? { authorization: `Bearer ${token}` } : {} as any;
     const base = process.env.NEXT_PUBLIC_API_BASE_URL || '';

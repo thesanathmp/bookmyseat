@@ -97,14 +97,14 @@ export default function VerifyOtp() {
       } else {
         const data = await response.json();
         
-        // Store token based on role and redirect
+        // Store token based on role and redirect (using sessionStorage for session-based auth)
         if (data.role === 'OWNER') {
-          localStorage.setItem('ownerToken', data.token);
+          sessionStorage.setItem('ownerToken', data.token);
           router.push('/owner/dashboard');
         } else if (data.role === 'ORGANISER') {
-          localStorage.setItem('orgToken', data.token);
+          sessionStorage.setItem('orgToken', data.token);
           if (data.user) {
-            localStorage.setItem('orgUser', JSON.stringify(data.user));
+            sessionStorage.setItem('orgUser', JSON.stringify(data.user));
           }
           
           // Check if organiser registration is complete
@@ -135,8 +135,8 @@ export default function VerifyOtp() {
           
           router.push('/organiser/dashboard');
         } else if (data.role === 'GATEKEEPER') {
-          localStorage.setItem('gatekeeper_token', data.token);
-          localStorage.setItem('gatekeeper_data', JSON.stringify({
+          sessionStorage.setItem('gatekeeper_token', data.token);
+          sessionStorage.setItem('gatekeeper_data', JSON.stringify({
             gateKeeper: data.gateKeeper,
             event: data.event
           }));

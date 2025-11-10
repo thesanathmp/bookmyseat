@@ -106,11 +106,11 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
   const [userRole, setUserRole] = useState<string | null>(() => {
     // Check user role from localStorage synchronously on initial render
     if (typeof window !== 'undefined') {
-      const token = localStorage.getItem('orgToken'); // Fixed: was 'organiserToken'
+      const token = sessionStorage.getItem('orgToken'); // Fixed: was 'organiserToken'
       if (token) {
         return 'ORGANISER';
       }
-      const ownerToken = localStorage.getItem('ownerToken');
+      const ownerToken = sessionStorage.getItem('ownerToken');
       if (ownerToken) {
         return 'OWNER';
       }
@@ -838,7 +838,7 @@ export default function Page({ initialData, submitLabel, onSubmit, hideAuditoriu
       });
 
       // Use owner API
-      const ownerToken = typeof window !== 'undefined' ? localStorage.getItem('ownerToken') : null;
+      const ownerToken = typeof window !== 'undefined' ? sessionStorage.getItem('ownerToken') : null;
       const base = process.env.NEXT_PUBLIC_API_BASE_URL || '';
       const response = await fetch(`${base}/api/auditoriums`, {
         method: 'POST',

@@ -59,7 +59,7 @@ export default function OrganiserHeader({ title = 'Organiser Dashboard', subtitl
   const loadNotifications = async () => {
     try {
       setNotificationsLoading(true);
-      const orgToken = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : null;
+      const orgToken = typeof window !== 'undefined' ? sessionStorage.getItem('orgToken') : null;
       if (!orgToken) return;
 
       const res = await authenticatedFetch('/api/notification');
@@ -79,13 +79,13 @@ export default function OrganiserHeader({ title = 'Organiser Dashboard', subtitl
 
   // Load notifications when component mounts to show unread count
   useEffect(() => {
-    const orgToken = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : null;
+    const orgToken = typeof window !== 'undefined' ? sessionStorage.getItem('orgToken') : null;
     if (orgToken) {
       loadNotifications();
     }
 
-    // Get organiser name from localStorage
-    const orgUser = localStorage.getItem('orgUser');
+    // Get organiser name from sessionStorage
+    const orgUser = sessionStorage.getItem('orgUser');
     if (orgUser) {
       try {
         const user = JSON.parse(orgUser);
@@ -105,7 +105,15 @@ export default function OrganiserHeader({ title = 'Organiser Dashboard', subtitl
 
   function handleSignOut() {
     try {
-      localStorage.clear();
+      // Clear sessionStorage for auth tokens
+      sessionStorage.removeItem('orgToken');
+      sessionStorage.removeItem('orgUser');
+      sessionStorage.removeItem('userToken');
+      sessionStorage.removeItem('user');
+      sessionStorage.removeItem('ownerToken');
+      sessionStorage.removeItem('ownerUser');
+      sessionStorage.removeItem('gatekeeper_token');
+      sessionStorage.removeItem('gatekeeper_data');
     } catch {}
     location.href = '/';
   }
@@ -115,14 +123,14 @@ export default function OrganiserHeader({ title = 'Organiser Dashboard', subtitl
     if (mode === 'user') {
       setIsUserMode(true);
       localStorage.setItem('organiserMode', 'user');
-      // Also set userToken to the organizer token so they can access user features
-      const orgToken = localStorage.getItem('orgToken');
-      const orgUser = localStorage.getItem('orgUser');
+      // Also set userToken to the organizer token so they can access user features (using sessionStorage)
+      const orgToken = sessionStorage.getItem('orgToken');
+      const orgUser = sessionStorage.getItem('orgUser');
       if (orgToken) {
-        localStorage.setItem('userToken', orgToken);
+        sessionStorage.setItem('userToken', orgToken);
       }
       if (orgUser) {
-        localStorage.setItem('user', orgUser);
+        sessionStorage.setItem('user', orgUser);
       }
       router.push('/home');
     } else {

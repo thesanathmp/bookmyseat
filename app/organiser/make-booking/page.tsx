@@ -150,10 +150,10 @@ function MakeBookingContent() {
     async function loadEvents() {
       try {
         // Check for any valid authentication token
-        const orgToken = localStorage.getItem('orgToken');
-        const userToken = localStorage.getItem('userToken');
-        const ownerToken = localStorage.getItem('ownerToken');
-        const gatekeeperToken = localStorage.getItem('gatekeeper_token');
+        const orgToken = sessionStorage.getItem('orgToken');
+        const userToken = sessionStorage.getItem('userToken');
+        const ownerToken = sessionStorage.getItem('ownerToken');
+        const gatekeeperToken = sessionStorage.getItem('gatekeeper_token');
         
         const token = orgToken || userToken || ownerToken || gatekeeperToken;
         if (!token) {
@@ -202,7 +202,7 @@ function MakeBookingContent() {
     }
 
     try {
-      const token = localStorage.getItem('orgToken');
+      const token = sessionStorage.getItem('orgToken');
       if (!token) return;
 
       // Load event details to get bookingtype
@@ -292,7 +292,7 @@ function MakeBookingContent() {
     }
     
     try {
-      const token = localStorage.getItem('orgToken');
+      const token = sessionStorage.getItem('orgToken');
       if (!token) return;
       
       const response = await fetch(`/api/events/${eventId}/random`, {
@@ -345,7 +345,7 @@ function MakeBookingContent() {
     
     try {
       setRandomLoading(true);
-      const token = localStorage.getItem('orgToken');
+      const token = sessionStorage.getItem('orgToken');
       if (!token) {
         alert('No authentication token found');
         setRandomLoading(false);
@@ -547,7 +547,7 @@ function MakeBookingContent() {
   async function applyBlockSeats() {
     if (!eventId || blockSelection.length === 0) return;
     try {
-      const token = localStorage.getItem('orgToken');
+      const token = sessionStorage.getItem('orgToken');
       if (!token) return;
       const res = await fetch(`/api/events/${eventId}/blocks`, {
         method: 'POST',
@@ -569,7 +569,7 @@ function MakeBookingContent() {
   async function applyUnblockSeats() {
     if (!eventId || blockSelection.length === 0) return;
     try {
-      const token = localStorage.getItem('orgToken');
+      const token = sessionStorage.getItem('orgToken');
       if (!token) return;
       const res = await fetch(`/api/events/${eventId}/blocks`, {
         method: 'DELETE',
@@ -940,10 +940,10 @@ function MakeBookingContent() {
       }
       
       // Check for any valid authentication token
-      const orgToken = localStorage.getItem('orgToken');
-      const userToken = localStorage.getItem('userToken');
-      const ownerToken = localStorage.getItem('ownerToken');
-      const gatekeeperToken = localStorage.getItem('gatekeeper_token');
+      const orgToken = sessionStorage.getItem('orgToken');
+      const userToken = sessionStorage.getItem('userToken');
+      const ownerToken = sessionStorage.getItem('ownerToken');
+      const gatekeeperToken = sessionStorage.getItem('gatekeeper_token');
       
       const token = orgToken || userToken || ownerToken || gatekeeperToken;
       if (!token) {
@@ -997,7 +997,7 @@ function MakeBookingContent() {
         // Refresh all booking data so UI reflects new state immediately
         try {
           if (eventId) {
-            const token2 = localStorage.getItem('orgToken');
+            const token2 = sessionStorage.getItem('orgToken');
             if (token2) {
               const bookingsResponse = await fetch(`/api/events/${eventId}/bookings`, {
                 headers: { Authorization: `Bearer ${token2}` }
@@ -1099,7 +1099,7 @@ function MakeBookingContent() {
     const confirmCancel = confirm(`Cancel booking ${lastBooking.bookingId}? This will free the seats.`);
     if (!confirmCancel) return;
     try {
-      const token = localStorage.getItem('orgToken');
+      const token = sessionStorage.getItem('orgToken');
       if (!token) {
         alert('No authentication token found');
         return;
@@ -1114,7 +1114,7 @@ function MakeBookingContent() {
         setLastBooking(null);
         // Refresh booked seats
         if (eventId) {
-          const token2 = localStorage.getItem('orgToken');
+          const token2 = sessionStorage.getItem('orgToken');
           if (token2) {
             const bookingsResponse = await fetch(`/api/events/${eventId}/bookings`, {
               headers: { Authorization: `Bearer ${token2}` }
@@ -1140,7 +1140,7 @@ function MakeBookingContent() {
     if (!confirmDelete) return;
     
     try {
-      const token = localStorage.getItem('orgToken');
+      const token = sessionStorage.getItem('orgToken');
       if (!token) {
         alert('No authentication token found');
         return;
@@ -1170,7 +1170,7 @@ function MakeBookingContent() {
     if (!confirmChange) return;
     
     try {
-      const token = localStorage.getItem('orgToken');
+      const token = sessionStorage.getItem('orgToken');
       if (!token) {
         alert('No authentication token found');
         return;
@@ -1211,7 +1211,7 @@ function MakeBookingContent() {
     if (!editingBooking) return;
     
     try {
-      const token = localStorage.getItem('orgToken');
+      const token = sessionStorage.getItem('orgToken');
       if (!token) {
         alert('No authentication token found');
         return;

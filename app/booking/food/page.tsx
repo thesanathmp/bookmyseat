@@ -49,11 +49,26 @@ function FoodSelectionContent() {
         const eventData = await eventResponse.json();
         setEvent(eventData);
 
-        // Load food items
-        const foodResponse = await authenticatedFetch('/api/food');
-        if (foodResponse.ok) {
-          const foodData = await foodResponse.json();
-          setFoodItems(foodData);
+        // Get assigned food IDs from event (convert all to strings for comparison)
+        const assignedFoodIds = (eventData?.assignedfoodId || []).map((id: any) => String(id));
+        
+        if (assignedFoodIds.length === 0) {
+          // No food items assigned to this event
+          setFoodItems([]);
+        } else {
+          // Load all food items and filter by assigned IDs
+          const foodResponse = await authenticatedFetch('/api/food');
+          if (foodResponse.ok) {
+            const foodData = await foodResponse.json();
+            // Filter to only show food items assigned to this event
+            const assignedFoodItems = Array.isArray(foodData) 
+              ? foodData.filter((food: any) => {
+                  const foodId = String(food._id || food.id);
+                  return assignedFoodIds.includes(foodId);
+                })
+              : [];
+            setFoodItems(assignedFoodItems);
+          }
         }
 
       } catch (err: any) {
@@ -226,8 +241,17 @@ function FoodSelectionContent() {
                 <div key={item._id} className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow">
                   <div className="flex items-start justify-between mb-4">
                     <div className="flex items-center gap-2">
-                      <div className="w-3 h-3 bg-green-500 rounded-sm"></div>
-                      <span className="text-sm text-gray-500">Veg</span>
+                      {item.category === 'veg' || item.category === 'Veg' ? (
+                        <>
+                          <div className="w-3 h-3 bg-green-500 rounded-sm"></div>
+                          <span className="text-sm text-gray-500">Veg</span>
+                        </>
+                      ) : (
+                        <>
+                          <div className="w-3 h-3 bg-red-500 rounded-sm"></div>
+                          <span className="text-sm text-gray-500">Non-Veg</span>
+                        </>
+                      )}
                     </div>
                     <div className="text-right">
                       <span className="text-2xl font-bold text-gray-900">₹{item.price}</span>

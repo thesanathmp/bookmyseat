@@ -27,7 +27,7 @@ function GateKeeperBookingsContent() {
   const eventId = searchParams.get('eventId');
 
   useEffect(() => {
-    const token = localStorage.getItem('gatekeeper_token');
+    const token = sessionStorage.getItem('gatekeeper_token');
     if (!token) {
       router.push('/gatekeeper/login');
       return;
@@ -46,7 +46,7 @@ function GateKeeperBookingsContent() {
   const fetchBookings = async () => {
     try {
       const response = await fetch(`/api/events/${eventId}/bookings`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('gatekeeper_token')}` },
+        headers: { Authorization: `Bearer ${sessionStorage.getItem('gatekeeper_token')}` },
       });
       if (response.ok) {
         const data = await response.json();

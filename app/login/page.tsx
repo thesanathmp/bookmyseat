@@ -32,14 +32,14 @@ export default function UnifiedLogin() {
         // Determine role from response (fallback to USER if not present)
         const role = data?.user?.role || data?.role || 'USER';
 
-        // Store token based on role and redirect
+        // Store token based on role and redirect (using sessionStorage for session-based auth)
         if (role === 'OWNER') {
-          localStorage.setItem('ownerToken', data.token);
-          if (data.user) localStorage.setItem('ownerUser', JSON.stringify(data.user));
+          sessionStorage.setItem('ownerToken', data.token);
+          if (data.user) sessionStorage.setItem('ownerUser', JSON.stringify(data.user));
           router.push('/owner/dashboard');
         } else if (role === 'ORGANISER') {
-          localStorage.setItem('orgToken', data.token);
-          if (data.user) localStorage.setItem('orgUser', JSON.stringify(data.user));
+          sessionStorage.setItem('orgToken', data.token);
+          if (data.user) sessionStorage.setItem('orgUser', JSON.stringify(data.user));
           
           // Check if organiser registration is complete
           const userId = data.user?.id || data.user?._id;
@@ -69,9 +69,9 @@ export default function UnifiedLogin() {
           
           router.push('/organiser/dashboard');
         } else if (role === 'GATEKEEPER') {
-          localStorage.setItem('gatekeeper_token', data.token);
+          sessionStorage.setItem('gatekeeper_token', data.token);
           if (data.gateKeeper || data.event) {
-            localStorage.setItem('gatekeeper_data', JSON.stringify({
+            sessionStorage.setItem('gatekeeper_data', JSON.stringify({
               gateKeeper: data.gateKeeper,
               event: data.event
             }));
@@ -79,12 +79,12 @@ export default function UnifiedLogin() {
           router.push('/gatekeeper/dashboard');
         } else if (role === 'USER') {
           // Regular users go to home page
-          localStorage.setItem('userToken', data.token);
-          if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
+          sessionStorage.setItem('userToken', data.token);
+          if (data.user) sessionStorage.setItem('user', JSON.stringify(data.user));
           router.push('/home');
         } else {
           // Default fallback for regular users
-          localStorage.setItem('userToken', data.token);
+          sessionStorage.setItem('userToken', data.token);
           router.push('/home');
         }
       } 
@@ -243,7 +243,6 @@ export default function UnifiedLogin() {
                       )}
                     </button>
                                 <div className="flex items-center justify-end text-sm mt-2">
-              <a href="/forgot-password" className="text-[#f09536] hover:opacity-80 font-medium">Forgot password?</a>
             </div>
                   </div>
                 </div>

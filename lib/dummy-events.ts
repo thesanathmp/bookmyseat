@@ -16,8 +16,14 @@ export const CITY_COORDS: Record<string, Coordinates> = {
 	 Mumbai: { lat: 19.076, lng: 72.8777 },
 	 Delhi: { lat: 28.6139, lng: 77.209 },
 	 Bengaluru: { lat: 12.9716, lng: 77.5946 },
+	 Bangalore: { lat: 12.9716, lng: 77.5946 }, // Alias for Bengaluru
 	 Hyderabad: { lat: 17.385, lng: 78.4867 },
 	 Chennai: { lat: 13.0827, lng: 80.2707 },
+	 Udupi: { lat: 13.3409, lng: 74.7421 },
+	 "Uttara Kannada": { lat: 14.6937, lng: 74.4457 },
+	 "Dakshina Kannada": { lat: 12.9141, lng: 74.8560 },
+	 Shimoga: { lat: 13.9299, lng: 75.5681 },
+	 Others: { lat: 12.9716, lng: 77.5946 }, // Default to Bangalore coordinates
 };
 
 export const DUMMY_EVENTS: DummyEvent[] = [

@@ -9,6 +9,7 @@ export type EventItem = {
 	 dateISO: string;
 	 venue: string;
 	 city: string;
+	 district?: string; // Original district from event data
 	 bannerUrl: string;
 	 verticalImage?: string;
 	 priceFrom: number;

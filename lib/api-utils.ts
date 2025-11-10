@@ -24,10 +24,10 @@ export function handleApiResponse(response: Response): Response {
  */
 export async function authenticatedFetch(url: string, options: RequestInit = {}): Promise<Response> {
   // Get any available token
-  const orgToken = localStorage.getItem('orgToken');
-  const userToken = localStorage.getItem('userToken');
-  const ownerToken = localStorage.getItem('ownerToken');
-  const gatekeeperToken = localStorage.getItem('gatekeeper_token');
+  const orgToken = sessionStorage.getItem('orgToken');
+  const userToken = sessionStorage.getItem('userToken');
+  const ownerToken = sessionStorage.getItem('ownerToken');
+  const gatekeeperToken = sessionStorage.getItem('gatekeeper_token');
   
   const token = orgToken || userToken || ownerToken || gatekeeperToken;
   

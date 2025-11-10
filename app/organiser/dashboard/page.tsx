@@ -83,7 +83,15 @@ export default function EventsPage() {
   
   function handleSignOut() {
     try {
-      localStorage.clear();
+      // Clear sessionStorage for auth tokens
+      sessionStorage.removeItem('orgToken');
+      sessionStorage.removeItem('orgUser');
+      sessionStorage.removeItem('userToken');
+      sessionStorage.removeItem('user');
+      sessionStorage.removeItem('ownerToken');
+      sessionStorage.removeItem('ownerUser');
+      sessionStorage.removeItem('gatekeeper_token');
+      sessionStorage.removeItem('gatekeeper_data');
     } catch {}
     location.href = '/';
   }
@@ -97,7 +105,7 @@ export default function EventsPage() {
     if (!eventToDelete) return;
     
     try {
-      const t = localStorage.getItem('orgToken');
+      const t = sessionStorage.getItem('orgToken');
       if (!t) {
         alert('Not authenticated');
         return;
@@ -130,14 +138,14 @@ export default function EventsPage() {
     if (mode === 'user') {
       setIsUserMode(true);
       localStorage.setItem('organiserMode', 'user');
-      // Also set userToken to the organizer token so they can access user features
-      const orgToken = localStorage.getItem('orgToken');
-      const orgUser = localStorage.getItem('orgUser');
+      // Also set userToken to the organizer token so they can access user features (using sessionStorage)
+      const orgToken = sessionStorage.getItem('orgToken');
+      const orgUser = sessionStorage.getItem('orgUser');
       if (orgToken) {
-        localStorage.setItem('userToken', orgToken);
+        sessionStorage.setItem('userToken', orgToken);
       }
       if (orgUser) {
-        localStorage.setItem('user', orgUser);
+        sessionStorage.setItem('user', orgUser);
       }
       router.push('/home');
     } else {
@@ -152,7 +160,7 @@ export default function EventsPage() {
     try {
       setPostsLoading(true);
       setPostsError(null);
-      const orgToken = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : null;
+      const orgToken = typeof window !== 'undefined' ? sessionStorage.getItem('orgToken') : null;
       const response = await authenticatedFetch(`/api/events/${eventId}/posts`, {
         headers: orgToken ? { Authorization: `Bearer ${orgToken}` } : {}
       });
@@ -179,7 +187,7 @@ export default function EventsPage() {
 
     try {
       setCreatePostLoading(true);
-      const orgToken = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : null;
+      const orgToken = typeof window !== 'undefined' ? sessionStorage.getItem('orgToken') : null;
       
       const formData = new FormData();
       formData.append('description', postFormData.description);
@@ -218,7 +226,7 @@ export default function EventsPage() {
   const loadNotifications = async () => {
     try {
       setNotificationsLoading(true);
-      const orgToken = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : null;
+      const orgToken = typeof window !== 'undefined' ? sessionStorage.getItem('orgToken') : null;
       if (!orgToken) return;
 
       const res = await authenticatedFetch('/api/notification');
@@ -239,7 +247,7 @@ export default function EventsPage() {
   // Mark all notifications as read
   const markNotificationsAsRead = async () => {
     try {
-      const orgToken = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : null;
+      const orgToken = typeof window !== 'undefined' ? sessionStorage.getItem('orgToken') : null;
       if (!orgToken) return;
 
       const res = await authenticatedFetch('/api/notification', {
@@ -275,7 +283,7 @@ export default function EventsPage() {
 
   // Load notifications when component mounts to show unread count
   useEffect(() => {
-    const orgToken = typeof window !== 'undefined' ? localStorage.getItem('orgToken') : null;
+    const orgToken = typeof window !== 'undefined' ? sessionStorage.getItem('orgToken') : null;
     if (orgToken) {
       loadNotifications();
     }
@@ -296,7 +304,7 @@ export default function EventsPage() {
   useEffect(() => {
     async function load() {
       try {
-        const t = localStorage.getItem("orgToken");
+        const t = sessionStorage.getItem("orgToken");
         
         // Check if user is authenticated
         if (!t) {
@@ -305,7 +313,7 @@ export default function EventsPage() {
           return;
         }
 
-        // Initialize mode - check if organizer is in user mode
+        // Initialize mode - check if organizer is in user mode (mode preference stays in localStorage)
         const savedMode = localStorage.getItem('organiserMode');
         if (savedMode === 'user') {
           // If in user mode, redirect to home
@@ -317,8 +325,8 @@ export default function EventsPage() {
           setIsUserMode(false);
         }
 
-        // Load organiser name and ID from localStorage
-        const orgUser = localStorage.getItem('orgUser');
+        // Load organiser name and ID from sessionStorage
+        const orgUser = sessionStorage.getItem('orgUser');
         let organizerId: string | null = null;
         if (orgUser) {
           try {
@@ -380,19 +388,26 @@ export default function EventsPage() {
             setOverviewMonthlyEventsData(monthlyData);
           }
         } else if (r.status === 401) {
-          // Token is invalid or expired, clear storage and redirect
-          localStorage.clear();
+          // Token is invalid or expired, clear sessionStorage and redirect
+          sessionStorage.removeItem('orgToken');
+          sessionStorage.removeItem('orgUser');
           router.push('/login');
           return;
         } else {
           // Other error, still try to load data but show error
           console.error('Failed to load events:', r.status);
         }
-      } catch (error) {
+      } catch (error: any) {
         console.error('Error loading events:', error);
-        // On error, redirect to login as well
-        localStorage.clear();
+        // Only log out if it's an authentication error
+        if (error?.message === 'Authentication expired' || error?.message === 'No authentication token available') {
+          sessionStorage.removeItem('orgToken');
+          sessionStorage.removeItem('orgUser');
         router.push('/login');
+          return;
+        }
+        // For other errors (network, API errors, etc.), just log but don't log out
+        console.error('Non-auth error occurred, user remains logged in');
       } finally {
         setLoading(false);
       }
