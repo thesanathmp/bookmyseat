@@ -198,7 +198,9 @@ async function initializeDatabase() {
     // const users = await createDefaultOrganiser();
     const users = await createDefaultOwner();
     const categories= await addEventCategory();
+
     const districts= await addDistrict();
+   
     // Optional: backfill events' orgId if needed
     const backfillClient = new MongoClient(process.env.DATABASE_URL);
     await backfillClient.connect();
