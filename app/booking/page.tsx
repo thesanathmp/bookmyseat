@@ -166,7 +166,7 @@ function BookingContent() {
   const handleInterestToggle = async () => {
     try {
       setLoadingInterest(true);
-      const token = localStorage.getItem('userToken');
+      const token = sessionStorage.getItem('userToken');
       if (!token) {
         setLoadingInterest(false);
         return;
@@ -179,7 +179,7 @@ function BookingContent() {
       // Fetch updated user action state
       let userId = null;
       try {
-        userId = JSON.parse(localStorage.getItem('user'))?.id;
+        userId = JSON.parse(sessionStorage.getItem('user') || '{}')?.id;
       } catch (e) {}
       const userRes = await fetch(`/api/user/${userId}/action?eventId=${eventId}`, {
         headers: { Authorization: `Bearer ${token}` }
@@ -198,20 +198,20 @@ function BookingContent() {
   // Check for user authentication
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const ownerToken = localStorage.getItem("ownerToken");
-      const orgToken = localStorage.getItem("orgToken");
-      const gatekeeperToken = localStorage.getItem("gatekeeper_token");
-      const userToken = localStorage.getItem("userToken");
+      const ownerToken = sessionStorage.getItem("ownerToken");
+      const orgToken = sessionStorage.getItem("orgToken");
+      const gatekeeperToken = sessionStorage.getItem("gatekeeper_token");
+      const userToken = sessionStorage.getItem("userToken");
       
       const loggedIn = Boolean(ownerToken || orgToken || gatekeeperToken || userToken);
       setIsLoggedIn(loggedIn);
 
       if (loggedIn) {
-        // Try to get user data from localStorage
-        const ownerUser = localStorage.getItem("ownerUser");
-        const orgUser = localStorage.getItem("orgUser");
-        const gatekeeperData = localStorage.getItem("gatekeeper_data");
-        const userData = localStorage.getItem("user");
+        // Try to get user data from sessionStorage
+        const ownerUser = sessionStorage.getItem("ownerUser");
+        const orgUser = sessionStorage.getItem("orgUser");
+        const gatekeeperData = sessionStorage.getItem("gatekeeper_data");
+        const userData = sessionStorage.getItem("user");
 
         if (ownerUser) {
           setUser(JSON.parse(ownerUser));
@@ -260,9 +260,9 @@ function BookingContent() {
     const loadUserStatus = async () => {
     let userId = null;
     try {
-      userId = JSON.parse(localStorage.getItem('user'))?.id;
+      userId = JSON.parse(sessionStorage.getItem('user') || '{}')?.id;
     } catch (e) {}
-    const token = localStorage.getItem('userToken');
+    const token = sessionStorage.getItem('userToken');
       
     if (!userId || !token) return;
 
@@ -316,7 +316,15 @@ function BookingContent() {
 
   const handleLogout = () => {
     if (typeof window !== "undefined") {
-      localStorage.clear();
+      // Clear sessionStorage for auth tokens
+      sessionStorage.removeItem('orgToken');
+      sessionStorage.removeItem('orgUser');
+      sessionStorage.removeItem('ownerToken');
+      sessionStorage.removeItem('ownerUser');
+      sessionStorage.removeItem('userToken');
+      sessionStorage.removeItem('user');
+      sessionStorage.removeItem('gatekeeper_token');
+      sessionStorage.removeItem('gatekeeper_data');
       setUser(null);
       setIsLoggedIn(false);
       router.push('/home');
@@ -333,10 +341,10 @@ function BookingContent() {
         setError('');
 
         // Check for any valid authentication token
-        const orgToken = localStorage.getItem('orgToken');
-        const userToken = localStorage.getItem('userToken');
-        const ownerToken = localStorage.getItem('ownerToken');
-        const gatekeeperToken = localStorage.getItem('gatekeeper_token');
+        const orgToken = sessionStorage.getItem('orgToken');
+        const userToken = sessionStorage.getItem('userToken');
+        const ownerToken = sessionStorage.getItem('ownerToken');
+        const gatekeeperToken = sessionStorage.getItem('gatekeeper_token');
         
         const token = orgToken || userToken || ownerToken || gatekeeperToken;
         if (!token) {
@@ -381,21 +389,29 @@ function BookingContent() {
           }
         }
 
-        // Load groups
-        const groupsResponse = await authenticatedFetch(`/api/events/${eventId}/groups`);
-        
-        if (groupsResponse.ok) {
-          const groupsData = await groupsResponse.json();
-          setGroups(groupsData);
-        }
-
         // Load existing bookings
-        const bookingsResponse = await authenticatedFetch(`/api/events/${eventId}/bookings`);
+        const timestamp = Date.now();
+        const bookingsResponse = await authenticatedFetch(`/api/events/${eventId}/bookings?t=${timestamp}`, {
+          headers: {
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+          }
+        });
         
         if (bookingsResponse.ok) {
           const bookingsData = await bookingsResponse.json();
-          const bookedSeats = bookingsData.flatMap((booking: any) => booking.seats || []);
-          setBooked(bookedSeats);
+          // Filter out deleted bookings and ensure we have valid seat arrays
+          const validBookings = Array.isArray(bookingsData) 
+            ? bookingsData.filter((booking: any) => !booking.isDeleted && booking.seats && Array.isArray(booking.seats))
+            : [];
+          const bookedSeats = validBookings.flatMap((booking: any) => booking.seats || []);
+          // Remove duplicates and ensure all seats are strings
+          const uniqueBookedSeats = Array.from(new Set(bookedSeats.map((seat: any) => String(seat))));
+          console.log('Initial load - booked seats:', uniqueBookedSeats.length, 'seats');
+          setBooked(uniqueBookedSeats);
+        } else {
+          console.error('Failed to fetch bookings on initial load:', bookingsResponse.status);
         }
 
         // Note: Interest and subscription counts are loaded via the useEffect with [isClient, eventId] dependencies
@@ -411,6 +427,63 @@ function BookingContent() {
     loadEventData();
   }, [eventId]);
 
+  // Refresh booked seats automatically when a booking is created
+  useEffect(() => {
+    if (!eventId) return;
+
+    const refreshBookedSeats = async () => {
+      try {
+        // Add timestamp to prevent caching and ensure we get fresh data
+        const timestamp = Date.now();
+        const bookingsResponse = await authenticatedFetch(`/api/events/${eventId}/bookings?t=${timestamp}`, {
+          headers: {
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+          }
+        });
+        
+        if (bookingsResponse.ok) {
+          const bookingsData = await bookingsResponse.json();
+          // Filter out deleted bookings and ensure we have valid seat arrays
+          const validBookings = Array.isArray(bookingsData) 
+            ? bookingsData.filter((booking: any) => !booking.isDeleted && booking.seats && Array.isArray(booking.seats))
+            : [];
+          const bookedSeats = validBookings.flatMap((booking: any) => booking.seats || []);
+          // Remove duplicates and ensure all seats are strings
+          const uniqueBookedSeats = Array.from(new Set(bookedSeats.map((seat: any) => String(seat))));
+          console.log('Refreshed booked seats:', uniqueBookedSeats.length, 'seats');
+          setBooked(uniqueBookedSeats);
+        } else {
+          console.error('Failed to fetch bookings on refresh:', bookingsResponse.status);
+        }
+      } catch (error) {
+        console.error('Error refreshing booked seats:', error);
+      }
+    };
+
+    // Listen for booking creation events
+    const handleBookingCreated = (event: CustomEvent) => {
+      // Only refresh if the booking is for the current event
+      if (event.detail && event.detail.eventId === eventId) {
+        console.log('Booking created for this event, refreshing seats...');
+        refreshBookedSeats();
+      }
+    };
+
+    // Also refresh when window regains focus (user switches back to tab)
+    const handleFocus = () => {
+      refreshBookedSeats();
+    };
+
+    window.addEventListener('booking:created', handleBookingCreated as EventListener);
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      window.removeEventListener('booking:created', handleBookingCreated as EventListener);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [eventId]);
 
   // Auto-select event if provided via query param
   useEffect(() => {
@@ -504,7 +577,7 @@ function BookingContent() {
         <div className="text-center">
           <div className="text-gray-600 mb-4">Event not found</div>
           <button 
-            onClick={() => router.push('/home')} 
+            onClick={() => router.push('/home')}
             className="text-blue-600 hover:underline"
           >
             Back to Events
@@ -513,6 +586,33 @@ function BookingContent() {
       </div>
     );
   }
+
+  // Helper function to get directions URL
+  const getDirectionsUrl = (): string | null => {
+    // Priority 1: Use locationUrl if available
+    if (event.locationUrl) {
+      return event.locationUrl;
+    }
+    
+    // Priority 2: Use locationData with coordinates for directions
+    if (event.locationData?.lat && event.locationData?.lng) {
+      const lat = event.locationData.lat;
+      const lng = event.locationData.lng;
+      return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+    }
+    
+    // Priority 3: Use locationData formatted_address or address for search
+    const address = event.locationData?.formatted_address || event.address || event.venue;
+    if (address) {
+      const encodedAddress = encodeURIComponent(address);
+      return `https://www.google.com/maps/search/?api=1&query=${encodedAddress}`;
+    }
+    
+    return null;
+  };
+
+  const directionsUrl = getDirectionsUrl();
+  const locationText = event.locationData?.formatted_address || event.address || event.venue || 'Location TBD';
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-100">
@@ -682,9 +782,21 @@ function BookingContent() {
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                     </svg>
-                    <span className="font-medium">
-                      {event.locationData?.address || event.venue || 'Location TBD'}
-                    </span>
+                    {directionsUrl ? (
+                      <a
+                        href={directionsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-2 transition-colors"
+                      >
+                        <span>{locationText}</span>
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                        </svg>
+                      </a>
+                    ) : (
+                      <span className="font-medium">{locationText}</span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -717,9 +829,21 @@ function BookingContent() {
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                       </svg>
-                      <span className="font-medium">
-                        {event.locationData?.address || event.venue || 'Location TBD'}
-                      </span>
+                      {directionsUrl ? (
+                        <a
+                          href={directionsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-medium text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1.5 transition-colors"
+                        >
+                          <span>{locationText}</span>
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                          </svg>
+                        </a>
+                      ) : (
+                        <span className="font-medium">{locationText}</span>
+                      )}
                     </div>
                   </div>
                 </div>

@@ -22,6 +22,10 @@ export async function GET(
           rows: ea.rows,
           headerAlignments: ea.headerAlignments || [],
           columnOffsets: ea.columnOffsets || [0, 0, 0],
+          alphabetPosition: ea.alphabetPosition || 'center',
+          stagePosition: ea.stagePosition || { x: 0, y: 0 },
+          seatLayoutPosition: ea.seatLayoutPosition || { x: 0, y: 0 },
+          alphabetOffset: ea.alphabetOffset || { x: 0, y: 0 },
         });
       }
 
@@ -37,6 +41,10 @@ export async function GET(
             rows: aud.rows,
             headerAlignments: aud.headerAlignments || [],
             columnOffsets: aud.columnOffsets || [0, 0, 0],
+            alphabetPosition: aud.alphabetPosition || 'center',
+            stagePosition: aud.stagePosition || { x: 0, y: 0 },
+            seatLayoutPosition: aud.seatLayoutPosition || { x: 0, y: 0 },
+            alphabetOffset: aud.alphabetOffset || { x: 0, y: 0 },
           });
         }
       }
@@ -58,6 +66,10 @@ export async function GET(
         rows: ea.rows,
         headerAlignments: ea.headerAlignments || [],
         columnOffsets: ea.columnOffsets || [0, 0, 0],
+        alphabetPosition: ea.alphabetPosition || 'center',
+        stagePosition: ea.stagePosition || { x: 0, y: 0 },
+        seatLayoutPosition: ea.seatLayoutPosition || { x: 0, y: 0 },
+        alphabetOffset: ea.alphabetOffset || { x: 0, y: 0 },
       });
     }
 
@@ -79,6 +91,10 @@ export async function GET(
       rows: aud1.rows, // This is already JSON
       headerAlignments: aud1.headerAlignments || [],
       columnOffsets: aud1.columnOffsets || [0, 0, 0],
+      alphabetPosition: (aud1 as any).alphabetPosition || 'center',
+      stagePosition: (aud1 as any).stagePosition || { x: 0, y: 0 },
+      seatLayoutPosition: (aud1 as any).seatLayoutPosition || { x: 0, y: 0 },
+      alphabetOffset: (aud1 as any).alphabetOffset || { x: 0, y: 0 },
     });
   } catch (error) {
     return NextResponse.json(

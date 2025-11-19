@@ -75,10 +75,10 @@ export default function RegisterShow() {
   useEffect(() => {
     // Check authentication and get user ID from localStorage
     // Supports both user and organiser tokens
-    const orgToken = localStorage.getItem('orgToken');
-    const userToken = localStorage.getItem('userToken');
-    const orgUser = localStorage.getItem('orgUser');
-    const userData = localStorage.getItem('user');
+    const orgToken = sessionStorage.getItem('orgToken');
+    const userToken = sessionStorage.getItem('userToken');
+    const orgUser = sessionStorage.getItem('orgUser');
+    const userData = sessionStorage.getItem('user');
     
     if (!orgToken && !userToken) {
       setError("Authentication required. Please login first.");
@@ -245,8 +245,8 @@ export default function RegisterShow() {
     if (!validateStep2()) return;
     
     // Check authentication before submitting
-    const orgToken = localStorage.getItem('orgToken');
-    const userToken = localStorage.getItem('userToken');
+    const orgToken = sessionStorage.getItem('orgToken');
+    const userToken = sessionStorage.getItem('userToken');
     
     if (!orgToken && !userToken) {
       setError("Authentication expired. Please login again.");
@@ -266,8 +266,8 @@ export default function RegisterShow() {
       const formDataToSend = new FormData();
       
       // Get current user info from localStorage for status and orgId
-      const orgUser = localStorage.getItem('orgUser');
-      const userData = localStorage.getItem('user');
+      const orgUser = sessionStorage.getItem('orgUser');
+      const userData = sessionStorage.getItem('user');
       let currentUser: any = null;
       
       if (orgUser) {

@@ -27,7 +27,7 @@ export default function EditEvent() {
   useEffect(() => {
     async function loadData() {
       try {
-        const token = localStorage.getItem('orgToken');
+        const token = sessionStorage.getItem('orgToken');
         if (!token) {
           router.push('/login');
           return;
@@ -64,7 +64,8 @@ export default function EditEvent() {
             setSelectedAuditorium(auditorium);
           }
         } else if (eventResponse.status === 401) {
-          localStorage.clear();
+          sessionStorage.removeItem('orgToken');
+          sessionStorage.removeItem('orgUser');
           router.push('/login');
           return;
         } else {
@@ -112,7 +113,7 @@ export default function EditEvent() {
     setError('');
 
     try {
-      const token = localStorage.getItem('orgToken');
+      const token = sessionStorage.getItem('orgToken');
       if (!token) {
         router.push('/login');
         return;

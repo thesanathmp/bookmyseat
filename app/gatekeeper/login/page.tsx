@@ -27,9 +27,9 @@ export default function GateKeeperLogin() {
       const data = await response.json();
 
       if (response.ok) {
-        // Store token and redirect to dashboard
-        localStorage.setItem('gatekeeper_token', data.token);
-        localStorage.setItem('gatekeeper_data', JSON.stringify({
+        // Store token and redirect to dashboard (using sessionStorage for session-based auth)
+        sessionStorage.setItem('gatekeeper_token', data.token);
+        sessionStorage.setItem('gatekeeper_data', JSON.stringify({
           gateKeeper: data.gateKeeper,
           event: data.event
         }));

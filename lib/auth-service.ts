@@ -35,22 +35,22 @@ class AuthService {
     const data = await response.json();
     
     if (response.ok) {
-      // Store token and user info based on role
+      // Store token and user info based on role (using sessionStorage for session-based auth)
       const role = data?.user?.role || 'USER';
       
       switch (role) {
         case 'ORGANISER':
-          localStorage.setItem('orgToken', data.token);
-          if (data.user) localStorage.setItem('orgUser', JSON.stringify(data.user));
+          sessionStorage.setItem('orgToken', data.token);
+          if (data.user) sessionStorage.setItem('orgUser', JSON.stringify(data.user));
           break;
         case 'OWNER':
-          localStorage.setItem('ownerToken', data.token);
-          if (data.user) localStorage.setItem('ownerUser', JSON.stringify(data.user));
+          sessionStorage.setItem('ownerToken', data.token);
+          if (data.user) sessionStorage.setItem('ownerUser', JSON.stringify(data.user));
           break;
         case 'GATEKEEPER':
-          localStorage.setItem('gatekeeper_token', data.token);
+          sessionStorage.setItem('gatekeeper_token', data.token);
           if (data.gateKeeper || data.event) {
-            localStorage.setItem('gatekeeper_data', JSON.stringify({
+            sessionStorage.setItem('gatekeeper_data', JSON.stringify({
               gateKeeper: data.gateKeeper,
               event: data.event
             }));
@@ -58,8 +58,8 @@ class AuthService {
           break;
         case 'USER':
         default:
-          localStorage.setItem('userToken', data.token);
-          if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
+          sessionStorage.setItem('userToken', data.token);
+          if (data.user) sessionStorage.setItem('user', JSON.stringify(data.user));
           break;
       }
     }
@@ -86,10 +86,10 @@ class AuthService {
     const data = await response.json();
     
     if (response.ok) {
-      localStorage.setItem('gatekeeper_token', data.token);
+      sessionStorage.setItem('gatekeeper_token', data.token);
       
       if (data.gateKeeper && data.event) {
-        localStorage.setItem('gatekeeper_data', JSON.stringify({
+        sessionStorage.setItem('gatekeeper_data', JSON.stringify({
           gateKeeper: data.gateKeeper,
           event: data.event
         }));
@@ -114,16 +114,16 @@ class AuthService {
       if (user) {
         switch (user.role) {
           case 'ORGANISER':
-            localStorage.setItem('orgToken', data.token);
+            sessionStorage.setItem('orgToken', data.token);
             break;
           case 'OWNER':
-            localStorage.setItem('ownerToken', data.token);
+            sessionStorage.setItem('ownerToken', data.token);
             break;
           case 'GATEKEEPER':
-            localStorage.setItem('gatekeeper_token', data.token);
+            sessionStorage.setItem('gatekeeper_token', data.token);
             break;
           case 'USER':
-            localStorage.setItem('userToken', data.token);
+            sessionStorage.setItem('userToken', data.token);
             break;
         }
       }
@@ -143,34 +143,34 @@ class AuthService {
       // Logout request failed
     } finally {
       // Clear all stored tokens and user data
-      localStorage.removeItem('orgToken');
-      localStorage.removeItem('orgUser');
-      localStorage.removeItem('ownerToken');
-      localStorage.removeItem('ownerUser');
-      localStorage.removeItem('userToken');
-      localStorage.removeItem('user');
-      localStorage.removeItem('gatekeeper_token');
-      localStorage.removeItem('gatekeeper_data');
+      sessionStorage.removeItem('orgToken');
+      sessionStorage.removeItem('orgUser');
+      sessionStorage.removeItem('ownerToken');
+      sessionStorage.removeItem('ownerUser');
+      sessionStorage.removeItem('userToken');
+      sessionStorage.removeItem('user');
+      sessionStorage.removeItem('gatekeeper_token');
+      sessionStorage.removeItem('gatekeeper_data');
     }
   }
 
   // Get current user token
   getCurrentToken(): string | null {
     // Check for tokens in order of priority
-    const orgToken = localStorage.getItem('orgToken');
-    const ownerToken = localStorage.getItem('ownerToken');
-    const gatekeeperToken = localStorage.getItem('gatekeeper_token');
-    const userToken = localStorage.getItem('userToken');
+    const orgToken = sessionStorage.getItem('orgToken');
+    const ownerToken = sessionStorage.getItem('ownerToken');
+    const gatekeeperToken = sessionStorage.getItem('gatekeeper_token');
+    const userToken = sessionStorage.getItem('userToken');
     
     return orgToken || ownerToken || gatekeeperToken || userToken;
   }
 
   // Get current user info
   getCurrentUser(): AuthUser | null {
-    const orgUser = localStorage.getItem('orgUser');
-    const ownerUser = localStorage.getItem('ownerUser');
-    const userData = localStorage.getItem('user');
-    const gatekeeperData = localStorage.getItem('gatekeeper_data');
+    const orgUser = sessionStorage.getItem('orgUser');
+    const ownerUser = sessionStorage.getItem('ownerUser');
+    const userData = sessionStorage.getItem('user');
+    const gatekeeperData = sessionStorage.getItem('gatekeeper_data');
     
     if (orgUser) return JSON.parse(orgUser);
     if (ownerUser) return JSON.parse(ownerUser);

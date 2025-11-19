@@ -15,6 +15,7 @@ function MakeBookingContent() {
   const [events, setEvents] = useState<any[]>([]);
   const [eventId, setEventId] = useState('');
   const [eventName, setEventName] = useState('');
+  const [eventBookingType, setEventBookingType] = useState<string>(''); // 'random' or 'manual'
   const [auditorium, setAuditorium] = useState<any[]>([]);
   const [auditoriumMeta, setAuditoriumMeta] = useState<any>(null);
   const [groups, setGroups] = useState<any[]>([]);
@@ -50,11 +51,40 @@ function MakeBookingContent() {
   const [showAmount, setShowAmount] = useState(true);
   const [headerAlignments, setHeaderAlignments] = useState<('left' | 'center' | 'right')[]>([]);
   const [columnOffsets, setColumnOffsets] = useState<number[]>([]);
+  const [alphabetPosition, setAlphabetPosition] = useState<string>('center');
+  const [stagePosition, setStagePosition] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [seatLayoutPosition, setSeatLayoutPosition] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [alphabetOffset, setAlphabetOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
+  // Random seat selection state
+  const [randomSelectedCategory, setRandomSelectedCategory] = useState('');
+  const [randomSeatCount, setRandomSeatCount] = useState(0);
+  const [randomLoading, setRandomLoading] = useState(false);
+  const [randomAvailableCategories, setRandomAvailableCategories] = useState<any[]>([]);
   // Removed category filter from make booking page
   const searchParams = useSearchParams();
   const seatMapRef = useRef<HTMLDivElement | null>(null);
+  // Dropdown menu state for booking actions
+  const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+      if (!target.closest('.booking-dropdown')) {
+        setOpenDropdownId(null);
+      }
+    };
+
+    if (openDropdownId) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [openDropdownId]);
 
   const downloadSeatMapImage = async () => {
     const node = seatMapRef.current;
@@ -120,10 +150,10 @@ function MakeBookingContent() {
     async function loadEvents() {
       try {
         // Check for any valid authentication token
-        const orgToken = localStorage.getItem('orgToken');
-        const userToken = localStorage.getItem('userToken');
-        const ownerToken = localStorage.getItem('ownerToken');
-        const gatekeeperToken = localStorage.getItem('gatekeeper_token');
+        const orgToken = sessionStorage.getItem('orgToken');
+        const userToken = sessionStorage.getItem('userToken');
+        const ownerToken = sessionStorage.getItem('ownerToken');
+        const gatekeeperToken = sessionStorage.getItem('gatekeeper_token');
         
         const token = orgToken || userToken || ownerToken || gatekeeperToken;
         if (!token) {
@@ -167,14 +197,23 @@ function MakeBookingContent() {
       setAuditoriumMeta(null);
       setGroups([]);
       setBooked([]);
+      setEventBookingType('');
       return;
     }
 
     try {
-      const token = localStorage.getItem('orgToken');
+      const token = sessionStorage.getItem('orgToken');
       if (!token) return;
 
+      // Load event details to get bookingtype
+      const eventResponse = await fetch(`/api/events/${eventId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
       
+      if (eventResponse.ok) {
+        const eventData = await eventResponse.json();
+        setEventBookingType(eventData.bookingtype || 'manual'); // Default to 'manual' if not set
+      }
 
       // Load auditorium data
       const audResponse = await fetch(`/api/events/${eventId}/auditorium`, {
@@ -192,6 +231,11 @@ function MakeBookingContent() {
         // Load layout settings from auditorium data
         setHeaderAlignments(audData.headerAlignments || []);
         setColumnOffsets(audData.columnOffsets || [0, 0, 0]);
+        // Load visual layout positioning fields
+        setAlphabetPosition(audData.alphabetPosition || 'center');
+        setStagePosition(audData.stagePosition || { x: 0, y: 0 });
+        setSeatLayoutPosition(audData.seatLayoutPosition || { x: 0, y: 0 });
+        setAlphabetOffset(audData.alphabetOffset || { x: 0, y: 0 });
       } else {
         
       }
@@ -239,6 +283,98 @@ function MakeBookingContent() {
   useEffect(() => {
     loadEventData();
   }, [eventId]);
+
+  // Load available categories for random selection
+  const loadRandomAvailableCategories = async () => {
+    if (!eventId || eventBookingType !== 'random') {
+      setRandomAvailableCategories([]);
+      return;
+    }
+    
+    try {
+      const token = sessionStorage.getItem('orgToken');
+      if (!token) return;
+      
+      const response = await fetch(`/api/events/${eventId}/random`, {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ category: '', seatCount: 0 }) // This will return all categories
+      });
+      
+      if (response.ok) {
+        const data = await response.json();
+        
+        if (data.data && data.data.availableSeats) {
+          const categories = Object.entries(data.data.availableSeats).map(([name, info]: [string, any]) => ({
+            name,
+            price: info.price,
+            availableCount: info.availableCount,
+            totalSeats: info.totalSeats
+          }));
+          setRandomAvailableCategories(categories);
+        }
+      }
+    } catch (error) {
+      console.error('Error loading categories:', error);
+    }
+  };
+
+  // Load categories when event is random
+  useEffect(() => {
+    if (eventBookingType === 'random' && eventId) {
+      loadRandomAvailableCategories();
+    } else {
+      setRandomAvailableCategories([]);
+      setRandomSelectedCategory('');
+      setRandomSeatCount(0);
+    }
+  }, [eventBookingType, eventId]);
+
+  // Random seat selection function
+  const handleRandomSeatSelection = async () => {
+    if (!randomSelectedCategory) return;
+    
+    // If 0 seats selected, clear current selection
+    if (randomSeatCount === 0) {
+      setSelected([]);
+      return;
+    }
+    
+    try {
+      setRandomLoading(true);
+      const token = sessionStorage.getItem('orgToken');
+      if (!token) {
+        alert('No authentication token found');
+        setRandomLoading(false);
+        return;
+      }
+      
+      const response = await fetch(`/api/events/${eventId}/random`, {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ category: randomSelectedCategory, seatCount: randomSeatCount })
+      });
+      
+      if (response.ok) {
+        const data = await response.json();
+        setSelected(data.data.selectedSeats);
+      } else {
+        const errorData = await response.json();
+        alert(errorData.error || 'Failed to select random seats');
+      }
+    } catch (error) {
+      console.error('Error selecting random seats:', error);
+      alert('Failed to select random seats');
+    } finally {
+      setRandomLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (!eventId) { setEventName(''); return; }
@@ -411,7 +547,7 @@ function MakeBookingContent() {
   async function applyBlockSeats() {
     if (!eventId || blockSelection.length === 0) return;
     try {
-      const token = localStorage.getItem('orgToken');
+      const token = sessionStorage.getItem('orgToken');
       if (!token) return;
       const res = await fetch(`/api/events/${eventId}/blocks`, {
         method: 'POST',
@@ -433,7 +569,7 @@ function MakeBookingContent() {
   async function applyUnblockSeats() {
     if (!eventId || blockSelection.length === 0) return;
     try {
-      const token = localStorage.getItem('orgToken');
+      const token = sessionStorage.getItem('orgToken');
       if (!token) return;
       const res = await fetch(`/api/events/${eventId}/blocks`, {
         method: 'DELETE',
@@ -790,14 +926,6 @@ function MakeBookingContent() {
         return;
       }
       
-      // Validate amount paid
-      const paidValidation = validateAmountPaid(paid, total);
-      if (!paidValidation.isValid) {
-        setPaidError(paidValidation.error);
-        setLoading(false);
-        return;
-      }
-      
       // Validate that seats are selected and total is greater than 0
       if (selected.length === 0) {
         alert('Please select at least one seat');
@@ -812,10 +940,10 @@ function MakeBookingContent() {
       }
       
       // Check for any valid authentication token
-      const orgToken = localStorage.getItem('orgToken');
-      const userToken = localStorage.getItem('userToken');
-      const ownerToken = localStorage.getItem('ownerToken');
-      const gatekeeperToken = localStorage.getItem('gatekeeper_token');
+      const orgToken = sessionStorage.getItem('orgToken');
+      const userToken = sessionStorage.getItem('userToken');
+      const ownerToken = sessionStorage.getItem('ownerToken');
+      const gatekeeperToken = sessionStorage.getItem('gatekeeper_token');
       
       const token = orgToken || userToken || ownerToken || gatekeeperToken;
       if (!token) {
@@ -836,10 +964,10 @@ function MakeBookingContent() {
           phone: phoneValidation.cleanPhone, 
           seats: selected, 
           total, 
-          paid: paidValidation.cleanAmount, 
-          remaining: remaining ? parseFloat(remaining) : undefined,
+          paid: 0, 
+          remaining: total,
           showAmount,
-          showUnPaidStatus 
+          showUnPaidStatus: false
         })
       });
 
@@ -851,16 +979,25 @@ function MakeBookingContent() {
         setName('');
         setPhone('');
         setPhoneError('');
-        setPaid('');
-        setPaidError('');
-        setRemaining('');
-        setRemainingError('');
-        setShowUnPaidStatus(false);
         setSelected([]);
+        // Reset random selection if it was used
+        if (eventBookingType === 'random') {
+          setRandomSelectedCategory('');
+          setRandomSeatCount(0);
+        }
+        // Dispatch event to notify booking page to refresh seats
+        if (typeof window !== 'undefined' && eventId) {
+          window.dispatchEvent(new CustomEvent('booking:created', {
+            detail: {
+              eventId: eventId,
+              bookedSeats: Array.isArray(booking.seats) ? booking.seats : []
+            }
+          }));
+        }
         // Refresh all booking data so UI reflects new state immediately
         try {
           if (eventId) {
-            const token2 = localStorage.getItem('orgToken');
+            const token2 = sessionStorage.getItem('orgToken');
             if (token2) {
               const bookingsResponse = await fetch(`/api/events/${eventId}/bookings`, {
                 headers: { Authorization: `Bearer ${token2}` }
@@ -962,7 +1099,7 @@ function MakeBookingContent() {
     const confirmCancel = confirm(`Cancel booking ${lastBooking.bookingId}? This will free the seats.`);
     if (!confirmCancel) return;
     try {
-      const token = localStorage.getItem('orgToken');
+      const token = sessionStorage.getItem('orgToken');
       if (!token) {
         alert('No authentication token found');
         return;
@@ -977,7 +1114,7 @@ function MakeBookingContent() {
         setLastBooking(null);
         // Refresh booked seats
         if (eventId) {
-          const token2 = localStorage.getItem('orgToken');
+          const token2 = sessionStorage.getItem('orgToken');
           if (token2) {
             const bookingsResponse = await fetch(`/api/events/${eventId}/bookings`, {
               headers: { Authorization: `Bearer ${token2}` }
@@ -1003,7 +1140,7 @@ function MakeBookingContent() {
     if (!confirmDelete) return;
     
     try {
-      const token = localStorage.getItem('orgToken');
+      const token = sessionStorage.getItem('orgToken');
       if (!token) {
         alert('No authentication token found');
         return;
@@ -1033,7 +1170,7 @@ function MakeBookingContent() {
     if (!confirmChange) return;
     
     try {
-      const token = localStorage.getItem('orgToken');
+      const token = sessionStorage.getItem('orgToken');
       if (!token) {
         alert('No authentication token found');
         return;
@@ -1074,7 +1211,7 @@ function MakeBookingContent() {
     if (!editingBooking) return;
     
     try {
-      const token = localStorage.getItem('orgToken');
+      const token = sessionStorage.getItem('orgToken');
       if (!token) {
         alert('No authentication token found');
         return;
@@ -1163,119 +1300,218 @@ function MakeBookingContent() {
 
         {/* Main Content */}
         <div className="space-y-6">
-          {/* Seat Map */}
-          <div className="bg-white/90 backdrop-blur rounded-3xl p-4 sm:p-6 shadow-xl ring-1 ring-slate-200">
-            {eventId && auditorium.length > 0 ? (
-              <div>
-                {/* Zoom Controls */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 gap-3">
-                  <button
-                    type="button"
-                    onClick={downloadSeatMapImage}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-slate-700 hover:bg-slate-50 text-sm transition-colors duration-200"
-                    title="Download seat map as high-quality PNG"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          {/* Random Seat Selection Panel - Show when event is random booking */}
+          {eventBookingType === 'random' && eventId && (
+            <div className="bg-white/90 backdrop-blur rounded-3xl p-4 sm:p-6 shadow-xl ring-1 ring-slate-200">
+              <div className="mb-8 bg-gradient-to-br from-purple-50 via-indigo-50 to-blue-50 rounded-2xl p-8 border border-purple-200 shadow-lg">
+                <div className="text-center mb-8">
+                  <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-r from-purple-500 to-indigo-600 rounded-full mb-4 shadow-lg">
+                    <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10" />
                     </svg>
-                    Download Seat Map
-                  </button>
+                  </div>
+                  <h3 className="text-2xl font-bold text-gray-900 mb-3">Random Seat Selection</h3>
+                  <p className="text-gray-600 max-w-md mx-auto">Choose a category and number of seats, and we'll assign them automatically from available options</p>
+                </div>
+                
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                  {/* Category Selection */}
+                  <div className="space-y-3">
+                    <label className="block text-sm font-semibold text-gray-800 mb-3">Seat Category</label>
+                    <select
+                      value={randomSelectedCategory}
+                      onChange={(e) => {
+                        setRandomSelectedCategory(e.target.value);
+                        setRandomSeatCount(0);
+                        setSelected([]);
+                      }}
+                      className="w-full px-4 py-4 border-2 border-gray-200 rounded-xl focus:ring-4 focus:ring-purple-100 focus:border-purple-500 transition-all duration-200 bg-white shadow-sm"
+                    >
+                      <option value="">Choose a category</option>
+                      {randomAvailableCategories.map((category) => (
+                        <option key={category.name} value={category.name}>
+                          {category.name} - ₹{category.price} ({category.availableCount} available)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-                  <div className="flex items-center gap-2 w-full sm:w-auto">
-                    <span className="text-xs sm:text-sm text-slate-600">Zoom</span>
-                    <div className="inline-flex items-stretch rounded-md border overflow-hidden">
+                  {/* Seat Count Selection */}
+                  <div className="space-y-3">
+                    <label className="block text-sm font-semibold text-gray-800 mb-3">Number of Seats</label>
+                    <div className="flex items-center gap-3">
                       <button
                         type="button"
-                        aria-label="Zoom out"
-                        onClick={() => setZoom(z => Math.max(0.5, Math.round((z - 0.1) * 10) / 10))}
-                        className="px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
-                        title="Zoom Out"
+                        onClick={() => setRandomSeatCount(Math.max(0, randomSeatCount - 1))}
+                        className="p-3 rounded-xl border-2 border-gray-200 hover:border-purple-300 hover:bg-purple-50 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                        disabled={randomSeatCount <= 0}
                       >
-                        −
+                        <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 12H4" />
+                        </svg>
                       </button>
-                      <span className="px-3 py-1.5 text-sm min-w-[3.5rem] text-center select-none bg-white">
-                        {Math.round(zoom * 100)}%
-                      </span>
+                      <div className="flex-1">
+                        <input
+                          type="number"
+                          min="0"
+                          max={randomSelectedCategory ? randomAvailableCategories.find(c => c.name === randomSelectedCategory)?.availableCount || 1 : 1}
+                          value={randomSeatCount}
+                          onChange={(e) => setRandomSeatCount(Math.max(0, parseInt(e.target.value) || 0))}
+                          className="w-full px-4 py-4 border-2 border-gray-200 rounded-xl text-center text-lg font-semibold focus:ring-4 focus:ring-purple-100 focus:border-purple-500 transition-all duration-200 bg-white shadow-sm"
+                        />
+                      </div>
                       <button
                         type="button"
-                        aria-label="Zoom in"
-                        onClick={() => setZoom(z => Math.min(2, Math.round((z + 0.1) * 10) / 10))}
-                        className="px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
-                        title="Zoom In"
+                        onClick={() => setRandomSeatCount(Math.min(
+                          randomSelectedCategory ? randomAvailableCategories.find(c => c.name === randomSelectedCategory)?.availableCount || 1 : 1,
+                          randomSeatCount + 1
+                        ))}
+                        className="p-3 rounded-xl border-2 border-gray-200 hover:border-purple-300 hover:bg-purple-50 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                        disabled={randomSeatCount >= (randomSelectedCategory ? (randomAvailableCategories.find(c => c.name === randomSelectedCategory)?.availableCount || 1) : 1)}
                       >
-                        +
+                        <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                        </svg>
                       </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setZoom(1)}
-                      className="px-3 py-1.5 rounded-md border text-slate-700 hover:bg-slate-50 text-sm"
-                      title="Reset Zoom"
-                    >
-                      Reset
-                    </button>
                   </div>
                 </div>
-                <div ref={seatMapRef} data-seatmap="true">
-                  <SeatMap 
-                    rows={auditorium} 
-                    booked={booked}
-                    blocked={blocked}
-                    groups={groups} 
-                    selected={blockMode ? blockSelection : selected} 
-                    onToggle={toggle}
-                    curved={auditoriumMeta?.curved || false}
-                    sectioned={auditoriumMeta?.layoutType === 'sectioned'}
-                    zoom={zoom}
-                    headerAlignments={headerAlignments}
-                    columnOffsets={columnOffsets}
-                    interactionMode={blockMode ? 'block' : 'book'}
-                  />
+
+                {/* Price Display */}
+                {randomSelectedCategory && (
+                  <div className="mt-8 p-6 bg-gradient-to-r from-white to-purple-50 rounded-2xl border-2 border-purple-200 shadow-lg">
+                    <div className="flex justify-between items-center">
+                      <div>
+                        <span className="text-sm font-medium text-gray-600">
+                          {randomSeatCount === 0 ? 'No Seats Selected' : 'Total Price'}
+                        </span>
+                        <div className="text-xs text-gray-500 mt-1">
+                          {randomSeatCount === 0 
+                            ? 'Click "Clear Selection" to remove any selected seats'
+                            : `${randomSeatCount} seat${randomSeatCount > 1 ? 's' : ''} × ₹${randomAvailableCategories.find(c => c.name === randomSelectedCategory)?.price || 0}`
+                          }
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-3xl font-bold text-purple-600">
+                          {randomSeatCount === 0 ? '₹0' : `₹${randomAvailableCategories.find(c => c.name === randomSelectedCategory)?.price * randomSeatCount || 0}`}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Action Buttons */}
+                <div className="mt-8 flex justify-center gap-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRandomSelectedCategory('');
+                      setRandomSeatCount(0);
+                      setSelected([]);
+                    }}
+                    className="px-8 py-3 text-gray-600 hover:text-gray-800 font-semibold transition-all duration-200 hover:bg-gray-100 rounded-xl"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRandomSeatSelection}
+                    disabled={!randomSelectedCategory || randomLoading}
+                    className="px-10 py-4 bg-gradient-to-r from-purple-500 to-indigo-600 text-white rounded-xl font-bold hover:from-purple-600 hover:to-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-300 flex items-center gap-3 shadow-lg hover:shadow-xl transform hover:scale-105 active:scale-95"
+                  >
+                    {randomLoading ? (
+                      <>
+                        <div className="animate-spin rounded-full h-5 w-5 border-2 border-white border-t-transparent"></div>
+                        <span>Selecting Seats...</span>
+                      </>
+                    ) : (
+                      <>
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10" />
+                        </svg>
+                        <span>{randomSeatCount === 0 ? 'Clear Selection' : 'Select Random Seats'}</span>
+                      </>
+                    )}
+                  </button>
                 </div>
               </div>
-            ) : (
-              <div className="text-center py-16 text-gray-500">
-                <svg className="mx-auto h-16 w-16 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-                </svg>
-                <p className="text-lg font-medium">Select an event to view seats</p>
-                <p className="text-sm">Choose an event from the dropdown above to start booking</p>
-                {eventId && auditorium.length === 0 && (
-                  <p className="text-sm text-red-600 mt-2">
-                    No auditorium data found for this event
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
+            </div>
+          )}
 
-          {/* Booking / Block Controls Section */}
+          {/* Seat Map - Show for manual booking */}
+          {eventBookingType !== 'random' && (
+            <div className="bg-white/90 backdrop-blur rounded-3xl p-4 sm:p-6 shadow-xl ring-1 ring-slate-200">
+              {eventId && auditorium.length > 0 ? (
+                <div>
+                  <div ref={seatMapRef} data-seatmap="true">
+                    <SeatMap 
+                      rows={auditorium} 
+                      booked={booked}
+                      blocked={blocked}
+                      groups={groups} 
+                      selected={blockMode ? blockSelection : selected} 
+                      onToggle={toggle}
+                      curved={auditoriumMeta?.curved || false}
+                      sectioned={auditoriumMeta?.layoutType === 'sectioned'}
+                      zoom={zoom}
+                      headerAlignments={headerAlignments}
+                      columnOffsets={columnOffsets}
+                      interactionMode={blockMode ? 'block' : 'book'}
+                      alphabetPosition={alphabetPosition}
+                      stagePosition={stagePosition}
+                      seatLayoutPosition={seatLayoutPosition}
+                      alphabetOffset={alphabetOffset}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="text-center py-16 text-gray-500">
+                  <svg className="mx-auto h-16 w-16 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                  </svg>
+                  <p className="text-lg font-medium">Select an event to view seats</p>
+                  <p className="text-sm">Choose an event from the dropdown above to start booking</p>
+                  {eventId && auditorium.length === 0 && (
+                    <p className="text-sm text-red-600 mt-2">
+                      No auditorium data found for this event
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Booking / Block Controls Section - Show for manual seat selection and random booking when seats are selected */}
+          {(eventBookingType !== 'random' || selected.length > 0) && (
           <div className="bg-white/90 backdrop-blur rounded-3xl p-4 sm:p-6 shadow-xl ring-1 ring-slate-200">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 sm:mb-4">
               <h2 className="text-lg sm:text-xl font-bold text-slate-900">Booking Details</h2>
-              <div className="flex items-center gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-slate-700">Block/Unblock</span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={blockMode}
-                    onClick={()=>{ setBlockMode(v => { const next = !v; if (!next) setBlockSelection([]); return next; }); }}
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 ${blockMode ? 'bg-emerald-500' : 'bg-slate-300'}`}
-                    aria-label="Toggle block mode"
-                  >
-                    <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200 ${blockMode ? 'translate-x-5' : 'translate-x-1'}`} />
-                  </button>
-                </div>
-                {blockMode && (
+              {eventBookingType !== 'random' && (
+                <div className="flex items-center gap-3">
                   <div className="flex items-center gap-2">
-                    <button className="px-3 py-1.5 rounded bg-slate-600 text-white hover:bg-slate-700" onClick={applyBlockSeats} disabled={blockSelection.length===0}>Block selected</button>
-                    <button className="px-3 py-1.5 rounded bg-slate-100 text-slate-800 border hover:bg-slate-200" onClick={applyUnblockSeats} disabled={blockSelection.length===0}>Unblock selected</button>
+                    <span className="text-sm text-slate-700">Block/Unblock</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={blockMode}
+                      onClick={()=>{ setBlockMode(v => { const next = !v; if (!next) setBlockSelection([]); return next; }); }}
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 ${blockMode ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                      aria-label="Toggle block mode"
+                    >
+                      <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200 ${blockMode ? 'translate-x-5' : 'translate-x-1'}`} />
+                    </button>
                   </div>
-                )}
-              </div>
+                  {blockMode && (
+                    <div className="flex items-center gap-2">
+                      <button className="px-3 py-1.5 rounded bg-slate-600 text-white hover:bg-slate-700" onClick={applyBlockSeats} disabled={blockSelection.length===0}>Block selected</button>
+                      <button className="px-3 py-1.5 rounded bg-slate-100 text-slate-800 border hover:bg-slate-200" onClick={applyUnblockSeats} disabled={blockSelection.length===0}>Unblock selected</button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
-            {blockMode && (
+            {eventBookingType !== 'random' && blockMode && (
               <div className="mb-4 p-3 rounded bg-slate-50 border text-sm text-slate-700">
                 <div className="flex flex-wrap gap-2 mb-2">
                   <span className="font-semibold">Selected seats to {blockSelection.some(s=>blocked.includes(s)) ? 'unblock' : 'block'}:</span>
@@ -1339,7 +1575,7 @@ function MakeBookingContent() {
               )}
 
             <form onSubmit={createBooking} className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1.5 sm:mb-2">Customer Name</label>
                   <input
@@ -1369,63 +1605,6 @@ function MakeBookingContent() {
                     <p className="mt-1 text-xs sm:text-sm text-red-600">{phoneError}</p>
                   )}
                 </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5 sm:mb-2">Amount Paid</label>
-                  <input
-                    type="number"
-                    value={paid}
-                    onChange={handlePaidChange}
-                    className={`w-full px-3 sm:px-4 py-2.5 sm:py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none text-sm sm:text-base ${
-                      paidError ? 'border-red-300 focus:ring-red-500' : 'border-gray-300'
-                    }`}
-                    placeholder="Enter amount paid"
-                    min="0"
-                    step="0.01"
-                    required
-                  />
-                  {paidError && (
-                    <p className="mt-1 text-xs sm:text-sm text-red-600">{paidError}</p>
-                  )}
-                  <div className="mt-2">
-                    <label className="inline-flex items-center gap-2 text-xs sm:text-sm text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={showAmount}
-                        onChange={(e) => setShowAmount(e.target.checked)}
-                      />
-                      <span>Show amount on ticket/scan</span>
-                    </label>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5 sm:mb-2">Remaining Amount (Optional)</label>
-                  <input
-                    type="number"
-                    value={remaining}
-                    onChange={(e) => setRemaining(e.target.value)}
-                    className={`w-full px-3 sm:px-4 py-2.5 sm:py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none text-sm sm:text-base ${
-                      remainingError ? 'border-red-300 focus:ring-red-500' : 'border-gray-300'
-                    }`}
-                    placeholder="Enter remaining amount (optional)"
-                    min="0"
-                    step="0.01"
-                  />
-                  {remainingError && (
-                    <p className="mt-1 text-xs sm:text-sm text-red-600">{remainingError}</p>
-                  )}
-                  <div className="mt-2">
-                    <label className="inline-flex items-center gap-2 text-xs sm:text-sm text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={showUnPaidStatus}
-                        onChange={(e) => setShowUnPaidStatus(e.target.checked)}
-                      />
-                      <span>Show unpaid status to gatekeeper</span>
-                    </label>
-                  </div>
-                </div>
               </div>
 
 
@@ -1433,15 +1612,28 @@ function MakeBookingContent() {
                 <button
                   type="submit"
                   disabled={selected.length === 0 || loading}
-                  className="w-full sm:w-auto px-6 sm:px-8 py-2.5 sm:py-3 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors duration-200 font-semibold"
+                  className="w-full sm:w-auto px-8 py-4 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 disabled:bg-gray-300 disabled:cursor-not-allowed transition-all duration-200 font-semibold text-lg shadow-md hover:shadow-lg flex items-center justify-center gap-2"
                 >
-                  {loading ? 'Creating Booking...' : 'Create Booking'}
+                  {loading ? (
+                    <>
+                      <div className="animate-spin rounded-full h-5 w-5 border-2 border-white border-t-transparent"></div>
+                      <span>Creating Booking...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Create Booking</span>
+                      {selected.length > 0 && total > 0 && (
+                        <span className="text-lg font-bold">₹{total}</span>
+                      )}
+                    </>
+                  )}
                 </button>
               </div>
             </form>
             </>
             )}
           </div>
+          )}
         </div>
 
         {/* Success Modal */}
@@ -1738,9 +1930,9 @@ function MakeBookingContent() {
                     const statusDisplay = getStatusDisplay(b.status);
                     
                     return (
-                    <tr key={b.bookingId || b.id} className="border-t">
-                      <td className="py-2 pr-4 whitespace-nowrap text-left">{b.bookingId || b.id}</td>
-                      <td className="py-2 pr-4 whitespace-nowrap text-left">{typeof b.bookingNumber === 'number' ? b.bookingNumber : '-'}</td>
+                    <tr key={b.bookingId || b.id || b._id} className="border-t">
+                      <td className="py-2 pr-4 whitespace-nowrap text-left">{b.bookingId || b.id || b._id || '-'}</td>
+                      <td className="py-2 pr-4 whitespace-nowrap text-left">{b.ticketnumber || b.bookingNumber || b.ticketNumber || '-'}</td>
                       <td className="py-2 pr-4 text-left">{b.name ?? '-'}</td>
                       <td className="py-2 pr-4 whitespace-nowrap text-left">{b.phone ?? '-'}</td>
                       <td className="py-2 pr-4 max-w-[140px] truncate text-left">{(b.seats || []).join(', ')}</td>
@@ -1754,7 +1946,7 @@ function MakeBookingContent() {
                       <td className="py-2 pr-4 whitespace-nowrap text-left">{(b.remaining ?? ((b.total ?? 0) - (b.paid ?? 0)))}</td>
                       <td className="py-2 pr-4 whitespace-nowrap text-left">{b.createdAt ? formatCreatedDisplay(b.createdAt) : '-'}</td>
                       <td className="py-2 pr-4 text-left">
-                        <div className="flex gap-1">
+                        <div className="flex gap-1 relative">
                           <button
                             onClick={() => window.open(`/ticket/${b.bookingId || b.id}`, '_blank')}
                             className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 text-xs font-medium px-2 py-1 rounded hover:bg-blue-50 transition-colors"
@@ -1766,38 +1958,79 @@ function MakeBookingContent() {
                             </svg>
                             View
                           </button>
-                            {b.status === 'RESERVED' && (
-                              <button
-                                onClick={() => changeBookingStatus(b.bookingId || b.id, 'PAID')}
-                                className="inline-flex items-center gap-1 text-green-600 hover:text-green-800 text-xs font-medium px-2 py-1 rounded hover:bg-green-50 transition-colors"
-                                title="Mark as Booked"
-                              >
-                                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                                </svg>
-                                Book
-                              </button>
+                          
+                          {/* Dropdown Menu */}
+                          <div className="relative booking-dropdown">
+                            <button
+                              onClick={() => setOpenDropdownId(openDropdownId === (b.bookingId || b.id) ? null : (b.bookingId || b.id))}
+                              className="inline-flex items-center gap-1 text-gray-600 hover:text-gray-800 text-xs font-medium px-2 py-1 rounded hover:bg-gray-50 transition-colors"
+                              title="More Actions"
+                            >
+                              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
+                              </svg>
+                              More
+                            </button>
+                            
+                            {openDropdownId === (b.bookingId || b.id) && (
+                              <div className="absolute right-0 mt-1 w-48 bg-white rounded-lg shadow-lg border border-gray-200 z-50 booking-dropdown">
+                                <div className="py-1">
+                                  {b.status === 'RESERVED' && (
+                                    <button
+                                      onClick={() => {
+                                        changeBookingStatus(b.bookingId || b.id, 'PAID');
+                                        setOpenDropdownId(null);
+                                      }}
+                                      className="w-full text-left px-4 py-2 text-sm text-green-600 hover:bg-green-50 flex items-center gap-2"
+                                    >
+                                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                                      </svg>
+                                      Change Status to Paid
+                                    </button>
+                                  )}
+                                  {b.status === 'PAID' && (
+                                    <button
+                                      onClick={() => {
+                                        changeBookingStatus(b.bookingId || b.id, 'RESERVED');
+                                        setOpenDropdownId(null);
+                                      }}
+                                      className="w-full text-left px-4 py-2 text-sm text-yellow-600 hover:bg-yellow-50 flex items-center gap-2"
+                                    >
+                                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                      </svg>
+                                      Change Status to Reserved
+                                    </button>
+                                  )}
+                                  <button
+                                    onClick={() => {
+                                      editBooking(b);
+                                      setOpenDropdownId(null);
+                                    }}
+                                    className="w-full text-left px-4 py-2 text-sm text-blue-600 hover:bg-blue-50 flex items-center gap-2"
+                                  >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                    </svg>
+                                    Edit Booking
+                                  </button>
+                                  <button
+                                    onClick={() => {
+                                      deleteBooking(b.bookingId || b.id);
+                                      setOpenDropdownId(null);
+                                    }}
+                                    className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
+                                  >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                    </svg>
+                                    Delete Booking
+                                  </button>
+                                </div>
+                              </div>
                             )}
-                          <button
-                            onClick={() => editBooking(b)}
-                            className="inline-flex items-center gap-1 text-green-600 hover:text-green-800 text-xs font-medium px-2 py-1 rounded hover:bg-green-50 transition-colors"
-                            title="Edit Booking"
-                          >
-                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                            </svg>
-                            Edit
-                          </button>
-                          <button
-                            onClick={() => deleteBooking(b.bookingId || b.id)}
-                            className="inline-flex items-center gap-1 text-red-600 hover:text-red-800 text-xs font-medium px-2 py-1 rounded hover:bg-red-50 transition-colors"
-                            title="Delete Booking"
-                          >
-                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                            </svg>
-                            Delete
-                          </button>
+                          </div>
                         </div>
                       </td>
                     </tr>

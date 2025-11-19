@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { headers } from 'next/headers';
 import fs from 'fs/promises';
 import path from 'path';
+import { Suspense } from 'react';
 import WhatsAppShareButton from '@/components/WhatsAppShareButton';
 import QRCodeDisplay from '@/components/QRCodeDisplay';
 
@@ -564,7 +565,9 @@ export default async function Ticket({ params }: any) {
             </div>
             <div className="bg-slate-50 rounded-lg p-3">
               <p className="text-xs text-slate-500">Ticket Order Number</p>
-              <p className="font-medium text-slate-800">{Number.isFinite(Number(booking.bookingNumber)) ? Number(booking.bookingNumber) : 'N/A'}</p>
+              <p className="font-medium text-slate-800">
+                {booking.ticketnumber || booking.bookingNumber || booking.ticketNumber || 'N/A'}
+              </p>
             </div>
             <div className="bg-slate-50 rounded-lg p-3">
               <p className="text-xs text-slate-500">Seats</p>
@@ -610,12 +613,16 @@ export default async function Ticket({ params }: any) {
           )}
 
           {/* QR */}
-          <QRCodeDisplay bookingId={booking.bookingId} booking={booking} />
+          <Suspense fallback={<div className="flex justify-center p-8"><div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-600"></div></div>}>
+            <QRCodeDisplay bookingId={booking.bookingId} booking={booking} />
+          </Suspense>
         </div>
       </div>
       {/* Actions below the card */}
       <div className="mt-6 flex justify-center">
-        <WhatsAppShareButton booking={{...booking, eventName: resolvedEventName}} />
+        <Suspense fallback={<div className="animate-pulse bg-gray-200 h-10 w-48 rounded-lg"></div>}>
+          <WhatsAppShareButton booking={{...booking, eventName: resolvedEventName}} />
+        </Suspense>
       </div>
     </div>
   );
