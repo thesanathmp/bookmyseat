@@ -85,8 +85,8 @@ export async function POST(req: Request) {
       ? JSON.parse(locationDataString)
       : null;
     const assignedorganisers = formData.get("organisers")?.toString() || "";
-    const bookingtype = formData.get("bookingtype")?.toString();
-    const eventtype = formData.get("eventtype")?.toString();
+    const bookingtype = formData.get("bookingtype")?.toString().toLowerCase();
+    const eventtype = formData.get("eventtype")?.toString().toLowerCase();
     const eventcategory = formData.get("eventcategory")?.toString();
     const subscriptioncount = 0;
     const intrestcount = 0;
@@ -205,6 +205,7 @@ export async function POST(req: Request) {
       vertical_image: vertical_imagePath,
       horizontal_image: horizontal_imagePath,
       bookedSeats: [],
+     
       subscription,
       subscriptioncount,
       intrestcount,
@@ -218,9 +219,9 @@ export async function POST(req: Request) {
         user_role: current_userrole,
       },
       isApproved: current_userrole == "OWNER" ? true : false,
-      bookingtype: bookingtype.toLowerCase(),
-      eventtype: eventtype.toLowerCase(),
-      eventcategory: eventcategory.toLowerCase(),
+      bookingtype: bookingtype,
+      eventtype: eventtype,
+      eventcategory: eventcategory,
       createdAt: new Date(),
       updatedAt: new Date(),
     };

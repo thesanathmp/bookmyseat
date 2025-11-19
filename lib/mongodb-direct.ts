@@ -1600,29 +1600,44 @@ export async function createFoodItem(foodData: any) {
   }
 }
 
-export async function getFoodItem(id: string) {
+export async function getFoodItem(id: string | string[]) {
   try {
     await client.connect();
     const db = client.db();
     const collection = db.collection("Food");
+
     let result;
-    if (id == "null") {
+
+    // 1️⃣ Return ALL foods
+    if (id === "null") {
       result = await collection
-        .find() // filter directly here
-        .sort({ date: -1 }) // sort by most recent
+        .find()
+        .sort({ date: -1 })
         .toArray();
-    } else {
+    }
+
+    // 2️⃣ Return MULTIPLE by array of IDs
+    else if (Array.isArray(id)) {
+      const objectIds = id.map((item) => new ObjectId(item));
+      result = await collection
+        .find({ _id: { $in: objectIds } })
+        .toArray();
+    }
+
+    // 3️⃣ Return ONE food by ID
+    else {
       result = await collection.findOne({
         _id: new ObjectId(id),
       });
     }
 
     return result;
+
   } catch (error) {
-    // MongoDB Error
     throw error;
   }
 }
+
 
 export async function updateFoodItem(updatedData: any, id: string) {
   try {

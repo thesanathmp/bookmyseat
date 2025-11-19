@@ -152,7 +152,7 @@ export async function POST(req: Request) {
     const existing = await checkExistingBookings(body.eventId, body.seats);
     if (existing && existing.length > 0) {
       return NextResponse.json(
-        { error: "Seat already booked", bookedSeats: existing[0].seats },
+        { error: "Seat already booked by someone", bookedSeats: existing[0].seats },
         { status: 409 }
       );
     }
@@ -171,7 +171,7 @@ export async function POST(req: Request) {
 
     if (intersects) {
       return NextResponse.json(
-        { error: "Some seats are blocked" },
+        { error: "Some seats are blocked by someone" },
         { status: 409 }
       );
     }

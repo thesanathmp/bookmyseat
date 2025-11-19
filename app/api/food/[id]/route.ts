@@ -13,21 +13,41 @@ export async function GET(
   { params }: { params: { id: string } }
 ) {
   try {
-    const { id } = params;
-    const current_userid = req.headers.get("user-id");
-    const current_userrole = req.headers.get("user-role");
+    let { id } = params;
 
-    // Get events for this organiser
-    const list = await getFoodItem(id);
+    // Decode URL encoded values → %22 = "
+    id = decodeURIComponent(id).trim();
 
-    return NextResponse.json(list);
+    let result;
+
+    // Case 1️⃣: Array of IDs → ["id1","id2"]
+    if (id.startsWith("[") && id.endsWith("]")) {
+      const cleaned = id.replace(/\s+/g, ""); // remove spaces
+      const idArray = JSON.parse(cleaned);    // parse array
+      result = await getFoodItem(idArray);
+    }
+
+    // Case 2️⃣: Fetch ALL foods
+    else if (id === "null") {
+      result = await getFoodItem("null");
+    }
+
+    // Case 3️⃣: Single ID
+    else {
+      result = await getFoodItem(id);
+    }
+
+    return NextResponse.json(result);
+
   } catch (error) {
+    console.error("GET /food error:", error);
     return NextResponse.json(
-      { error: "Failed to fetch events" },
+      { error: "Failed to fetch food data" },
       { status: 500 }
     );
   }
 }
+
 
 export async function PUT(
   req: NextRequest,

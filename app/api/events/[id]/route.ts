@@ -110,15 +110,19 @@ export async function PUT(
         // const dimensions = await getImageDimensions(file.size);
         // console.log(dimensions);
     
-        if (!name || !date || !auditoriumId || !vertical_image_file || !horizontal_image_file || !eventcategory||!eventtype||!bookingtype||!address||!district) {
+        if (!name || !date || !auditoriumId  || !eventcategory||!eventtype||!bookingtype||!address||!district) {
           return NextResponse.json(
             { error: "Missing required fields" },
             { status: 400 }
           );
         }
-    
-        let horizontal_imagePath = null;
+          let horizontal_imagePath = null;
         let vertical_imagePath=null;
+        if(vertical_image_file || horizontal_image_file){
+
+        
+    
+      
     
         if (vertical_image_file) {
           const bytes = await vertical_image_file.arrayBuffer();
@@ -192,6 +196,11 @@ export async function PUT(
           await writeFile(path.join(uploadDir, fileName), buffer);
           horizontal_imagePath = `/uploads/events/${fileName}`;
         }
+      }else{
+         const result= await getEventById(id.toString());
+         vertical_imagePath=result.vertical_image;
+         horizontal_imagePath=result.horizontal_image
+        }
 
     const eventData = {
       name,
@@ -216,9 +225,9 @@ export async function PUT(
         user_role: current_userrole,
       },
       isApproved: current_userrole == "OWNER" ? true : false,
-      bookingtype:bookingtype.toLowerCase(),
-      eventtype:eventtype.toLowerCase(),
-      eventcategory:eventcategory.toLowerCase(),
+      bookingtype:bookingtype,
+      eventtype:eventtype,
+      eventcategory:eventcategory,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
