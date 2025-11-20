@@ -33,6 +33,13 @@ export async function GET(
       _id: new ObjectId(eventId),
     });
 
+     if (!eventDetails) {
+      return NextResponse.json(
+        { message: "Event Not Found" },
+        { status: 404 }
+      );
+    }
+
     if (!userAction) {
       return NextResponse.json(
         { message: "No action found for this user and event" },

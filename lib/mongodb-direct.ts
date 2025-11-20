@@ -205,6 +205,7 @@ export async function getEvents(
     priority?: string; // "true" | "false" | "all"
     startDate?: string;
     endDate?: string;
+    district?:string;
   }
 ) {
   try {
@@ -219,6 +220,12 @@ export async function getEvents(
     if (filters?.search && filters.search.trim() !== "") {
       andConditions.push({
         name: { $regex: filters.search.trim(), $options: "i" },
+      });
+    }
+
+    if (filters?.district && filters.district.trim() !== "") {
+      andConditions.push({
+        district: { $regex: filters.district.trim(), $options: "i" },
       });
     }
 
@@ -294,9 +301,7 @@ export async function getEvents(
   } catch (error) {
     console.error("❌ getEvents Error:", error);
     throw error;
-  } finally {
-    await client.close();
-  }
+  } 
 }
 
 export async function createNotification(from, to, message: string) {
@@ -348,10 +353,11 @@ export async function createEvent(
     let isallorganiserRegistered = true;
     let insertresult;
     console.log("FIRST CHECK");
-    console.log(eventData.organisers);
+    // console.log(eventData.organisers);
 
     if (typeof eventData.organisers === "string") {
       organisers = JSON.parse(eventData.organisers.replace(/'/g, '"'));
+     
     } else if (Array.isArray(eventData.organisers)) {
       organisers = eventData.organisers;
     }
@@ -1410,6 +1416,7 @@ export async function newBooking(
     // 4️⃣ Insert into Booking collection
     const result = await bookingCollection.insertOne({
       ...bookingData,
+     
       seats: newSeats,
       isDeleted: false,
       createdAt: new Date(),
@@ -1593,29 +1600,44 @@ export async function createFoodItem(foodData: any) {
   }
 }
 
-export async function getFoodItem(id: string) {
+export async function getFoodItem(id: string | string[]) {
   try {
     await client.connect();
     const db = client.db();
     const collection = db.collection("Food");
+
     let result;
-    if (id == "null") {
+
+    // 1️⃣ Return ALL foods
+    if (id === "null") {
       result = await collection
-        .find() // filter directly here
-        .sort({ date: -1 }) // sort by most recent
+        .find()
+        .sort({ date: -1 })
         .toArray();
-    } else {
+    }
+
+    // 2️⃣ Return MULTIPLE by array of IDs
+    else if (Array.isArray(id)) {
+      const objectIds = id.map((item) => new ObjectId(item));
+      result = await collection
+        .find({ _id: { $in: objectIds } })
+        .toArray();
+    }
+
+    // 3️⃣ Return ONE food by ID
+    else {
       result = await collection.findOne({
         _id: new ObjectId(id),
       });
     }
 
     return result;
+
   } catch (error) {
-    // MongoDB Error
     throw error;
   }
 }
+
 
 export async function updateFoodItem(updatedData: any, id: string) {
   try {
