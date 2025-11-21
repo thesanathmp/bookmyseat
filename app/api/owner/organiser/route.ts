@@ -1,6 +1,7 @@
 import clientPromise from "@/lib/mongo_db";
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
+import { Console } from "console";
 
 export async function POST(req: NextRequest) {
   try {
@@ -83,40 +84,52 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
-    // Connect to MongoDB
     const client = await clientPromise;
     const db = client.db("bookmyseat");
 
-    // Check if a user with same email or mobile already exists
-    const user = await db
-      .collection("User")
-      .find({ role: "ORGANISER" })
-      .toArray();
+    const { searchParams } = req.nextUrl;
 
-    // If user already exists, return a message
-    if (!user) {
+    const q = searchParams.get("search");            // single search text
+    const isActive = searchParams.get("isActive");
+
+    // Base filter: only organisers
+    const filter: any = { role: "ORGANISER" };
+
+    // If search text exists, match any of the fields
+    if (q) {
+      filter.$or = [
+        { name: { $regex: q, $options: "i" } },
+        { email: { $regex: q, $options: "i" } },
+        { mobile: { $regex: q, $options: "i" } }
+      ];
+    }
+
+    // Status filter
+    if (isActive !== null && isActive != "All") {
+  if (isActive.toLowerCase() === "true") {
+    filter.status = { $regex: "^active$", $options: "i" };  
+  } else {
+    filter.status = { $regex: "^inactive$", $options: "i" };
+  }
+}
+console.log(filter);
+    const users = await db.collection("User").find(filter).toArray();
+
+    if (!users || users.length === 0) {
       return NextResponse.json(
-        {
-          message: "No User Found.",
-        },
-        { status: 200 }
-      );
-    } else if (user) {
-      // Return success response
-      return NextResponse.json(
-        {
-          user,
-        },
+       
+        {users},
         { status: 200 }
       );
     }
+
+    return NextResponse.json({ users }, { status: 200 });
+
   } catch (error) {
-    // Catch any server errors and return 500 response
     return NextResponse.json(
-      {
-        error: String(error),
-      },
+      { error: String(error) },
       { status: 500 }
     );
   }
 }
+
