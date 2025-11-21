@@ -2574,6 +2574,52 @@ export async function getEventById(eventId: string) {
   }
 }
 
+export async function getGatekeeperEventsByIds(ids: any) {
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection("Event");
+
+    // Parse ids if passed as JSON string
+    if (typeof ids === "string") {
+      try {
+        ids = JSON.parse(ids);
+      } catch {
+        ids = [ids]; // single id case
+      }
+    }
+
+    // Ensure array
+    if (!Array.isArray(ids)) {
+      ids = [ids];
+    }
+
+    // Convert valid ObjectIds
+    const mongoIds = ids.map((id) => {
+      try {
+        return new ObjectId(id);
+      } catch {
+        return id; 
+      }
+    });
+
+    // Fetch all events
+    const docs = await collection
+      .find({
+        $or: [
+          { _id: { $in: mongoIds } },
+          { id: { $in: ids } }
+        ]
+      })
+      .toArray();
+
+    return docs;  // 👈 ALWAYS a list
+  } catch (error) {
+    throw error;
+  }
+}
+
+
 // Seat blocking helpers (per-event)
 export async function getBlockedSeats(eventId: string): Promise<string[]> {
   try {
