@@ -101,11 +101,11 @@ export async function POST(req: Request) {
 
     return NextResponse.json(
       {
-        message: "✅ Gatekeeper registered successfully",
+        message: " Gatekeeper registered successfully",
         id: result.insertedId,
         active: isActive,
       },
-      { status: 201 }
+      { status: 200 }
     );
   } catch (err: any) {
     console.error("❌ Gatekeeper registration error:", err);
