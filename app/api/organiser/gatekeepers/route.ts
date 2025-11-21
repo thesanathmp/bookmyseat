@@ -126,10 +126,37 @@ export async function GET(req: NextRequest) {
     const client = new MongoClient(uri);
     const db = client.db("bookmyseat");
 
+    const { searchParams } = req.nextUrl;
+
+    const q = searchParams.get("search");            // single search text
+    const isActive = searchParams.get("isActive");
+
+    // Base filter: only organisers
+    const filter: any = {  };
+
+    // If search text exists, match any of the fields
+    if (q) {
+      filter.$or = [
+        { username: { $regex: q, $options: "i" } },
+       
+      ];
+    }
+
+    // Status filter
+    if (isActive !== null && isActive != "All") {
+  if (isActive.toLowerCase() === "true") {
+    filter.active = true;  
+  } else {
+    filter.active = false;
+  }
+}
+console.log(filter);
+ 
+
     // Check if a user with same email or mobile already exists
     const user = await db
       .collection("Gatekeeper")
-      .find()
+      .find(filter)
       .toArray();
 
     // If user already exists, return a message

@@ -15,9 +15,7 @@ export async function GET(
     const db = client.db("bookmyseat");
 
     // Check if a user with same role and id already exists
-    const user = await db.collection("User").findOne({
-      $and: [{ role: "GATEKEEPER" }, { _id: new ObjectId(id.toString()) }],
-    });
+    const user = await db.collection("Gatekeeper").findOne( { _id: new ObjectId(id.toString()) });
 
     // If user already exists, return a message
     if (!user) {
