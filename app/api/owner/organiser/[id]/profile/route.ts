@@ -34,7 +34,7 @@ export async function GET(
 
     const profile = await users.findOne({ _id: new ObjectId(Id) });
     const fulldetails = await org_details
-      .find({ userId: new ObjectId(Id) })
+      .find({ organiserId: new ObjectId(Id) })
       .toArray();
 
     if (!filtered.length) {
