@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { MongoClient } from "mongodb";
 import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
 
 export async function POST(req: Request) {
   try {
     const { username, password } = await req.json();
 
-    // 🧮 Validate username pattern
     const usernameRegex =
       /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
     if (!usernameRegex.test(username)) {
@@ -19,25 +19,24 @@ export async function POST(req: Request) {
       );
     }
 
-    const uri = process.env.DATABASE_URL;
-    const client = new MongoClient(uri!);
+    const uri = process.env.DATABASE_URL!;
+    const JWT_SECRET = process.env.JWT_SECRET!; // 🔐 make sure this exists in .env
+
+    const client = new MongoClient(uri);
     await client.connect();
     const db = client.db();
 
-    // 🔍 Check in Gatekeepers table
     const gatekeeper = await db.collection("Gatekeeper").findOne({ username });
 
     if (!gatekeeper) {
       return NextResponse.json({ error: "Gatekeeper not found" }, { status: 404 });
     }
 
-    // 🔑 Compare password
     const valid = await bcrypt.compare(password, gatekeeper.password);
     if (!valid) {
       return NextResponse.json({ error: "Invalid password" }, { status: 401 });
     }
 
-    // 🧾 Check if gatekeeper has active events
     const hasActiveEvents = await db
       .collection("Event")
       .find({
@@ -53,19 +52,32 @@ export async function POST(req: Request) {
       );
     }
 
-    // ✅ Login success
-    return NextResponse.json({
-      message: "✅ Gatekeeper login successful",
-      userType: "gatekeeper",
+    // 🔥 Generate JWT Token
+    const token = jwt.sign(
+      {
+        id: gatekeeper._id,
+        username: gatekeeper.username,
+        role: "GATEKEEPER",
+      },
+      JWT_SECRET,
+      { expiresIn: "7d" }
+    );
+
+    
+    const response = NextResponse.json({
+      message: "Gatekeeper login successful",
+      userType: "GATEKEEPER",
+      token, // return token in body as well
       gatekeeper: {
         id: gatekeeper._id,
         username: gatekeeper.username,
-        assignedEvents: hasActiveEvents.map((e) => ({
-          id: e._id,
-          name: e.name,
-        })),
+        assignedEvents: hasActiveEvents,
       },
     });
+
+    
+
+    return response;
   } catch (err: any) {
     console.error("❌ Gatekeeper login error:", err);
     return NextResponse.json(

@@ -17,8 +17,9 @@ export async function POST(request: NextRequest) {
 
     const current_userid = request.headers.get("user-id");
     const current_userrole = request.headers.get("user-role");
+    console.log(current_userrole);
 
-    if (!["ORGANISER", "OWNER"].includes(current_userrole || "")) {
+    if (!["GATEKEEPER"].includes(current_userrole.toUpperCase() || "")) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -65,7 +66,7 @@ export async function POST(request: NextRequest) {
     if (!booking) {
       return NextResponse.json(
         { error: "Invalid booking or booking not found for this event" },
-        { status: 404 }
+        { status: 409 }
       );
     }
 
