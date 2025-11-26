@@ -11,7 +11,7 @@ export async function GET(
   const eventId = params.id as string;
   const current_userrole = _req.headers.get("user-role");
 
-  if (!["ORGANISER", "OWNER"].includes(current_userrole || "")) {
+  if (!["GATEKEEPER"].includes(current_userrole || "")) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

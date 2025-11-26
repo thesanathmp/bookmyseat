@@ -26,7 +26,8 @@ export async function GET(
     } catch {}
   }
   const payload = {
-    bookingId: b.bookingId,
+bookingId:b._id,
+    bookingNumber: b.bookingId,
     name: b.name,
     seats: b.seats,
     eventId: b.eventId,
