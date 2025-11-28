@@ -1,7 +1,7 @@
 "use client";
 export const dynamic = 'force-dynamic';
 import { Suspense } from 'react';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import SeatMap from '@/components/SeatMap';
 import InterestCard from '@/components/InterestCard';
@@ -45,12 +45,140 @@ function BookingContent() {
   const [user, setUser] = useState<any>(null);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
+  const [seatHoldMessage, setSeatHoldMessage] = useState<string | null>(null);
+  const [seatHoldLoading, setSeatHoldLoading] = useState(false);
   
   const searchParams = useSearchParams();
   const router = useRouter();
   const seatMapRef = useRef<HTMLDivElement | null>(null);
   const [isClient, setIsClient] = useState(false);
 
+  const currentUserId = useMemo(() => {
+    const directId =
+      user?._id ||
+      user?.id ||
+      (user as any)?.user_id ||
+      (user as any)?.userId ||
+      (user as any)?.user?._id ||
+      (user as any)?.user?.id;
+    if (directId) return String(directId);
+
+    if (typeof window !== 'undefined') {
+      try {
+        const storedUser =
+          sessionStorage.getItem('user') ||
+          sessionStorage.getItem('orgUser') ||
+          sessionStorage.getItem('ownerUser') ||
+          sessionStorage.getItem('gatekeeper_data');
+        if (storedUser) {
+          const parsed = JSON.parse(storedUser);
+          const fallbackId =
+            parsed?._id ||
+            parsed?.id ||
+            parsed?.user?._id ||
+            parsed?.user?.id ||
+            parsed?.gateKeeper?._id ||
+            parsed?.gateKeeper?.id;
+          if (fallbackId) return String(fallbackId);
+        }
+      } catch (err) {
+        console.error('Error parsing stored user', err);
+      }
+    }
+    return null;
+  }, [user]);
+
+  const fetchBlockedSeats = useCallback(async () => {
+    if (!eventId) {
+      setBlocked([]);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/tempseatblock?eventId=${eventId}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!Array.isArray(data?.record)) {
+        setBlocked([]);
+        return;
+      }
+      const now = Date.now();
+      const seats = data.record
+        .filter((block: any) => {
+          const expiresAt = block?.expiresAt ? new Date(block.expiresAt).getTime() : null;
+          const stillValid = !expiresAt || expiresAt > now;
+          return stillValid && block?.userId !== currentUserId;
+        })
+        .flatMap((block: any) => (Array.isArray(block?.seatIds) ? block.seatIds : []))
+        .map((seat: any) => String(seat));
+      setBlocked(Array.from(new Set(seats)));
+    } catch (error) {
+      console.error('Error fetching temporary seat blocks:', error);
+    }
+  }, [eventId, currentUserId]);
+
+  const releaseTempSeats = useCallback(async () => {
+    if (!eventId || !currentUserId || selected.length === 0) return;
+    try {
+      await fetch('/api/tempseatblock', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ eventId, userId: currentUserId })
+      });
+    } catch (error) {
+      console.error('Error releasing temporary seats:', error);
+    }
+  }, [eventId, currentUserId, selected.length]);
+
+  const reserveSeats = useCallback(
+    async (nextSelection: string[]) => {
+      if (!eventId || !currentUserId) {
+        setSelected(nextSelection);
+        return true;
+      }
+
+      if (nextSelection.length === 0) {
+        await releaseTempSeats();
+        setSelected([]);
+        setSeatHoldMessage(null);
+        return true;
+      }
+
+      setSeatHoldLoading(true);
+      setSeatHoldMessage(null);
+      try {
+        const res = await fetch('/api/tempseatblock', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            eventId,
+            seatIds: nextSelection,
+            userId: currentUserId
+          })
+        });
+
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data?.message || 'Unable to reserve seats. Please try different seats.');
+        }
+
+        setSelected(nextSelection);
+        await fetchBlockedSeats();
+        setSeatHoldMessage(null);
+        return true;
+      } catch (error) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : 'Unable to reserve seats. Please try different seats.';
+        setSeatHoldMessage(message);
+        await fetchBlockedSeats();
+        return false;
+      } finally {
+        setSeatHoldLoading(false);
+      }
+    },
+    [currentUserId, eventId, fetchBlockedSeats, releaseTempSeats]
+  );
 
   // Load available categories for random selection
   const loadAvailableCategories = async () => {
@@ -85,7 +213,7 @@ function BookingContent() {
     
     // If 0 seats selected, clear current selection
     if (seatCount === 0) {
-      setSelected([]);
+      await reserveSeats([]);
       setRandomSeatsSelected(false);
       return;
     }
@@ -100,9 +228,12 @@ function BookingContent() {
       
       if (response.ok) {
         const data = await response.json();
-        setSelected(data.data.selectedSeats);
-        setRandomSeatsSelected(true);
-        setRandomMode(false);
+        const nextSeats = data.data.selectedSeats;
+        const success = await reserveSeats(nextSeats);
+        if (success) {
+          setRandomSeatsSelected(true);
+          setRandomMode(false);
+        }
       } else {
         const errorData = await response.json();
         setError(errorData.error || 'Failed to select random seats');
@@ -231,6 +362,26 @@ function BookingContent() {
   useEffect(() => {
     setIsClient(true);
   }, []);
+
+  useEffect(() => {
+    if (!eventId) {
+      setBlocked([]);
+      return;
+    }
+
+    let intervalId: number | null = null;
+    const startPolling = async () => {
+      await fetchBlockedSeats();
+      intervalId = window.setInterval(fetchBlockedSeats, 5000);
+    };
+    startPolling();
+
+    return () => {
+      if (intervalId) {
+        window.clearInterval(intervalId);
+      }
+    };
+  }, [eventId, fetchBlockedSeats]);
 
   useEffect(() => {
     if (!isClient || !eventId) return;
@@ -532,14 +683,12 @@ function BookingContent() {
   }, [seatTotal]);
 
   // Handle seat selection
-  function handleSeatToggle(seatId: string) {
-    setSelected(prev => {
-      if (prev.includes(seatId)) {
-        return prev.filter(id => id !== seatId);
-      } else {
-        return [...prev, seatId];
-      }
-    });
+  async function handleSeatToggle(seatId: string) {
+    if (seatHoldLoading) return;
+    const nextSelection = selected.includes(seatId)
+      ? selected.filter(id => id !== seatId)
+      : [...selected, seatId];
+    await reserveSeats(nextSelection);
   }
 
 
@@ -984,6 +1133,18 @@ function BookingContent() {
                     </div>
                   )}
 
+                  {(seatHoldLoading || seatHoldMessage) && (
+                    <div
+                      className={`mb-6 rounded-xl border px-4 py-3 text-sm ${
+                        seatHoldMessage
+                          ? 'border-red-200 bg-red-50 text-red-700'
+                          : 'border-blue-200 bg-blue-50 text-blue-700'
+                      }`}
+                    >
+                      {seatHoldMessage || 'Reserving your seats...'}
+                    </div>
+                  )}
+
                   {/* Selection Mode Toggle - Only show if booking type allows both modes and not view-only */}
                   {event?.bookingtype !== 'random' && event?.bookingtype !== 'manual' && event?.eventtype !== 'viewonly' && (
                     <div className="mb-8">
@@ -993,10 +1154,10 @@ function BookingContent() {
                             {/* Manual Selection Button */}
                             <button
                               type="button"
-                              onClick={() => {
+                              onClick={async () => {
                                 setRandomMode(false);
                                 setRandomSeatsSelected(false);
-                                setSelected([]);
+                                await reserveSeats([]);
                               }}
                               className={`px-6 py-3 rounded-xl font-semibold transition-all duration-300 flex items-center gap-3 ${
                                 !randomMode && !randomSeatsSelected

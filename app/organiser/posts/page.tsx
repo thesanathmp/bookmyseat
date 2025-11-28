@@ -2,10 +2,12 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authenticatedFetch } from '@/lib/api-utils';
+import OrganiserHeader from "@/components/OrganiserHeader";
 
 export default function PostsPage() {
   const router = useRouter();
   const [allEvents, setAllEvents] = useState<any[]>([]);
+  const [organiserId, setOrganiserId] = useState<string | null>(null);
   const [allEventsLoading, setAllEventsLoading] = useState(false);
   const [allEventsError, setAllEventsError] = useState<string | null>(null);
   const [selectedEventForPosts, setSelectedEventForPosts] = useState<string | null>(null);
@@ -27,18 +29,53 @@ export default function PostsPage() {
         setAllEventsLoading(true);
         setAllEventsError(null);
         const orgToken = typeof window !== 'undefined' ? sessionStorage.getItem('orgToken') : null;
-        
-        if (!orgToken) {
+        const orgUser = typeof window !== 'undefined' ? sessionStorage.getItem('orgUser') : null;
+
+        if (!orgToken || !orgUser) {
           router.push('/login');
           return;
         }
 
-        const response = await authenticatedFetch('/api/events');
+        let parsedOrganiserId: string | null = null;
+        try {
+          const userData = JSON.parse(orgUser);
+          parsedOrganiserId = userData?._id || userData?.id || userData?.user_id || null;
+        } catch (error) {
+          console.error('Error parsing organiser data:', error);
+        }
+
+        if (!parsedOrganiserId) {
+          router.push('/login');
+          return;
+        }
+
+        setOrganiserId(parsedOrganiserId);
+
+        // Call organiser profile API which returns events for this organiser
+        const apiUrl = `/api/owner/organiser/${parsedOrganiserId}/profile`;
+        const response = await authenticatedFetch(apiUrl);
+        
         if (response.ok) {
-          const events = await response.json();
-          // Filter to only show events created by this organiser
-          const organiserEvents = Array.isArray(events) ? events : [];
-          setAllEvents(organiserEvents);
+          const data = await response.json();
+          // Extract events from the response
+          const allEvents = Array.isArray(data.events) ? data.events : [];
+
+          // Filter events to only show approved ones
+          const filteredEvents = allEvents.filter((event: any) => {
+            return event?.isApproved;
+          });
+
+          setAllEvents(filteredEvents);
+
+          if (
+            selectedEventForPosts &&
+            !filteredEvents.some(
+              (event: any) => String(event._id || event.id) === selectedEventForPosts
+            )
+          ) {
+            setSelectedEventForPosts(null);
+            setEventPosts([]);
+          }
         } else {
           setAllEventsError('Failed to load events');
         }
@@ -51,7 +88,7 @@ export default function PostsPage() {
     };
 
     loadEvents();
-  }, [router]);
+  }, [router, selectedEventForPosts]);
 
   // Load posts for selected event
   const loadEventPosts = async (eventId: string) => {
@@ -140,23 +177,12 @@ export default function PostsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 py-8">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Header */}
-        <div className="mb-8">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="p-2 bg-[#f09536]/10 rounded-lg">
-              <svg className="w-6 h-6 text-[#f09536]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
-              </svg>
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">Posts Management</h1>
-              <p className="text-gray-600 text-sm mt-1">Create and manage posts for your events to keep subscribers updated</p>
-            </div>
-          </div>
-        </div>
-
+    <div className="min-h-screen bg-gray-50">
+      <OrganiserHeader
+        title="Posts Management"
+        subtitle="Create and manage posts for your events to keep subscribers updated"
+      />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12">
         <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
           {/* Event Selection */}
           <div className="mb-8">
