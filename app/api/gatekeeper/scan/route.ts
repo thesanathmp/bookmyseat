@@ -1,13 +1,9 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import { MongoClient, ObjectId } from "mongodb";
-import { JWTPayload } from "@/lib/auth";
-import { verify } from "@/lib/verifytoken";
 
 const dbUrl = process.env.DATABASE_URL as string;
-if (!dbUrl) {
-  throw new Error("DATABASE_URL is required");
-}
+if (!dbUrl) throw new Error("DATABASE_URL is required");
+
 const client = new MongoClient(dbUrl);
 
 export async function POST(request: NextRequest) {
@@ -15,24 +11,14 @@ export async function POST(request: NextRequest) {
     const { bookingId, bookingNumber, eventId, type, entryCount } =
       await request.json();
 
-    const current_userid = request.headers.get("user-id");
     const current_userrole = request.headers.get("user-role");
-    console.log(current_userrole);
-
-    if (!["GATEKEEPER"].includes(current_userrole.toUpperCase() || "")) {
+    if (!["GATEKEEPER"].includes(current_userrole?.toUpperCase() || "")) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    if (
-      (!bookingId && (bookingNumber === undefined || bookingNumber === null)) ||
-      !eventId ||
-      !type
-    ) {
+    if ((!bookingId && !bookingNumber) || !eventId || !type) {
       return NextResponse.json(
-        {
-          error:
-            "Booking identifier (bookingId or bookingNumber), event ID, and scan type are required",
-        },
+        { error: "Booking identifier, event ID, and scan type are required" },
         { status: 400 }
       );
     }
@@ -40,26 +26,13 @@ export async function POST(request: NextRequest) {
     await client.connect();
     const db = client.db("bookmyseat");
 
-    // Resolve booking either by bookingId or by bookingNumber scoped to the event
     let booking: any = null;
     if (bookingId) {
-      booking = await db
-        .collection("Booking")
-        .findOne({ _id: new ObjectId(bookingId) });
+      booking = await db.collection("Booking").findOne({ _id: new ObjectId(bookingId) });
     } else {
-      // bookingNumber path: ensure we constrain by eventId (string or ObjectId)
-      const eventIdVariants: any[] = [String(eventId)];
-      try {
-        eventIdVariants.push(new ObjectId(String(eventId)));
-      } catch {}
-      // bookingNumber could be string in DB in some old docs; try both numeric and string
-      const bookingNumberVariants: any[] = [Number(bookingNumber)];
-      if (String(bookingNumber) !== String(Number(bookingNumber))) {
-        bookingNumberVariants.push(String(bookingNumber));
-      }
       booking = await db.collection("Booking").findOne({
-        eventId: { $in: eventIdVariants },
-        _id: { $in: bookingNumberVariants },
+        eventId: String(eventId),
+        ticketnumber: String(bookingNumber),
       });
     }
 
@@ -70,45 +43,26 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Validate the event association using string comparison to handle ObjectId vs string
-    const bookingEventId = String((booking as any).eventId || "");
-    if (bookingEventId && bookingEventId !== String(eventId)) {
+    if (String(booking.eventId) !== String(eventId)) {
       return NextResponse.json(
         { error: "Ticket belongs to a different event" },
         { status: 403 }
       );
     }
 
-    // Note: Allow scanning and entry even if booking is not paid.
-    // We'll continue to return the booking status so the client can display warnings.
-
-    // Get all existing scans for this booking
-    console.log(String(booking._id));
-    const existingScans = await db
-      .collection("Scan")
-      .find({
-        bookingId: String(booking._id),
-        ticketnumber: bookingNumber,
-        eventId: eventId,
-        type: "IN",
-      })
-      .toArray();
-
-    console.log(existingScans);
-
     const totalSeats = booking.seats.length;
-    const enteredCount = existingScans.length;
+    const scanCollection = db.collection("Scan");
+
+    const existingRecord = await scanCollection.findOne({
+      bookingId: String(booking._id),
+      ticketnumber: String(booking.ticketnumber),
+      eventId: String(eventId),
+    });
+
+    const enteredCount = existingRecord?.enteredCount || 0;
     const remainingCount = totalSeats - enteredCount;
 
-    // Normalize monetary fields to numbers and compute remaining
-    const totalAmount = Number((booking as any).total ?? 0);
-    const paidAmount = Number((booking as any).paid ?? 0);
-    const totalPaise = Math.round(totalAmount * 100);
-    const paidPaise = Math.round(paidAmount * 100);
-    const remainingPaise = Math.max(0, totalPaise - paidPaise);
-    const remainingAmount = remainingPaise / 100;
-
-    // If this is a status check, return info without creating scans
+    /* ---------- STATUS REQUEST ---------- */
     if (type === "STATUS") {
       const statusValue =
         remainingCount === 0
@@ -116,22 +70,11 @@ export async function POST(request: NextRequest) {
           : enteredCount > 0
           ? "PARTIALLY_ENTERED"
           : "NOT_ENTERED";
+
       return NextResponse.json({
         success: true,
         message: "Status fetched successfully",
-        booking: {
-          bookingId: booking.bookingId,
-          bookingNumber: booking.ticketnumber,
-          name: booking.name,
-          phone: booking.phone,
-          seats: booking.seats,
-          total: totalAmount,
-          paid: paidAmount,
-          remaining: remainingAmount,
-          status: booking.status,
-          showAmount: (booking as any).showAmount !== false,
-          showUnPaidStatus: (booking as any).showUnPaidStatus === true,
-        },
+        booking,
         entryStatus: {
           status: statusValue,
           totalSeats,
@@ -141,8 +84,15 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Check if all people have already entered
-    if (type === "IN" && enteredCount >= totalSeats) {
+    /* ---------- ONLY IN SCAN ALLOWED ---------- */
+    if (type !== "IN") {
+      return NextResponse.json(
+        { error: "Only IN scanning is supported right now" },
+        { status: 400 }
+      );
+    }
+
+    if (enteredCount >= totalSeats) {
       return NextResponse.json(
         {
           error: "All guests have already entered",
@@ -150,59 +100,72 @@ export async function POST(request: NextRequest) {
           totalSeats,
           enteredCount,
           remainingCount: 0,
-          scanTime: existingScans[existingScans.length - 1]?.createdAt,
         },
         { status: 409 }
       );
     }
 
-    // Create scan record(s)
     let entryCountToProcess = entryCount || 1;
-    // Do not allow processing more than remaining
+
+    /* ❗ NEW RULE: If entryCount > remaining seats → throw error */
     if (entryCountToProcess > remainingCount) {
-      entryCountToProcess = remainingCount;
-    }
-    const scanResults = [];
-
-    for (let i = 0; i < entryCountToProcess; i++) {
-      const scanResult = await db.collection("Scan").insertOne({
-        bookingId,
-        eventId,
-        ticketnumber: bookingNumber,
-        type,
-        createdAt: new Date(),
-      });
-      scanResults.push(scanResult);
+      return NextResponse.json(
+        {
+          error: `Only ${remainingCount} seats remaining`,
+          totalSeats,
+          enteredCount,
+          remainingSeats: remainingCount,
+          requestedEntryCount: entryCountToProcess,
+        },
+        { status: 409 }
+      );
     }
 
-    // Calculate new entry status after this scan
     const newEnteredCount = enteredCount + entryCountToProcess;
     const newRemainingCount = totalSeats - newEnteredCount;
     const entryStatus =
       newRemainingCount === 0 ? "FULLY_ENTERED" : "PARTIALLY_ENTERED";
 
+    const scanData = {
+      type,
+      entryCount: entryCountToProcess,
+      scanTime: new Date(),
+    };
+
+    if (!existingRecord) {
+      await scanCollection.insertOne({
+        bookingId: String(booking._id),
+        eventId,
+        bookingNumber:booking.bookingId,
+        ticketnumber: String(booking.ticketnumber),
+        totalSeats,
+        enteredCount: newEnteredCount,
+        remainingSeats: newRemainingCount,
+        entryStatus,
+        scans: [scanData],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+    } else {
+      await scanCollection.updateOne(
+        { _id: existingRecord._id },
+        {
+          $set: {
+            enteredCount: newEnteredCount,
+            remainingSeats: newRemainingCount,
+            entryStatus,
+            updatedAt: new Date(),
+          },
+          $push: { scans: scanData },
+        }
+      );
+    }
+
     return NextResponse.json({
       success: true,
-      message: `${type === "IN" ? "Entry" : "Exit"} recorded successfully`,
-      booking: {
-        bookingId: booking.bookingId,
-        bookingNumber: booking.ticketnumber,
-        name: booking.name,
-        phone: booking.phone,
-        seats: booking.seats,
-        total: totalAmount,
-        paid: paidAmount,
-        remaining: remainingAmount,
-        status: booking.status,
-        showAmount: (booking as any).showAmount !== false,
-        showUnPaidStatus: (booking as any).showUnPaidStatus === true,
-      },
-      scan: {
-        id: scanResults[0].insertedId.toString(),
-        type: type,
-        createdAt: new Date(),
-        entryCount: entryCountToProcess,
-      },
+      message: `Entry recorded successfully`,
+      booking,
+      scan: scanData,
       entryStatus: {
         status: entryStatus,
         totalSeats,
@@ -211,6 +174,7 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error) {
+    console.error(error);
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500 }
