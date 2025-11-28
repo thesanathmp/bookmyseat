@@ -278,6 +278,9 @@ export default function Home() {
         const params = new URLSearchParams();
         if (query) params.append('search', query);
         params.append('approved', 'true');
+        if (city) {
+          params.append('district', city);
+        }
         
         const url = `/api/events${params.toString() ? `?${params.toString()}` : ''}`;
         const response = await fetch(url);
@@ -355,7 +358,7 @@ export default function Home() {
 
     // Fetch events - will refetch when districts are loaded to update city mapping
     fetchEvents();
-  }, [query, cityToDistrictsMap]);
+  }, [query, city, cityToDistrictsMap]);
 
   const filteredAndSorted = useMemo(() => {
     const q = query.trim().toLowerCase();
