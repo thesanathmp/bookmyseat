@@ -1,7 +1,7 @@
 "use client";
 export const dynamic = 'force-dynamic';
 import { Suspense } from 'react';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { authenticatedFetch } from '@/lib/api-utils';
 import WhatsAppShareButton from '@/components/WhatsAppShareButton';
@@ -33,6 +33,43 @@ function BookingDetailsContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
 
+  const currentUserId = useMemo(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const storedUser =
+        sessionStorage.getItem('user') ||
+        sessionStorage.getItem('orgUser') ||
+        sessionStorage.getItem('ownerUser') ||
+        sessionStorage.getItem('gatekeeper_data');
+      if (!storedUser) return null;
+      const parsed = JSON.parse(storedUser);
+      const id =
+        parsed?._id ||
+        parsed?.id ||
+        parsed?.user?._id ||
+        parsed?.user?.id ||
+        parsed?.gateKeeper?._id ||
+        parsed?.gateKeeper?.id;
+      return id ? String(id) : null;
+    } catch (error) {
+      console.error('Error parsing stored user for seat release:', error);
+      return null;
+    }
+  }, []);
+
+  const releaseTempSeats = useCallback(async () => {
+    if (!eventId || !currentUserId || selectedSeats.length === 0) return;
+    try {
+      await fetch('/api/tempseatblock', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ eventId, userId: currentUserId })
+      });
+    } catch (error) {
+      console.error('Error releasing temporary seat block:', error);
+    }
+  }, [currentUserId, eventId, selectedSeats.length]);
+
   // Phone number validation
   function validatePhone(phone: string) {
     const cleaned = phone.replace(/\D/g, '');
@@ -61,12 +98,45 @@ function BookingDetailsContent() {
   // Detect user role and load user details
   useEffect(() => {
     try {
+      // Check if organiser is in user mode (switched from organiser to user mode)
+      const organiserMode = typeof window !== 'undefined' ? localStorage.getItem('organiserMode') : null;
+      const isOrganiserInUserMode = organiserMode === 'user';
+      
       const orgToken = sessionStorage.getItem('orgToken');
       const ownerToken = sessionStorage.getItem('ownerToken');
       const gatekeeperToken = sessionStorage.getItem('gatekeeper_token');
       const userToken = sessionStorage.getItem('userToken');
       
-      if (orgToken) {
+      // If organiser is in user mode, treat them as a regular USER
+      if (isOrganiserInUserMode && (userToken || orgToken)) {
+        setUserRole('USER');
+        // Load user details - try 'user' first, then fallback to 'orgUser' if not available
+        let userData = null;
+        const user = sessionStorage.getItem('user');
+        const orgUser = sessionStorage.getItem('orgUser');
+        
+        if (user) {
+          try {
+            userData = JSON.parse(user);
+          } catch (e) {
+            console.error('Error parsing user data:', e);
+          }
+        }
+        
+        // Fallback to organiser data if user data is not available
+        if (!userData && orgUser) {
+          try {
+            userData = JSON.parse(orgUser);
+          } catch (e) {
+            console.error('Error parsing orgUser data:', e);
+          }
+        }
+        
+        if (userData) {
+          setName(userData.name || '');
+          setPhone(userData.mobile || '');
+        }
+      } else if (orgToken && !isOrganiserInUserMode) {
         setUserRole('ORGANISER');
         // Load organiser details
         const orgUser = sessionStorage.getItem('orgUser');
@@ -109,6 +179,12 @@ function BookingDetailsContent() {
       setUserRole('USER'); // Default to USER on error
     }
   }, []);
+
+  useEffect(() => {
+    return () => {
+      releaseTempSeats();
+    };
+  }, [releaseTempSeats]);
 
   // Load data from URL params
   useEffect(() => {
@@ -286,6 +362,7 @@ function BookingDetailsContent() {
         
         setLastBooking(booking);
         setShowSuccess(true);
+        await releaseTempSeats();
         
         // Dispatch event to notify booking page to refresh seats
         if (typeof window !== 'undefined' && eventId) {

@@ -162,11 +162,32 @@ function MakeBookingContent() {
           return;
         }
 
-        const response = await authenticatedFetch('/api/events');
+        // Get organiser user ID from sessionStorage
+        let organiserUserId = '';
+        const orgUser = sessionStorage.getItem('orgUser');
+        if (orgUser) {
+          try {
+            const user = JSON.parse(orgUser);
+            organiserUserId = user._id || user.id || '';
+          } catch (error) {
+            console.error('Error parsing orgUser:', error);
+          }
+        }
+
+        if (!organiserUserId) {
+          setError('Organiser ID not found. Please log in again.');
+          setLoading(false);
+          return;
+        }
+
+        // Call organiser profile API which returns events for this organiser
+        const apiUrl = `/api/owner/organiser/${organiserUserId}/profile`;
+        const response = await authenticatedFetch(apiUrl);
         
         if (response.ok) {
           const data = await response.json();
-          setEvents(Array.isArray(data) ? data : []);
+          // Extract events from the response
+          setEvents(Array.isArray(data.events) ? data.events : []);
         } else {
           setError('Failed to load events');
         }
@@ -657,6 +678,23 @@ function MakeBookingContent() {
     }
   };
 
+  const handleRemainingChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target.value;
+    setRemaining(input);
+    
+    // Validate remaining amount if provided
+    if (input.trim() !== '') {
+      const remainingAmount = Number(input);
+      if (isNaN(remainingAmount) || remainingAmount < 0) {
+        setRemainingError('Remaining amount must be a valid positive number');
+      } else {
+        setRemainingError('');
+      }
+    } else {
+      setRemainingError('');
+    }
+  };
+
   const total = useMemo(() => {
     let sum = 0;
     
@@ -952,7 +990,7 @@ function MakeBookingContent() {
         return;
       }
 
-      const response = await fetch('/api/bookings', {
+      const response = await fetch(`/api/events/${eventId}/bookings`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -964,15 +1002,16 @@ function MakeBookingContent() {
           phone: phoneValidation.cleanPhone, 
           seats: selected, 
           total, 
-          paid: 0, 
-          remaining: total,
+          paid: parseFloat(paid) || 0, 
+          remaining: remaining.trim() !== '' ? parseFloat(remaining) : (total - (parseFloat(paid) || 0)),
           showAmount,
-          showUnPaidStatus: false
+          showUnPaidStatus
         })
       });
 
       if (response.ok) {
-        const booking = await response.json();
+        const responseData = await response.json();
+        const booking = responseData.message || responseData;
         setLastBooking(booking);
         setShowSuccess(true);
         // Reset form
@@ -1068,7 +1107,7 @@ function MakeBookingContent() {
       `📋 *Booking ID:* ${lastBooking.bookingId}\n` +
       `👤 *Name:* ${lastBooking.name}\n` +
       `📞 *Phone:* ${lastBooking.phone || 'N/A'}\n` +
-      `🎫 *Seats:* ${lastBooking.seats.join(', ')}\n` +
+      `🎫 *Seats:* ${Array.isArray(lastBooking.seats) ? lastBooking.seats.join(', ') : (lastBooking.seats || 'N/A')}\n` +
       `💰 *Total:* ₹${lastBooking.total}\n` +
       `✅ *Paid:* ₹${lastBooking.paid}\n` +
       `⏳ *Remaining:* ₹${lastBooking.remaining}\n\n` +
@@ -1254,19 +1293,6 @@ function MakeBookingContent() {
         <div className="bg-white/90 backdrop-blur rounded-3xl p-4 sm:p-6 shadow-xl ring-1 ring-slate-200 mb-4 sm:mb-6">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between mb-4 sm:mb-5 gap-3">
             <div className="flex-1">
-              <div className="flex items-center gap-2 sm:gap-3 mb-2">
-                <a
-                  href="/organiser/dashboard"
-                  className="inline-flex items-center px-2 sm:px-3 py-1.5 sm:py-2 font-medium text-red-500 text-xl sm:text-2xl hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors duration-200"
-                  title="Back to Events"
-                >
-                  <svg className="w-3 h-3 sm:w-4 sm:h-4 mr-1 sm:mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                  </svg>
-                  <span className="hidden sm:inline">Back to Events</span>
-                  <span className="sm:hidden">Back</span>
-                </a>
-              </div>
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Make Booking</h1>
               <p className="text-xs sm:text-sm text-slate-500">Select seats and create bookings for your customers</p>
               {eventName && (
@@ -1607,12 +1633,70 @@ function MakeBookingContent() {
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5 sm:mb-2">Amount Paid</label>
+                  <input
+                    type="number"
+                    value={paid}
+                    onChange={handlePaidChange}
+                    className={`w-full px-3 sm:px-4 py-2.5 sm:py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none text-sm sm:text-base ${
+                      paidError ? 'border-red-300 focus:ring-red-500' : 'border-gray-300'
+                    }`}
+                    placeholder="Enter amount paid"
+                    min="0"
+                    step="0.01"
+                    required
+                  />
+                  {paidError && (
+                    <p className="mt-1 text-xs sm:text-sm text-red-600">{paidError}</p>
+                  )}
+                  <div className="mt-2">
+                    <label className="inline-flex items-center gap-2 text-xs sm:text-sm text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={showAmount}
+                        onChange={(e) => setShowAmount(e.target.checked)}
+                      />
+                      <span>Show amount on ticket/scan</span>
+                    </label>
+                  </div>
+                </div>
 
-              <div className="flex flex-col sm:flex-row justify-end">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5 sm:mb-2">Remaining Amount (Optional)</label>
+                  <input
+                    type="number"
+                    value={remaining}
+                    onChange={handleRemainingChange}
+                    className={`w-full px-3 sm:px-4 py-2.5 sm:py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 outline-none text-sm sm:text-base ${
+                      remainingError ? 'border-red-300 focus:ring-red-500' : 'border-gray-300'
+                    }`}
+                    placeholder="Enter remaining amount (optional)"
+                    min="0"
+                    step="0.01"
+                  />
+                  {remainingError && (
+                    <p className="mt-1 text-xs sm:text-sm text-red-600">{remainingError}</p>
+                  )}
+                  <div className="mt-2">
+                    <label className="inline-flex items-center gap-2 text-xs sm:text-sm text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={showUnPaidStatus}
+                        onChange={(e) => setShowUnPaidStatus(e.target.checked)}
+                      />
+                      <span>Show unpaid status to gatekeeper</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row justify-center">
                 <button
                   type="submit"
                   disabled={selected.length === 0 || loading}
-                  className="w-full sm:w-auto px-8 py-4 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 disabled:bg-gray-300 disabled:cursor-not-allowed transition-all duration-200 font-semibold text-lg shadow-md hover:shadow-lg flex items-center justify-center gap-2"
+                  className="w-full sm:w-auto px-8 py-4 bg-[#f09536] text-white rounded-lg hover:bg-[#f09536]/80 disabled:bg-gray-300 disabled:cursor-not-allowed transition-all duration-200 font-semibold text-lg shadow-md hover:shadow-lg flex items-center justify-center gap-2"
                 >
                   {loading ? (
                     <>
@@ -1668,7 +1752,7 @@ function MakeBookingContent() {
                     <p className="text-sm text-gray-600">Event: <span className="font-medium text-gray-900">{lastBooking.eventName || eventName}</span></p>
                   )}
                   <p className="text-sm text-gray-600">Phone: <span className="font-medium text-gray-900">{lastBooking.phone}</span></p>
-                  <p className="text-sm text-gray-600">Seats: <span className="font-medium text-gray-900">{lastBooking.seats.join(', ')}</span></p>
+                  <p className="text-sm text-gray-600">Seats: <span className="font-medium text-gray-900">{Array.isArray(lastBooking.seats) ? lastBooking.seats.join(', ') : (lastBooking.seats || 'N/A')}</span></p>
                 
                 </div>
               </div>

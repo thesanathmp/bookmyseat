@@ -45,19 +45,56 @@ export default function GateKeeperManagement() {
 
   const fetchEvents = async () => {
     try {
-      // This would need to be implemented - get organiser's events
       const token = typeof window !== 'undefined' ? sessionStorage.getItem('orgToken') : '';
-      const response = await fetch('/api/organiser/events', {
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      if (!token) {
+        setError('No authentication token found. Please log in to access this page.');
+        return;
+      }
+
+      // Get organiser user ID from sessionStorage
+      let organiserUserId = '';
+      const orgUser = typeof window !== 'undefined' ? sessionStorage.getItem('orgUser') : null;
+      if (orgUser) {
+        try {
+          const user = JSON.parse(orgUser);
+          organiserUserId = user._id || user.id || '';
+        } catch (error) {
+          console.error('Error parsing orgUser:', error);
+        }
+      }
+
+      if (!organiserUserId) {
+        setError('Organiser ID not found. Please log in again.');
+        return;
+      }
+
+      // Call organiser profile API which returns events for this organiser
+      const apiUrl = `/api/owner/organiser/${organiserUserId}/profile`;
+      const response = await fetch(apiUrl, {
+        headers: { Authorization: `Bearer ${token}` }
       });
+      
       if (response.ok) {
         const data = await response.json();
-        setEvents(data.events || []);
+        // Extract events from the response
+        const eventsList = Array.isArray(data.events) ? data.events : [];
+        // Normalize events to ensure they have 'id' property (map _id to id if needed)
+        const normalizedEvents = eventsList.map((event: any) => ({
+          ...event,
+          id: event.id || event._id || '',
+          name: event.name || '',
+          date: event.date || event.eventDate || '',
+          orgId: event.orgId || event.createdBy?.user_id || ''
+        }));
+        setEvents(normalizedEvents);
       } else if (response.status === 401) {
         setError('Unauthorized. Please login again.');
+      } else {
+        setError('Failed to load events');
       }
     } catch (error) {
-      
+      console.error('Error loading events:', error);
+      setError('Failed to load events');
     }
   };
 
@@ -220,23 +257,6 @@ export default function GateKeeperManagement() {
       <OrganiserHeader title="Manage Gatekeepers" subtitle="Create and assign gatekeepers to your events" />
       <div className="py-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Back Button */}
-          <div className="mb-6">
-          <a
-            href="/organiser/dashboard"
-            className="inline-flex items-center text-red-500 text-2xl hover:text-gray-900 transition-colors"
-          >
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
-            Back to Events
-          </a>
-        </div>
-
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900">Gate Keeper Management</h1>
-          <p className="mt-2 text-gray-600">Manage gate keepers for your events (max 10 per event)</p>
-        </div>
 
         {error && (
           <div className="mb-4 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">

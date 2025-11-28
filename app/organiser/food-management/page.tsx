@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { authenticatedFetch } from "@/lib/api-utils";
+import OrganiserHeader from "@/components/OrganiserHeader";
 
 export default function OrganiserFoodManagement() {
   const router = useRouter();
@@ -66,37 +67,21 @@ export default function OrganiserFoodManagement() {
       setEventsLoading(true);
       setEventsError("");
       
-      const response = await authenticatedFetch("/api/events");
+      // Call organiser profile API which returns events for this organiser
+      const apiUrl = `/api/owner/organiser/${idToUse}/profile`;
+      const response = await authenticatedFetch(apiUrl);
+      
       if (!response.ok) {
         throw new Error("Failed to load events");
       }
       
       const data = await response.json();
-      const allEvents = Array.isArray(data) ? data : [];
+      // Extract events from the response
+      const allEvents = Array.isArray(data.events) ? data.events : [];
       
-      // Filter events to only show those created by or assigned to this organizer
+      // Filter events to only show approved ones
       const filteredEvents = allEvents.filter((event: any) => {
-        // Check if organizer created this event
-        const isCreatedByOrganizer = event.createdBy?.user_id === idToUse;
-        
-        // Check if organizer is assigned to this event
-        let isAssignedToOrganizer = false;
-        if (event.organisers) {
-          let organisers: any[] = [];
-          if (Array.isArray(event.organisers)) {
-            organisers = event.organisers;
-          } else if (typeof event.organisers === "string") {
-            try {
-              organisers = JSON.parse(event.organisers.replace(/'/g, '"'));
-            } catch {
-              organisers = [];
-            }
-          }
-          isAssignedToOrganizer = organisers.includes(idToUse) || 
-                                 organisers.some((org: any) => org === idToUse || org._id === idToUse || org.id === idToUse);
-        }
-        
-        return (isCreatedByOrganizer || isAssignedToOrganizer) && event.isApproved;
+        return event?.isApproved;
       });
       
       setEvents(filteredEvents);
@@ -255,23 +240,22 @@ export default function OrganiserFoodManagement() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 p-8">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Food Management</h1>
-          <p className="text-gray-600">Assign food items to your events</p>
-        </div>
+    <div className="min-h-screen bg-gray-50">
+      <OrganiserHeader
+        title="Food Management"
+        subtitle="Assign food items to your events"
+      />
+      <div className="px-4 sm:px-6 lg:px-8 pt-6 pb-10">
+        <div className="max-w-7xl mx-auto">
+          {/* Error Message */}
+          {error && (
+            <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-red-800">
+              {error}
+            </div>
+          )}
 
-        {/* Error Message */}
-        {error && (
-          <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-red-800">
-            {error}
-          </div>
-        )}
-
-        {/* Main Content */}
-        <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
+          {/* Main Content */}
+          <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
           {/* Event Selection */}
           <div className="mb-6">
             <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -453,6 +437,7 @@ export default function OrganiserFoodManagement() {
               </div>
             </div>
           )}
+          </div>
         </div>
       </div>
     </div>
