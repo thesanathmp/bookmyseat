@@ -16,6 +16,7 @@ function BookingContent() {
   const [booked, setBooked] = useState<string[]>([]);
   const [blocked, setBlocked] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
+  const latestSelectionRef = useRef<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [zoom, setZoom] = useState(1);
@@ -116,18 +117,27 @@ function BookingContent() {
     }
   }, [eventId, currentUserId]);
 
-  const releaseTempSeats = useCallback(async () => {
-    if (!eventId || !currentUserId || selected.length === 0) return;
-    try {
-      await fetch('/api/tempseatblock', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ eventId, userId: currentUserId })
-      });
-    } catch (error) {
-      console.error('Error releasing temporary seats:', error);
-    }
-  }, [eventId, currentUserId, selected.length]);
+  useEffect(() => {
+    latestSelectionRef.current = selected;
+  }, [selected]);
+
+  const releaseTempSeats = useCallback(
+    async (options?: { keepAlive?: boolean }) => {
+      if (!eventId || !currentUserId || latestSelectionRef.current.length === 0) return;
+      try {
+        await fetch('/api/tempseatblock', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ eventId, userId: currentUserId }),
+          keepalive: options?.keepAlive
+        });
+        await fetchBlockedSeats();
+      } catch (error) {
+        console.error('Error releasing temporary seats:', error);
+      }
+    },
+    [eventId, currentUserId, fetchBlockedSeats]
+  );
 
   const reserveSeats = useCallback(
     async (nextSelection: string[]) => {
@@ -179,6 +189,37 @@ function BookingContent() {
     },
     [currentUserId, eventId, fetchBlockedSeats, releaseTempSeats]
   );
+
+  const hasActiveHold = selected.length > 0;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!eventId || !currentUserId) return;
+    if (!hasActiveHold) return;
+
+    const handleRelease = () => {
+      fetch('/api/tempseatblock', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ eventId, userId: currentUserId }),
+        keepalive: true
+      }).catch((error) => console.error('Error releasing seats on unload:', error));
+    };
+
+    window.addEventListener('pagehide', handleRelease);
+    window.addEventListener('beforeunload', handleRelease);
+
+    return () => {
+      window.removeEventListener('pagehide', handleRelease);
+      window.removeEventListener('beforeunload', handleRelease);
+    };
+  }, [eventId, currentUserId, hasActiveHold]);
+
+  useEffect(() => {
+    return () => {
+      releaseTempSeats({ keepAlive: true });
+    };
+  }, [releaseTempSeats]);
 
   // Load available categories for random selection
   const loadAvailableCategories = async () => {
@@ -368,19 +409,7 @@ function BookingContent() {
       setBlocked([]);
       return;
     }
-
-    let intervalId: number | null = null;
-    const startPolling = async () => {
-      await fetchBlockedSeats();
-      intervalId = window.setInterval(fetchBlockedSeats, 5000);
-    };
-    startPolling();
-
-    return () => {
-      if (intervalId) {
-        window.clearInterval(intervalId);
-      }
-    };
+    fetchBlockedSeats();
   }, [eventId, fetchBlockedSeats]);
 
   useEffect(() => {
@@ -1133,17 +1162,6 @@ function BookingContent() {
                     </div>
                   )}
 
-                  {(seatHoldLoading || seatHoldMessage) && (
-                    <div
-                      className={`mb-6 rounded-xl border px-4 py-3 text-sm ${
-                        seatHoldMessage
-                          ? 'border-red-200 bg-red-50 text-red-700'
-                          : 'border-blue-200 bg-blue-50 text-blue-700'
-                      }`}
-                    >
-                      {seatHoldMessage || 'Reserving your seats...'}
-                    </div>
-                  )}
 
                   {/* Selection Mode Toggle - Only show if booking type allows both modes and not view-only */}
                   {event?.bookingtype !== 'random' && event?.bookingtype !== 'manual' && event?.eventtype !== 'viewonly' && (
