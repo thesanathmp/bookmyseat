@@ -95,8 +95,9 @@ export async function POST(req: Request) {
 
 export async function GET(req: Request) {
   try {
-    // Single-tenant: return all auditoriums regardless of orgId
-    const auditoriums = await mongoGetAuditoriums();
+    const { search } = Object.fromEntries(new URL(req.url).searchParams);
+
+    const auditoriums = await mongoGetAuditoriums(search);
     return NextResponse.json(auditoriums || []);
   } catch (error: any) {
     return NextResponse.json(
@@ -105,3 +106,4 @@ export async function GET(req: Request) {
     );
   }
 }
+

@@ -10,7 +10,7 @@ export async function POST(req: NextRequest) {
     const current_userid = req.headers.get("user-id");
     const current_userrole = req.headers.get("user-role");
 
-    if (!["OWNER"].includes(current_userrole || "")) {
+    if (!["OWNER","ORGANISER"].includes(current_userrole || "")) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

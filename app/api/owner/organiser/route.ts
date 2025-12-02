@@ -13,7 +13,7 @@ export async function POST(req: NextRequest) {
     const db = client.db("bookmyseat");
 
     // Destructure fields from organiser object
-    const { email, name, role, mobile, password } = organiser;
+    const { email, name, role, mobile, password,status } = organiser;
 
     // Validate required fields
     if (!email || !mobile || !name || !role || !password) {
@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
         password: hashedPassword, // hashed password
         mobile: mobile, // organiser's mobile
         role: "ORGANISER", // role set to ORGANISER
-        status: "ACTIVE", // default status
+        status: status.toUpperCase(), // default status
         orgId: "org_organiser_" + count, // generate orgId based on count
         createdBy: {
           user_id: current_userid,
