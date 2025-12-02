@@ -78,18 +78,28 @@ export async function updateAuditorium(
   }
 }
 
-export async function getAuditoriums() {
+export async function getAuditoriums(search?: string) {
   try {
     await client.connect();
     const db = client.db();
     const collection = db.collection("Auditorium");
 
-    return await collection.find({}).sort({ createdAt: -1 }).toArray();
+    const filter: any = {};
+
+    // If search exists → filter by name (case-insensitive)
+    if (search) {
+      filter.name = { $regex: search, $options: "i" };
+    }
+
+    return await collection
+      .find(filter)
+      .sort({ createdAt: -1 })
+      .toArray();
   } catch (error) {
-    // MongoDB Error
     throw error;
   }
 }
+
 
 export async function getAuditoriumById(auditoriumId: string) {
   try {
